@@ -48,11 +48,12 @@ screen('loading', el => {
 
 const floatBalls = () => `<div class="float-balls">${Array.from({ length: 7 }, (_, i) => `<i style="--x:${rnd(5, 90)}%;--s:${rint(30, 80)}px;--d:${rnd(0, 6)}s;--t:${rnd(7, 13)}s;--c:${pick(['#25F4EE', '#FE2C55', '#FFD700', '#7CFF6B', '#b46bff'])}"></i>`).join('')}</div>`;
 screen('auth', el => {
-  el.innerHTML = `<div class="auth">${floatBalls()}<h1 class="logo sm">${T}</h1><p class="muted">틱톡 프로필로 싸우는 공 배틀</p>
+  el.innerHTML = `<div class="auth">${floatBalls()}<h1 class="logo sm au-logo">${T}</h1><p class="muted">틱톡 프로필로 싸우는 공 배틀</p><div class="au-arena"><canvas></canvas></div>
     <div class="auth-btns"><button class="btn-main" data-go="login">${ic('user', 20)} 로그인</button><button class="btn-sec" data-go="signup">${ic('plus', 20)} 회원가입</button>
     <div class="or"><span>또는</span></div><div class="g-btn-box"></div></div></div>`;
   $$('[data-go]', el).forEach(b => b.onclick = () => go(b.dataset.go));
   googleButton($('.g-btn-box', el));
+  el._leave = arenaAnim($('.au-arena canvas', el), ballPics(3), .13);
 });
 async function quickLogin() {
   try {
@@ -80,8 +81,8 @@ function onGoogle(cred) {
     const b = cred.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'), pl = JSON.parse(decodeURIComponent(escape(atob(b))));
     const u = Object.values(D.users).find(x => x.google === pl.sub || (pl.email && x.email === pl.email));
     if (u) { if (u.banned) return toast('밴된 계정이에요'); u.google = pl.sub; save('users'); return enter(u); }
-    toast('처음이시네요! 틱톡 아이디로 가입을 마무리해주세요');
-    go('signup', { google: { sub: pl.sub, email: pl.email, pic: pl.picture } });
+    toast('처음이시네요! 첫 화면에서 회원가입을 먼저 해주세요');
+    reset('auth', {}, 'fade');
   } catch (e) { toast('구글 로그인에 실패했어요'); }
 }
 function enter(u) { setSession(u.uid); LIVE.hello(u); AUD.sfx('enter'); reset('main', { tab: 'home', welcome: true }, 'portal'); }
@@ -95,10 +96,8 @@ screen('login', el => {
   el.innerHTML = `<div class="auth form">${floatBalls()}<div class="hdr clear"><button class="icon-btn" data-back>${ic('back')}</button><h2>로그인</h2><span></span></div>
     <div class="auth-card"><label class="lbl">아이디 (틱톡 아이디)</label><input class="inp" id="li-h" placeholder="틱톡 아이디" autocomplete="username" autocapitalize="off">
     <label class="lbl">비밀번호</label><input class="inp" id="li-p" type="password" autocomplete="current-password"><div class="err" id="li-e"></div>
-    <button class="btn-main w100" id="li-go">로그인</button><div class="or"><span>또는</span></div><div class="g-btn-box"></div>
-    <p class="muted center sm">계정이 없나요? <a data-su>회원가입</a></p></div></div>`;
+    <button class="btn-main w100" id="li-go">로그인</button><div class="or"><span>또는</span></div><div class="g-btn-box"></div></div></div>`;
   googleButton($('.g-btn-box', el));
-  $('[data-su]', el).onclick = () => go('signup');
   const doIt = async () => {
     const e = $('#li-e', el), hv = $('#li-h', el).value.trim(), u = byHandle(hv) || (hv.toLowerCase().replace(/[._@]/g, '') === 'greencaproblox' ? D.users[DEV_UID] : null);
     if (!u) return e.textContent = '없는 아이디예요';
@@ -176,11 +175,10 @@ function switchTab(el, t, first) {
 
 // 홈 = 메인 화면 (볼파이트처럼: 흰 바탕 · 검은 테두리 · 각진 버튼)
 TAB_R.home = page => {
-  const u = me(), eq = loadout(u), recs = D.recs.filter(r => r.uid === u.uid).slice(0, 4);
-  const shared = Object.values(D.skills).filter(s => s.shared && s.owner !== u.uid && D.users[s.owner] && !D.users[s.owner].banned).length;
+  const u = me(), recs = D.recs.filter(r => r.uid === u.uid).slice(0, 4);
   const games = (u.wins || 0) + (u.losses || 0), rate = games ? Math.round(u.wins / games * 100) + '%' : '-';
   page.innerHTML = `<div class="hm2">
-    <div class="hm2-top"><button class="hm2-me" data-prof>${avImg(u, 'hm2-av')}<span class="hm2-who"><b>${nameHTML(u)}</b><small>@${esc(u.handle)}</small></span></button>
+    <div class="hm2-top"><button class="bf-sq hm2-menu" data-balls aria-label="볼 목록">${ic('menu', 20)}</button><button class="hm2-me" data-prof>${avImg(u, 'hm2-av')}<span class="hm2-who"><b>${nameHTML(u)}</b><small>@${esc(u.handle)}</small></span></button>
       <span class="bf-pill" title="코인">${COIN}<b>${coinText(u)}</b></span>
       ${isDev(u) ? `<button class="hm2-ic" data-mail aria-label="메일">${ic('mail', 24)}${unreadMail() ? '<em class="hm2-dot"></em>' : ''}</button>` : ''}
       <button class="hm2-ic" data-set aria-label="설정">${ic('sliders', 24)}</button></div>
@@ -190,13 +188,12 @@ TAB_R.home = page => {
     <div class="bf-sec">내 전적</div>
     <div class="bf-grid4"><div><b>${games}</b><small>판</small></div><div><b>${u.wins || 0}</b><small>승</small></div><div><b>${u.losses || 0}</b><small>패</small></div><div><b>${rate}</b><small>승률</small></div></div>
     <div class="bf-rows"><div class="bf-row"><span>볼파이트</span><b>${u.fights || 0}판</b></div></div>
-    <div class="bf-sec">공 스킬</div>
-    <div class="hm2-two"><button class="bf-box" id="hm-sk">${ic('flask', 22)}<b>공 스킬 제작</b><small>${eq.length ? eq.map(s => esc(s.name)).join(' · ') : '장착한 스킬 없음'}</small></button>
-      <button class="bf-box" id="hm-sh">${ic('users', 22)}<b>다른 사람 스킬</b><small>공개된 스킬 ${shared}개</small></button></div>
+    <div class="bf-sec">볼 도감 <button class="bf-mini" data-balls>전체 보기</button></div>
+    <div class="hm2-dex">${BALLS.filter(b => b.img).map(b => `<button class="hm2-db" data-ball="${b.cls}" style="--c:${b.color}"><img src="${b.img}" alt=""><small>${esc(b.name)}</small></button>`).join('')}</div>
     ${recs.length ? `<div class="bf-sec">최근 대결 <button class="bf-mini" data-more>전체 보기</button></div><div class="hm2-recs">${recs.map(r => { const o = D.users[r.opp]; return `<button class="hm2-rec" data-rec="${r.id}"><img src="${r.thumb}" alt=""><span class="wl ${r.win ? 'w' : 'l'}">${r.win ? '승' : '패'}</span><small>${r.practice ? 'AI 연습' : 'vs ' + esc(o ? o.nick : '?')}</small></button>`; }).join('')}</div>` : ''}
     <div class="hm2-foot"><span>내 아이디 ${esc(u.handle)}</span><span>${esc(T)}</span></div>
   </div>`;
-  const stopAnim = arenaAnim($('.hm2-cv', page), [u, ...Object.values(D.users).filter(x => x.uid !== u.uid && !x.banned).slice(0, 3)]);
+  const stopAnim = arenaAnim($('.hm2-cv', page), ballPics(4));
   const onLive = () => { const b = $('.hm2-on b', page); if (b) b.textContent = LIVE.online(); };
   document.addEventListener('livechange', onLive);
   page._leave = () => { stopAnim(); document.removeEventListener('livechange', onLive); };
@@ -205,25 +202,30 @@ TAB_R.home = page => {
   const mb = $('[data-mail]', page); if (mb) mb.onclick = () => go('mailbox');
   $('#hm-play', page).onclick = () => go('match', {}, 'zoom');
   $('#hm-fight', page).onclick = () => go('fight', {}, 'zoom');
-  $('#hm-sk', page).onclick = () => go('skills');
-  $('#hm-sh', page).onclick = () => go('shared');
+  $$('[data-balls]', page).forEach(b => b.onclick = ballDrawer);
+  $$('[data-ball]', page).forEach(b => b.onclick = () => go('ball', { cls: b.dataset.ball }));
   const more = $('[data-more]', page); if (more) more.onclick = () => { page.closest('.screen')._p.pt = 'recs'; switchTab(page.closest('.screen'), 'profile'); };
   $$('[data-rec]', page).forEach(b => b.onclick = () => { const r = D.recs.find(z => z.id === b.dataset.rec); if (r) go('upload', { key: r.key, kind: 'video' }); });
 };
 // 메인 화면 경기장: 검은 테두리 상자 안에서 프로필 공들이 튀어요 (볼파이트 경기장처럼)
-function arenaAnim(cv, users) {
+// 경기장에 띄울 볼 그림 n개 (무작위)
+function ballPics(n) {
+  const L = BALLS.filter(b => b.img).sort(() => Math.random() - .5).slice(0, n);
+  return L.map(b => ({ src: b.img, c: b.color }));
+}
+function arenaAnim(cv, pics, rr = .085) {
   const x = cv.getContext('2d'), DPR = Math.min(2, window.devicePixelRatio || 1); let W = 0, raf = 0, last = performance.now();
   const cols = ['#3b82f6', '#ef4444', '#22a447', '#f59e0b'];
-  const balls = users.slice(0, 4).map((u, i) => {
-    const im = new Image(); im.src = avatarSrc(u);
-    return { im, c: cols[i], x: .25 + .5 * (i % 2), y: .3 + .4 * (i >> 1), vx: (i % 2 ? -1 : 1) * (.32 + i * .04), vy: (i >> 1 ? -1 : 1) * (.27 + i * .03), s: 1 };
+  const balls = pics.slice(0, 4).map((q, i) => {
+    const im = new Image(); im.src = q.src;
+    return { im, c: q.c || cols[i], x: .25 + .5 * (i % 2), y: .3 + .4 * (i >> 1), vx: (i % 2 ? -1 : 1) * (.32 + i * .04), vy: (i >> 1 ? -1 : 1) * (.27 + i * .03), s: 1 };
   });
   if (balls.length < 2) balls.push({ im: null, c: cols[1], x: .7, y: .65, vx: -.3, vy: -.36, s: 1 });
   const f = now => {
     const dt = Math.min(.033, (now - last) / 1000); last = now;
     const w = cv.clientWidth; if (w && w !== W) { W = w; cv.width = cv.height = Math.round(w * DPR); }
     if (!W) { raf = requestAnimationFrame(f); return; }
-    const S = cv.width, r = .085; x.clearRect(0, 0, S, S);
+    const S = cv.width, r = rr; x.clearRect(0, 0, S, S);
     for (const b of balls) {
       b.x += b.vx * dt; b.y += b.vy * dt;
       if (b.x < r) { b.x = r; b.vx = Math.abs(b.vx); b.s = .8; } else if (b.x > 1 - r) { b.x = 1 - r; b.vx = -Math.abs(b.vx); b.s = .8; }
@@ -368,6 +370,37 @@ screen('field', (el, p) => {
     if (p.f === 'handle') { const e = handleErr(v, u.uid); if (e) return er.textContent = e; }
     u[p.f] = v; save('users'); toast('저장했어요'); back();
   };
+});
+
+// 볼 목록: 왼쪽 위 목록 버튼 → 왼쪽에서 나오는 창 (볼 그림 + 이름), 누르면 볼 정보
+function ballDrawer() {
+  const L = BALLS.filter(b => b.img);
+  const m = h(`<div class="bd-bg"><aside class="bd"><div class="bd-h"><b>볼 목록</b><small>${L.length}개</small><button class="bf-sq" data-x aria-label="닫기">${ic('x', 18)}</button></div>
+    <div class="bd-list">${L.map((b, i) => `<button class="bd-it" data-b="${b.cls}" style="--c:${b.color};--d:${i * .025}s"><img src="${b.img}" alt=""><span><b>${esc(b.name)}</b><small>${esc(b.tag)}</small></span>${ic('chevR', 18)}</button>`).join('')}</div></aside></div>`);
+  $('#modal-root').appendChild(m);
+  const close = () => { if (m._c) return; m._c = 1; m.classList.add('out'); setTimeout(() => m.remove(), 260); };
+  m.close = close;
+  m.addEventListener('click', e => {
+    if (e.target === m || e.target.closest('[data-x]')) return close();
+    const b = e.target.closest('[data-b]'); if (b) { close(); go('ball', { cls: b.dataset.b }); }
+  });
+}
+screen('ball', (el, p) => {
+  const L = BALLS.filter(b => b.img), i = L.findIndex(x => x.cls === p.cls), b = L[i];
+  if (!b) { el.innerHTML = ''; return setTimeout(back, 0); }
+  const chips = b.chips.length ? b.chips : [`HP ${b.hp}`, `이동속도 ${b.speed}`].concat(b.cd ? [`스킬 쿨타임 ${b.cd}초`] : []);
+  const prev = L[(i - 1 + L.length) % L.length], next = L[(i + 1) % L.length];
+  const sk = s => `<div class="bi-sk"><div class="bi-skh"><b>${esc(s.n)}</b>${s.p ? `<span>${esc(s.p)}</span>` : ''}</div>${s.d ? `<p>${esc(s.d)}</p>` : ''}
+    ${s.subs.length ? `<div class="bi-subs">${s.subs.map(x => `<div class="bi-sub"><i style="background:${x.c || b.color}"></i><div><b>${esc(x.n)}</b>${x.p ? `<em>${esc(x.p)}</em>` : ''}${x.d ? `<p>${esc(x.d)}</p>` : ''}</div></div>`).join('')}</div>` : ''}</div>`;
+  el.innerHTML = `<div class="hdr"><button class="icon-btn" data-back aria-label="뒤로">${ic('back')}</button><h2>볼 정보</h2><button class="icon-btn" data-list aria-label="볼 목록">${ic('menu')}</button></div>
+    <div class="scroll bi"><div class="bi-top" style="--c:${b.color}"><div class="bi-ball"><img src="${b.img}" alt=""></div><h1>${esc(b.name)}</h1><p>${esc(b.tag)}</p>
+      <div class="bi-chips">${chips.map(c => `<span>${esc(c)}</span>`).join('')}</div></div>
+      <div class="bi-body"><div class="bf-sec">스킬 ${b.skills.length}개</div>${b.skills.length ? b.skills.map(sk).join('') : '<p class="bi-none">스킬이 없는 공이에요</p>'}
+      <button class="bf-start bi-go" data-fight>볼파이트 하러 가기 ${ic('play', 18)}</button>
+      <div class="bi-nav"><button class="bf-wbtn" data-to="${prev.cls}">${ic('back', 16)} ${esc(prev.name)}</button><button class="bf-wbtn" data-to="${next.cls}">${esc(next.name)} ${ic('chevR', 16)}</button></div></div></div>`;
+  $('[data-list]', el).onclick = ballDrawer;
+  $('[data-fight]', el).onclick = () => go('fight', {}, 'zoom');
+  $$('[data-to]', el).forEach(t => t.onclick = () => { NAV.cur.p = { cls: t.dataset.to }; show('ball', { cls: t.dataset.to }, 'fade'); });
 });
 
 // 볼파이트: 캐릭터 공 대전 (fight/ 폴더의 게임을 화면 안에 띄워요)

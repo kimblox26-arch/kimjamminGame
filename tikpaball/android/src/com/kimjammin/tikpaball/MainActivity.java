@@ -182,7 +182,7 @@ public class MainActivity extends Activity {
     // 뒤로 버튼: 열린 창을 닫거나 이전 화면으로, 더 갈 곳이 없으면 앱을 닫아요
     @Override
     public void onBackPressed() {
-        web.evaluateJavascript("(function(){try{var m=document.querySelector('#modal-root>.modal-bg:last-child');if(m&&m.close){m.close();return 1}"
+        web.evaluateJavascript("(function(){try{var m=document.querySelector('#modal-root>:last-child');if(m&&m.close){m.close();return 1}"
                 + "if(typeof NAV!==\'undefined\'&&NAV.stack.length){back();return 1}}catch(e){}return 0})()", new ValueCallback<String>() {
             public void onReceiveValue(String v) {
                 if (!"1".equals(v)) finish();
