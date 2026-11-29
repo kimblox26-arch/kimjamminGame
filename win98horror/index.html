@@ -474,6 +474,7 @@ function openMines() {
 }
 function normUrl(u) { u = u.trim(); if (!u) return ''; if (/^https?:\/\//i.test(u)) return u; if (/^[\w-]+(\.[\w-]+)+([\/?#].*)?$/.test(u)) return 'https://' + u; return 'https://www.google.com/search?q=' + encodeURIComponent(u); }
 function openIE(startUrl) {
+  if (isAndroid && window.AndroidGame.browse) { window.AndroidGame.browse(startUrl || 'https://www.google.com'); return; }  // 게임 안 브라우저
   openWin({
     id: 'ie', title: 'Internet Explorer', icon: ICON.ie, w: Math.min(640, innerWidth - 10), flush: true,
     menu: ['파일(F)', '편집(E)', '보기(V)', '즐겨찾기(A)', '도구(T)', '도움말(H)'],
@@ -491,7 +492,7 @@ function openIE(startUrl) {
       };
       function go(raw) {
         const url = normUrl(raw); if (!url) return home(); addr.value = url; sfx.tap();
-        if (isAndroid) { window.game.openUrl(url); return; }
+        if (isAndroid) { window.AndroidGame.browse(url); return; }
         content.innerHTML = ''; const v = document.createElement(isElectron ? 'webview' : 'iframe');
         v.className = 'ie-view'; v.setAttribute('src', url); if (isElectron) v.setAttribute('allowpopups', ''); content.appendChild(v);
       }
@@ -613,27 +614,32 @@ function openDocuments() {
     id: 'docs', title: '내 문서', icon: ICON.docs, w: 440, flush: true,
     menu: ['파일(F)', '편집(E)', '보기(V)', '도움말(H)'],
     body: `<div class="addr">위치<div class="fld"><i class="mini">${ICON.docs}</i>내 문서</div></div>
-      <div style="padding:3px 4px;display:flex;gap:4px;border-top:1px solid #808080;box-shadow:inset 0 1px #fff"><button data-pick>📂 파일 열기...</button><span style="align-self:center;font-size:11px;color:#555">내 폰에서 파일을 골라 볼 수 있어요</span></div>
+      <div style="padding:3px 4px;display:flex;gap:4px;border-top:1px solid #808080;box-shadow:inset 0 1px #fff"><button data-pick>📂 파일 가져오기...</button><span style="align-self:center;font-size:11px;color:#555">내 폰 파일을 골라 올 수 있어요(여러 개)</span></div>
       <div class="folder"></div>
       <div class="status-bar"><p class="status-bar-field" data-cnt></p><p class="status-bar-field">내 문서</p></div>`,
-    init: w => { w.body.querySelector('[data-pick]').onclick = () => { sfx.tap(); pickRealFile(); }; renderDocs(w); },
+    init: w => { w.body.querySelector('[data-pick]').onclick = () => { sfx.tap(); pickRealFiles(); }; renderDocs(w); },
   });
 }
-// 내 폰 파일 1개 골라서 보기 (읽기 전용 · 지우거나 보내지 않음)
-function pickRealFile() {
-  if (isAndroid && window.AndroidGame.pickFile) {
-    const on = e => { window.removeEventListener('kdfile', on); const f = e.detail; if (!f) return;
-      if (f.text != null) openNotepad(f.name, f.text);
-      else if (f.image) showImageFile(f.name, f.image);
-      else msgBox(f.name, '이 형식은 미리 볼 수 없어요.<br>' + (f.mime || ''), { icon: 'info' }); };
-    window.addEventListener('kdfile', on); window.AndroidGame.pickFile();
+// 내 폰 파일 여러 개 가져오기 (읽기 전용 · 지우거나 보내지 않음)
+let importedFiles = [];
+function pickRealFiles() {
+  if (isAndroid && window.AndroidGame.pickFiles) {
+    const on = e => { window.removeEventListener('kdfiles', on); const list = e.detail || []; if (!list.length) return;
+      list.forEach(f => importedFiles.push(f)); if (wins.docs) renderDocs(wins.docs);
+      msgBox('가져오기 완료', list.length + '개 파일을 가져왔어요.<br><span style="color:#555">내 문서에서 열어볼 수 있어요.</span>', { icon: 'info' }); };
+    window.addEventListener('kdfiles', on); window.AndroidGame.pickFiles();
   } else {
-    const inp = document.createElement('input'); inp.type = 'file';
-    inp.onchange = () => { const file = inp.files[0]; if (!file) return; const r = new FileReader();
-      if (file.type.startsWith('image')) { r.onload = () => showImageFile(file.name, r.result); r.readAsDataURL(file); }
-      else { r.onload = () => openNotepad(file.name, String(r.result).slice(0, 60000)); r.readAsText(file); } };
+    const inp = document.createElement('input'); inp.type = 'file'; inp.multiple = true;
+    inp.onchange = () => { [...inp.files].forEach(file => { const entry = { name: file.name, mime: file.type }; importedFiles.push(entry); const r = new FileReader();
+        if (file.type.startsWith('image')) { r.onload = () => { entry.image = r.result; if (wins.docs) renderDocs(wins.docs); }; r.readAsDataURL(file); }
+        else { r.onload = () => { entry.text = String(r.result).slice(0, 60000); if (wins.docs) renderDocs(wins.docs); }; r.readAsText(file); } });
+      if (wins.docs) renderDocs(wins.docs); };
     inp.click();
   }
+}
+function openImported(f) {
+  if (f.mime && f.mime.startsWith('image')) showImageFile(f.name, f.image || (isAndroid ? window.AndroidGame.readPhoto(f.uri, 720) : ''));
+  else openNotepad(f.name, f.text != null ? f.text : (isAndroid ? window.AndroidGame.readText(f.uri) : '(미리볼 수 없는 파일)'));
 }
 function showImageFile(name, dataUrl) {
   openWin({ id: 'imgv' + Math.random(), title: name + ' - 사진', icon: ICON.gallery, w: 340,
@@ -643,8 +649,8 @@ function showImageFile(name, dataUrl) {
 function renderDocs(w) {
   const docs = store.get('kd_docs', DOC_DEFAULT);
   const f = w.body.querySelector('.folder'); f.innerHTML = '';
-  w.body.querySelector('[data-cnt]').textContent = docs.length + '개 개체';
-  if (!docs.length) { f.innerHTML = '<div style="color:#666;padding:12px">폴더가 비어 있습니다.</div>'; return; }
+  w.body.querySelector('[data-cnt]').textContent = (docs.length + importedFiles.length) + '개 개체';
+  if (!docs.length && !importedFiles.length) { f.innerHTML = '<div style="color:#666;padding:12px">폴더가 비어 있습니다.</div>'; return; }
   docs.forEach(doc => {
     const d = document.createElement('div'); d.className = 'icon'; d.innerHTML = `${ICON.txt}<span>${doc.name}</span>`;
     f.appendChild(d); let pressTimer;
@@ -653,6 +659,13 @@ function renderDocs(w) {
     d.addEventListener('pointerdown', () => { pressTimer = setTimeout(() => delDoc(doc, w), 500); });
     d.addEventListener('pointerup', () => clearTimeout(pressTimer));
     d.addEventListener('pointerleave', () => clearTimeout(pressTimer));
+  });
+  importedFiles.forEach(file => {
+    const d = document.createElement('div'); d.className = 'icon';
+    const isImg = file.mime && file.mime.startsWith('image');
+    d.innerHTML = `${isImg ? ICON.img : ICON.txt}<span>${file.name}</span><span style="display:block;font-size:10px;color:#060">내 폰</span>`;
+    f.appendChild(d);
+    d.addEventListener('click', e => { document.querySelectorAll('.icon.sel').forEach(x => x.classList.remove('sel')); d.classList.add('sel'); if (coarse || e.detail >= 2) { sfx.tap(); openImported(file); } });
   });
 }
 function delDoc(doc, w) {
@@ -856,32 +869,48 @@ function drawFlag(c, cx, cy, s, warp, t) {
 }
 function fitText(c, text, max, base) { let fs = base; c.font = `900 ${fs}px "Malgun Gothic",sans-serif`; while (c.measureText(text).width > max && fs > 10) { fs -= 2; c.font = `900 ${fs}px "Malgun Gothic",sans-serif`; } }
 const EXIT_TEXT = '꼭 다시 널 데리고 올거야';
+function vignette(c, W, H, a) { const g = c.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .25, W / 2, H / 2, Math.max(W, H) * .72); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,' + a + ')'); c.fillStyle = g; c.fillRect(0, 0, W, H); }
+function scanlines(c, W, H, a) { c.save(); c.globalAlpha = a; c.fillStyle = '#000'; for (let y = 0; y < H; y += 3) c.fillRect(0, y, W, 1); c.restore(); }
+// 종료 장면: ① 평범한 "Windows를 종료하는 중" → ② 화면 손상/뒤틀림 + 글씨
 function drawExit(c, W, H, t) {
-  const warp = Math.max(0, (t - .8) * .5), shake = warp > 0 ? Math.min(1, warp * 2) : 0;
-  const dx = (Math.random() - .5) * 60 * shake, dy = (Math.random() - .5) * 40 * shake;
-  c.fillStyle = '#0a1a55'; c.fillRect(0, 0, W, H);
-  const s = Math.min(W, H) * (.14 + warp * .05), cx = W / 2 + dx, cy = H / 2 - H * .08 + dy;
-  if (warp > .05) { c.globalCompositeOperation = 'lighter'; c.save(); c.translate(-warp * 40, 0); drawFlag(c, cx, cy, s, warp, t); c.restore(); c.save(); c.translate(warp * 40, 0); drawFlag(c, cx, cy, s, warp, t); c.restore(); c.globalCompositeOperation = 'source-over'; }
-  drawFlag(c, cx, cy, s, warp, t);
-  if (warp > .1) for (let i = 0; i < 10 * shake; i++) { const y = Math.random() * H | 0, h = (Math.random() * H * .1 | 0) + 2; c.drawImage(c.canvas, 0, y, W, h, (Math.random() - .5) * 120 * shake, y + Math.random() * 30 * warp, W, h); }
-  if (t > .5) {
-    const flick = (t * 6 | 0) % 2; c.save(); c.textAlign = 'center';
-    fitText(c, EXIT_TEXT, W * .9, Math.min(W, H) * (.1 + warp * .02) | 0);
-    c.fillStyle = flick ? '#fff' : '#9fd0ff'; c.shadowColor = '#3af'; c.shadowBlur = 20 + warp * 30;
-    c.fillText(EXIT_TEXT, W / 2 + (Math.random() - .5) * 20 * shake, H * .84 + (Math.random() - .5) * 10 * shake); c.restore();
+  if (t < 1.0) {
+    c.fillStyle = '#0f7577'; c.fillRect(0, 0, W, H);
+    c.save(); c.globalAlpha = .12; c.fillStyle = '#d6f2f2';
+    for (let i = 0; i < 5; i++) { c.beginPath(); c.ellipse(i * 237 % W, H * .18 + i * 46, 130, 24, 0, 0, 7); c.fill(); }
+    c.restore();
+    drawFlag(c, W / 2, H / 2 - H * .06, Math.min(W, H) * .09, 0, t);
+    c.save(); c.textAlign = 'center'; c.fillStyle = '#fff'; c.font = `${Math.min(W, H) * .045 | 0}px "Malgun Gothic",sans-serif`;
+    c.fillText('Windows를 종료하는 중' + '.'.repeat((t * 3 | 0) % 4), W / 2, H * .74); c.restore();
+    if (t > .62) { c.fillStyle = 'rgba(0,0,0,' + Math.min(.8, (t - .62) * 2.1) + ')'; c.fillRect(0, 0, W, H); }
+    return;
   }
-  if (warp > .2) grain(c, W, H, .12 * warp);
-  if (Math.random() < warp * .4) { c.fillStyle = 'rgba(255,255,255,.25)'; c.fillRect(0, 0, W, H); }
-  if (t > .5) { c.font = 'bold 18px monospace'; c.fillStyle = (t * 2 | 0) % 2 ? '#fff' : '#8cf'; c.fillText('● REC  ' + stamp(true), 22, 36); }
+  const tt = t - 1.0, warp = Math.min(1, tt * .5), shake = Math.min(1, tt * 1.6);
+  const dx = (Math.random() - .5) * 60 * shake, dy = (Math.random() - .5) * 40 * shake;
+  c.fillStyle = '#08123d'; c.fillRect(0, 0, W, H);
+  const s = Math.min(W, H) * (.14 + warp * .05), cx = W / 2 + dx, cy = H / 2 - H * .08 + dy;
+  c.globalCompositeOperation = 'lighter';
+  c.save(); c.globalAlpha = .8; c.translate(-warp * 44, warp * 6); drawFlag(c, cx, cy, s, warp, t); c.restore();
+  c.save(); c.globalAlpha = .8; c.translate(warp * 44, -warp * 6); drawFlag(c, cx, cy, s, warp, t); c.restore();
+  c.globalCompositeOperation = 'source-over';
+  drawFlag(c, cx, cy, s, warp, t);
+  for (let i = 0; i < 12 * shake; i++) { const y = Math.random() * H | 0, h = (Math.random() * H * .1 | 0) + 2; c.drawImage(c.canvas, 0, y, W, h, (Math.random() - .5) * 130 * shake, y + Math.random() * 34 * warp, W, h); }
+  const flick = (t * 7 | 0) % 2; c.save(); c.textAlign = 'center';
+  fitText(c, EXIT_TEXT, W * .9, Math.min(W, H) * (.1 + warp * .02) | 0);
+  c.fillStyle = flick ? '#fff' : '#9fd0ff'; c.shadowColor = '#3af'; c.shadowBlur = 22 + warp * 30;
+  c.fillText(EXIT_TEXT, W / 2 + (Math.random() - .5) * 22 * shake, H * .83 + (Math.random() - .5) * 10 * shake); c.restore();
+  grain(c, W, H, .1 * warp); scanlines(c, W, H, .14); vignette(c, W, H, .55);
+  if (Math.random() < warp * .35) { c.fillStyle = 'rgba(255,255,255,.22)'; c.fillRect(0, 0, W, H); }
+  c.font = 'bold 18px monospace'; c.fillStyle = (t * 2 | 0) % 2 ? '#fff' : '#8cf'; c.fillText('● REC  ' + stamp(true), 22, 36);
 }
 function exitSequence() {
   if (exiting) return; exiting = true; toggleStart(false); closeCtx();
   scare.width = innerWidth; scare.height = innerHeight; scare.style.display = 'block';
-  distShutdown(); navigator.vibrate?.([200, 60, 400]);
-  const t0 = performance.now(), DUR = 3000; let cap = null;
+  distShutdown(); navigator.vibrate?.([120, 40, 120, 40, 300]);
+  const t0 = performance.now(), DUR = 3600; let cap = null, glitched = false;
   (function frame(now) {
     const t = (now - t0) / 1000; drawExit(sctx, scare.width, scare.height, t);
-    if (!cap && t > 1.6) cap = capture();
+    if (!glitched && t > 1.0) { glitched = true; sfx.glitch(.4); tone(1400, .4, 'sawtooth', .12, 0, 60); }
+    if (!cap && t > 2.1) cap = capture();
     if (now - t0 < DUR) requestAnimationFrame(frame); else showBSOD();
   })(t0);
 }
