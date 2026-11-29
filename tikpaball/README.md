@@ -26,25 +26,9 @@ cd tikpaball && python3 -m http.server 8080   →  http://localhost:8080
 - 앱에서는 영상 파일 저장(다운로드)이 안 돼요.
 
 ## 볼파이트 고치기
-- 은 원본 볼파이트에 를 돌려서 만들어요: 이름 바꾸기, 카카오톡 오픈채팅 링크·버튼 없애기, 볼파이트 안 회원가입 없애기, 경기 끝 알림.
-  
-- 볼 목록(, )은 더미 (그림 없음) 스킬 0
-낭만박상환 assets/balls/nm.jpg 스킬 5
-제리얌 assets/balls/jy.jpg 스킬 1
-태권히어로 assets/balls/nu.jpg 스킬 3
-어둠속성 김켈리 assets/balls/kk.jpg 스킬 4
-백기철 판타지 assets/balls/bk.jpg 스킬 5
-숏타민 assets/balls/st.jpg 스킬 3
-엄....edit assets/balls/um.jpg 스킬 4
-목박사 assets/balls/mk.jpg 스킬 3
-김동희세계관 assets/balls/kd.jpg 스킬 2
-산와머니 assets/balls/swm.jpg 스킬 3
-권루트 assets/balls/kr.jpg 스킬 5
-설화 assets/balls/sh.jpg 스킬 1
-비누계 assets/balls/bn.jpg 스킬 4
-김치스시 assets/balls/kc.jpg 스킬 1
-쪼꼬우유 assets/balls/cq.jpg 스킬 0
-슬라임계 assets/balls/sg.jpg 스킬 3로 볼파이트에서 뽑아요. 볼파이트를 바꾸면 다시 돌려 주세요.
+- `fight/index.html`은 원본 볼파이트에 `tools/patch-fight.py`를 돌려서 만들어요: 이름 바꾸기, 카카오톡 오픈채팅 링크·버튼 없애기, 볼파이트 안 회원가입 없애기, 경기 끝 알림.
+  `python3 tools/patch-fight.py <원본 index.html> fight/index.html`
+- 볼 목록(`js/balls.js`, `assets/balls/`)은 `node tools/extract-balls.js`로 볼파이트에서 뽑아요. 볼파이트를 바꾸면 다시 돌려 주세요.
 
 ## 알아둘 점
 - 회원가입은 처음 화면(로딩 → 플레이 → 로그인/회원가입 고르는 창)에서만 할 수 있어요. 볼파이트 안의 회원가입은 없앴어요. 볼파이트에서 글자로 채팅하려면 볼파이트 계정이 필요해서, 새로 온 사람은 정해진 빠른 채팅만 쓸 수 있어요.
