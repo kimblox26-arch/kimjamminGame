@@ -533,10 +533,10 @@ function drawScene(c, W, H, type, seed) {
   else if (type === 'forest') { c.fillStyle = '#6a4a2a'; c.fillRect(0, H * .75, W, H * .25); for (let i = 0; i < 5; i++) { const tx = 10 + i * (W - 20) / 4; c.fillStyle = '#3a2a1a'; c.fillRect(tx - 2, H * .4, 5, H * .4); c.fillStyle = '#2e7d32'; c.beginPath(); c.arc(tx, H * .4, 12, 0, 7); c.fill(); } }
   c.strokeStyle = 'rgba(0,0,0,.15)'; c.strokeRect(.5, .5, W - 1, H - 1);
 }
-let galSel = null;
+const galHidden = () => store.get('kd_hidden', []);
 function openGallery() {
   openWin({
-    id: 'gallery', title: '내 사진', icon: ICON.gallery, w: Math.min(440, innerWidth - 8), flush: true,
+    id: 'gallery', title: '내 사진', icon: ICON.gallery, w: Math.min(460, innerWidth - 8), flush: true,
     menu: ['파일(F)', '편집(E)', '보기(V)', '도움말(H)'],
     body: `<div class="addr">위치<div class="fld"><i class="mini">${ICON.gallery}</i>내 사진</div></div><div class="gal"></div>
       <div class="status-bar"><p class="status-bar-field" data-cnt></p><p class="status-bar-field">내 사진</p></div>`,
@@ -544,32 +544,58 @@ function openGallery() {
   });
 }
 function renderGallery(w) {
-  const photos = store.get('kd_photos', PHOTO_DEFAULT);
-  const gal = w.body.querySelector('.gal'); gal.innerHTML = '';
-  w.body.querySelector('[data-cnt]').textContent = photos.length + '개 사진';
-  if (!photos.length) { gal.innerHTML = '<div style="color:#666;padding:12px">사진이 없습니다.</div>'; return; }
-  photos.forEach(p => {
-    const d = document.createElement('div'); d.className = 'ph';
-    d.innerHTML = `<canvas width="84" height="62"></canvas><div class="nm">${p.name}</div><div class="dt">${p.date}</div>`;
-    drawScene(d.querySelector('canvas').getContext('2d'), 84, 62, p.type, p.id);
-    gal.appendChild(d);
-    d.addEventListener('click', e => { gal.querySelectorAll('.sel').forEach(x => x.classList.remove('sel')); d.classList.add('sel'); if (coarse || e.detail >= 2) { sfx.tap(); viewPhoto(p); } });
-  });
+  const gal = w.body.querySelector('.gal'), cnt = w.body.querySelector('[data-cnt]');
+  const sample = () => loadGrid(w, store.get('kd_photos', PHOTO_DEFAULT).map(p => ({ real: false, id: p.id, name: p.name, date: p.date, type: p.type })));
+  if (isAndroid && window.AndroidGame.hasPhotoPermission) {
+    if (window.AndroidGame.hasPhotoPermission()) return loadReal(w);
+    gal.innerHTML = ''; cnt.textContent = '내 사진';
+    const box = document.createElement('div'); box.style.cssText = 'padding:16px;text-align:center;flex:1';
+    box.innerHTML = `<p>내 폰 사진을 불러오려면 권한이 필요해요.<br><span style="color:#555">사진은 이 게임 화면에만 보여주고,<br>지우거나 밖으로 보내지 않아요.</span></p><div class="btns"><button data-allow>내 사진 불러오기</button><button data-sample>예시 사진 보기</button></div>`;
+    gal.appendChild(box);
+    const onPerm = e => { window.removeEventListener('kdperm', onPerm); if (e.detail) loadReal(w); else { msgBox('권한 없음', '사진 권한이 없어 예시 사진을 보여줄게요.', { icon: 'info' }); sample(); } };
+    box.querySelector('[data-allow]').onclick = () => { sfx.tap(); window.addEventListener('kdperm', onPerm); window.AndroidGame.requestPhotoPermission(); };
+    box.querySelector('[data-sample]').onclick = () => { sfx.tap(); sample(); };
+  } else sample();
 }
-function viewPhoto(p) {
+function loadReal(w) {
+  let meta = []; try { meta = JSON.parse(window.AndroidGame.listPhotos(80)) || []; } catch (e) {}
+  const hidden = galHidden();
+  loadGrid(w, meta.filter(m => !hidden.includes(m.uri)).map(m => ({ real: true, uri: m.uri, name: m.name, date: m.date })));
+}
+function loadGrid(w, items) {
+  const gal = w.body.querySelector('.gal'), cnt = w.body.querySelector('[data-cnt]');
+  gal.innerHTML = ''; cnt.textContent = items.length + '개 사진';
+  if (!items.length) { gal.innerHTML = '<div style="color:#666;padding:12px">사진이 없습니다.</div>'; return; }
+  const queue = [];
+  items.forEach(p => {
+    const d = document.createElement('div'); d.className = 'ph';
+    d.innerHTML = `${p.real ? '<img width="84" height="62" style="object-fit:cover;background:#ccc">' : '<canvas width="84" height="62"></canvas>'}<div class="nm">${p.name}</div><div class="dt">${p.date}</div>`;
+    gal.appendChild(d);
+    if (p.real) queue.push(() => { try { d.querySelector('img').src = window.AndroidGame.readPhoto(p.uri, 100) || ''; } catch (e) {} });
+    else drawScene(d.querySelector('canvas').getContext('2d'), 84, 62, p.type, p.id);
+    d.addEventListener('click', e => { gal.querySelectorAll('.sel').forEach(x => x.classList.remove('sel')); d.classList.add('sel'); if (coarse || e.detail >= 2) { sfx.tap(); viewPhoto(w, p); } });
+  });
+  (function next() { const f = queue.shift(); if (f) { f(); setTimeout(next, 16); } })();
+}
+function viewPhoto(w, p) {
   openWin({
-    id: 'photoview', title: p.name + ' - 사진', icon: ICON.gallery, w: 320,
-    body: `<div class="view"><canvas width="288" height="200"></canvas>
-      <div class="info">${p.name} · ${p.date}<br>288 x 200 · JPEG</div>
+    id: 'photoview', title: p.name + ' - 사진', icon: ICON.gallery, w: 340,
+    body: `<div class="view">${p.real ? '<img style="max-width:320px;max-height:40vh;border:1px solid #808080">' : '<canvas width="288" height="200"></canvas>'}
+      <div class="info">${p.name} · ${p.date}${p.real ? ' · 내 폰 사진' : ' · 예시'}</div>
       <div class="btns"><button data-del>삭제</button><button data-close>닫기</button></div></div>`,
-    init: w => {
-      drawScene(w.body.querySelector('canvas').getContext('2d'), 288, 200, p.type, p.id);
-      w.body.querySelector('[data-close]').onclick = () => closeWin('photoview');
-      w.body.querySelector('[data-del]').onclick = () => msgBox('사진 삭제', `'${p.name}'을(를) 삭제하시겠습니까?<br><span style="color:#555">(게임 안에서만 삭제됩니다. 실제 폰 사진은 지워지지 않아요.)</span>`, {
-        icon: 'warn', buttons: ['예(Y)', '아니요(N)'], onBtn: i => {
-          if (i === 0) { const arr = store.get('kd_photos', PHOTO_DEFAULT).filter(x => x.id !== p.id); store.set('kd_photos', arr); sfx.crumple(); closeWin('photoview'); if (wins.gallery) renderGallery(wins.gallery); }
-        },
-      });
+    init: v => {
+      if (p.real) { try { v.body.querySelector('img').src = window.AndroidGame.readPhoto(p.uri, 720) || ''; } catch (e) {} }
+      else drawScene(v.body.querySelector('canvas').getContext('2d'), 288, 200, p.type, p.id);
+      v.body.querySelector('[data-close]').onclick = () => closeWin('photoview');
+      v.body.querySelector('[data-del]').onclick = () => msgBox('사진 삭제',
+        p.real ? `'${p.name}'을(를) 목록에서 숨길까요?<br><span style="color:#a00">실제 폰 사진은 지워지지 않아요.</span> 게임 화면에서만 안 보이게 됩니다.`
+               : `'${p.name}'을(를) 삭제하시겠습니까?<br><span style="color:#555">(게임 안에서만 삭제됩니다.)</span>`,
+        { icon: 'warn', buttons: ['예(Y)', '아니요(N)'], onBtn: i => {
+          if (i !== 0) return;
+          if (p.real) { const h = galHidden(); if (!h.includes(p.uri)) { h.push(p.uri); store.set('kd_hidden', h); } }
+          else store.set('kd_photos', store.get('kd_photos', PHOTO_DEFAULT).filter(x => x.id !== p.id));
+          sfx.crumple(); closeWin('photoview'); if (wins.gallery) renderGallery(wins.gallery);
+        } });
     },
   });
 }
@@ -586,10 +612,33 @@ function openDocuments() {
   openWin({
     id: 'docs', title: '내 문서', icon: ICON.docs, w: 440, flush: true,
     menu: ['파일(F)', '편집(E)', '보기(V)', '도움말(H)'],
-    body: `<div class="addr">위치<div class="fld"><i class="mini">${ICON.docs}</i>내 문서</div></div><div class="folder"></div>
+    body: `<div class="addr">위치<div class="fld"><i class="mini">${ICON.docs}</i>내 문서</div></div>
+      <div style="padding:3px 4px;display:flex;gap:4px;border-top:1px solid #808080;box-shadow:inset 0 1px #fff"><button data-pick>📂 파일 열기...</button><span style="align-self:center;font-size:11px;color:#555">내 폰에서 파일을 골라 볼 수 있어요</span></div>
+      <div class="folder"></div>
       <div class="status-bar"><p class="status-bar-field" data-cnt></p><p class="status-bar-field">내 문서</p></div>`,
-    init: renderDocs,
+    init: w => { w.body.querySelector('[data-pick]').onclick = () => { sfx.tap(); pickRealFile(); }; renderDocs(w); },
   });
+}
+// 내 폰 파일 1개 골라서 보기 (읽기 전용 · 지우거나 보내지 않음)
+function pickRealFile() {
+  if (isAndroid && window.AndroidGame.pickFile) {
+    const on = e => { window.removeEventListener('kdfile', on); const f = e.detail; if (!f) return;
+      if (f.text != null) openNotepad(f.name, f.text);
+      else if (f.image) showImageFile(f.name, f.image);
+      else msgBox(f.name, '이 형식은 미리 볼 수 없어요.<br>' + (f.mime || ''), { icon: 'info' }); };
+    window.addEventListener('kdfile', on); window.AndroidGame.pickFile();
+  } else {
+    const inp = document.createElement('input'); inp.type = 'file';
+    inp.onchange = () => { const file = inp.files[0]; if (!file) return; const r = new FileReader();
+      if (file.type.startsWith('image')) { r.onload = () => showImageFile(file.name, r.result); r.readAsDataURL(file); }
+      else { r.onload = () => openNotepad(file.name, String(r.result).slice(0, 60000)); r.readAsText(file); } };
+    inp.click();
+  }
+}
+function showImageFile(name, dataUrl) {
+  openWin({ id: 'imgv' + Math.random(), title: name + ' - 사진', icon: ICON.gallery, w: 340,
+    body: `<div class="view"><img style="max-width:320px;max-height:40vh;border:1px solid #808080"><div class="info">${name} · 내 폰 파일</div><div class="btns"><button data-c>닫기</button></div></div>`,
+    init: v => { v.body.querySelector('img').src = dataUrl; v.body.querySelector('[data-c]').onclick = () => closeWin(v.id); } });
 }
 function renderDocs(w) {
   const docs = store.get('kd_docs', DOC_DEFAULT);
