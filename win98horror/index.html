@@ -82,6 +82,18 @@ textarea.note{width:100%;height:230px;resize:none;font:13px/1.45 Fixedsys,"Couri
 #smItems svg{width:24px;height:24px}
 #smItems hr{border:0;border-top:1px solid #808080;border-bottom:1px solid #fff;margin:2px 1px}
 #scare{position:fixed;inset:0;width:100%;height:100%;display:none;z-index:100000;background:#000}
+/* 휴대폰 가로 화면 */
+@media (max-height:500px){
+  #icons{gap:2px}
+  .icon svg{width:28px;height:28px;margin:1px auto 2px}
+  #smItems>div{height:25px}#smItems svg{width:18px;height:18px}
+  #startMenu .side span{font-size:17px}
+  canvas.catc{width:auto;height:30vh;margin:0 auto}
+  .say{margin:3px 0}.row{margin-top:4px}
+  .folder{min-height:90px}
+  textarea.note{height:42vh}
+  .msg{padding:4px 4px 10px}
+}
 </style>
 </head>
 <body>
@@ -114,7 +126,11 @@ textarea.note{width:100%;height:230px;resize:none;font:13px/1.45 Fixedsys,"Couri
 
 <script>
 const $ = s => document.querySelector(s);
-const isApp = !!window.game;   // 설치된 앱(Electron)으로 실행 중인지
+if (window.AndroidGame && !window.game) window.game = {   // 안드로이드 앱
+  capture: async name => window.AndroidGame.saveImage(scare.toDataURL('image/png'), name),
+  quit: () => window.AndroidGame.quit(),
+};
+const isApp = !!window.game;   // 설치된 앱(PC: Electron / 안드로이드)으로 실행 중인지
 const ICON = {
   pc:`<svg viewBox="0 0 32 32" shape-rendering="crispEdges"><path d="M5 2h22v18H5z" fill="#dcd6c8" stroke="#000"/><path d="M8 5h16v12H8z" fill="#000"/><path d="M9 6h14v10H9z" fill="#008080"/><path d="M11 20h10v2H11z" fill="#a8a294" stroke="#000"/><path d="M3 23h26v6H3z" fill="#dcd6c8" stroke="#000"/><path d="M5 25h17v1H5zM5 27h17v1H5z" fill="#808080"/><path d="M25 25h2v1h-2z" fill="#0c0"/></svg>`,
   docs:`<svg viewBox="0 0 32 32" shape-rendering="crispEdges"><path d="M2 7h10l2 2h16v19H2z" fill="#ffe080" stroke="#000"/><path d="M8 4h14v12H8z" fill="#fff" stroke="#000"/><path d="M10 7h10M10 9h10M10 11h7" stroke="#000080"/><path d="M2 13h28v15H2z" fill="#f2c443" stroke="#000"/></svg>`,
@@ -569,7 +585,7 @@ function boot() {
   setTimeout(() => { $('#splash').style.display = 'none'; post.style.display = 'block'; post.textContent = ''; }, 5200);
   setTimeout(() => {
     post.style.display = 'none'; desk.style.display = 'block'; sfx.startup();
-    setTimeout(() => msgBox('Windows 98 시작', 'Windows 98 에 오신 것을 환영합니다!<br><br>바탕 화면의 아이콘을 <b>두 번 클릭</b>해서 열어 보세요.', { icon: 'info', snd: () => {} }), 1500);
+    setTimeout(() => msgBox('Windows 98 시작', 'Windows 98 에 오신 것을 환영합니다!<br><br>바탕 화면의 아이콘을 ' + (coarse ? '<b>눌러서</b>' : '<b>두 번 클릭</b>해서') + ' 열어 보세요.', { icon: 'info', snd: () => {} }), 1500);
   }, 5900);
 }
 if (isApp) boot();      // 설치된 앱: 바로 부팅 (소리 자동 재생 허용됨)

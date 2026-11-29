@@ -1,0 +1,28 @@
+plugins { id 'com.android.application' }
+
+android {
+  namespace 'com.kimjammin.win98horror'
+  compileSdk 34
+  defaultConfig {
+    applicationId 'com.kimjammin.win98horror'
+    minSdk 24
+    targetSdk 34
+    versionCode 1
+    versionName '1.0'
+  }
+  // 공개 디버그 키(비밀 아님) - 빌드할 때마다 같은 서명이라 업데이트 설치가 됨
+  signingConfigs {
+    debug { storeFile file('../debug.keystore'); storePassword 'android'; keyAlias 'androiddebugkey'; keyPassword 'android' }
+  }
+  buildTypes { debug { signingConfig signingConfigs.debug } }
+  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+
+// 게임 화면(index.html 등)을 앱 안으로 복사
+tasks.register('copyWeb', Copy) {
+  into 'src/main/assets'
+  from('../../index.html')
+  from('../../vendor') { into 'vendor' }
+  from('../../assets') { into 'assets' }
+}
+preBuild.dependsOn copyWeb

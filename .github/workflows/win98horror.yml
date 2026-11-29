@@ -7,6 +7,9 @@ on:
       - 'win98horror/**'
       - '.github/workflows/win98horror.yml'
 
+permissions:
+  contents: write
+
 jobs:
   build-windows:
     runs-on: windows-latest
@@ -23,6 +26,43 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Win98Horror-Windows
-          path: |
-            win98horror/dist/*.exe
-            !win98horror/dist/*.blockmap
+          path: win98horror/dist/*.exe
+
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - run: gradle assembleDebug --no-daemon
+        working-directory: win98horror/android
+      - run: cp win98horror/android/app/build/outputs/apk/debug/app-debug.apk Win98Horror.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Win98Horror-Android
+          path: Win98Horror.apk
+
+  # 로그인 없이 바로 받을 수 있는 다운로드 링크(Release) 만들기
+  release:
+    needs: [build-windows, build-android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: win98horror-latest
+          name: Windows 98 공포게임 (최신)
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          files: out/*
+          body: |
+            📱 안드로이드: Win98Horror.apk 를 눌러 다운로드 → 설치
+            💻 Windows: Win98Horror-Setup-*.exe (설치형) 또는 Win98Horror-Portable-*.exe (무설치)
