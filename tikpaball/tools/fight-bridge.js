@@ -1,18 +1,22 @@
 
-/* ===== 틱파볼 연결 (tools/fight-bridge.js — tools/patch-fight.py 가 game.js 끝에 붙여요) =====
-   바깥 틱파볼 화면과 메시지로 이어져요.
-   - 틱파볼 계정의 사진·배경을 볼파이트 프로필 창에 보여 줘요 (설정 안 했으면 하얀색, 다른 사람도 하얀색)
-   - 처음 들어오면 틱파볼 닉네임을 볼파이트 이름으로 정하고, 틱파볼 계정으로 볼파이트 계정을 만들어서 채팅이 되게 해요
-   - 틱파볼에서 비밀번호를 바꾸면 볼파이트 계정 비밀번호도 같이 바뀌어요
-   - 접속 인원 · 전체 채팅에 나온 사람 · 그 사람들의 전적을 틱파볼(메인 화면 · 랭킹)로 보내요 */
+/* ===== 볼파틱 2 연결 (tools/fight-bridge.js — tools/patch-fight.py 가 game.js 끝에 붙여요) =====
+   바깥 볼파틱 2 화면(틱파볼 앱)과 메시지로 이어져요.
+   - 내 프로필 창 위쪽에 볼파틱 계정의 사진·배경 (설정 안 했으면 하얀색, 다른 사람도 하얀색)
+   - 볼파이트 이름 = 볼파틱 프로필 닉네임 (채팅에도 이 이름) · 볼파틱 개발자 계정이면 개발자 표시
+   - 볼파틱 계정으로 볼파이트 계정을 만들어 채팅이 되게 · 비밀번호도 같이 바뀜
+   - 접속 인원 · 전체 채팅에 나온 사람 · 전적 · 안 읽은 채팅/편지를 바깥으로 보냄
+   - 버그 제보: 저장소 d.tb 에 올림 → 개발자가 관리자 도장으로 승인하면 그 사람 폰에서 코인이 들어감
+   - 개발자 편지: 볼파이트 우편함(d.ml)에 관리자 도장을 찍어 보냄 */
 (function () {
   if (window.parent === window) return;
-  let ME = null, REC = {}, busy = false;
+  let ME = null, REC = {}, TB = [], busy = false;
   let SEEN = {}; try { SEEN = JSON.parse(localStorage.getItem('tpbSeen') || '{}') || {}; } catch (_) { }
+  let PAID = []; try { PAID = JSON.parse(localStorage.getItem('tpbPaid') || '[]') || []; } catch (_) { }
   const post = m => { try { window.parent.postMessage(m, '*'); } catch (_) { } };
   const E = s => netEsc(String(s || ''));
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-  // 1) 프로필 창 위쪽: 배경 + 동그란 사진 (내 것만 틱파볼에서, 다른 사람은 하얀색)
+  // 1) 프로필 창 위쪽: 배경 + 동그란 사진 (내 것만 볼파틱에서, 다른 사람은 하얀색)
   function head(isMe) {
     const u = isMe && ME ? ME : {};
     const bn = u.banner ? (u.bk === 'video' ? '<video src="' + E(u.banner) + '" autoplay muted loop playsinline></video>' : '<img src="' + E(u.banner) + '" alt="">') : '';
@@ -24,23 +28,27 @@
   const up0 = upRender;
   upRender = function () { up0(); try { const t = upEl.querySelector('.rtt'); if (t) t.insertAdjacentHTML('afterend', head(upEl._id === PID)); } catch (_) { } };
 
-  // 2) 볼파이트 '비밀번호 바꾸기' → 틱파볼 비밀번호 바꾸기 창 (두 비밀번호가 같이 가도록)
+  // 2) 볼파이트의 '비밀번호 바꾸기' · '이름 바꾸기'는 볼파틱 창에서 (두 계정이 같이 가도록)
   document.addEventListener('click', e => {
-    const b = e.target.closest && e.target.closest('[data-p="acv"][data-v="change"]');
-    if (!b || !ME) return; e.stopPropagation(); e.preventDefault(); post({ tpb: 'pw' });
+    if (!ME || !e.target.closest) return;
+    const pw = e.target.closest('[data-p="acv"][data-v="change"]'), nm = e.target.closest('.prmodal [data-p="edit"]');
+    if (pw) { e.stopPropagation(); e.preventDefault(); post({ tpb: 'pw' }); }
+    else if (nm) { e.stopPropagation(); e.preventDefault(); prHide(); post({ tpb: 'nick' }); }
   }, true);
 
-  // 3) 이름 · 계정 맞추기
-  function cleanNick(s) {
-    let n = String(s || '').replace(/[^0-9A-Za-z가-힣ㄱ-ㅎㅏ-ㅣ !?.~()]/g, '').replace(/\s+/g, ' ').trim();
-    n = [...n].slice(0, 10).join('').trim();
+  // 3) 이름 · 개발자 표시 · 계정 맞추기
+  function cleanNick(s, max) {
+    let n = String(s || '').replace(/_/g, ' ').replace(/[^0-9A-Za-z가-힣ㄱ-ㅎㅏ-ㅣ !?.~()]/g, '').replace(/\s+/g, ' ').trim();
+    n = [...n].slice(0, max).join('').trim();
     if (!n || !/[0-9A-Za-z가-힣ㄱ-ㅎㅏ-ㅣ]/.test(n)) return '';
     const mc = modCheck(n); return mc.bad || mc.pi ? '' : n;
   }
   async function acct() {
     if (!ME || busy) return; busy = true;
     try {
-      if (!NET.me.name) { const n = cleanNick(ME.nick); if (n) { nameSync(n, false, false); try { prRender(); } catch (_) { } } }
+      const dev = !!ME.dev || (NET.me.dev && sgHave());
+      const n = cleanNick(ME.nick, dev ? 20 : 10);
+      if (n && (n !== NET.me.name || dev !== !!NET.me.dev)) { nameSync(n, dev, false); try { prRender(); } catch (_) { } }
       let mine = null; try { mine = localStorage.getItem('tpbK'); } catch (_) { }
       const k = ME.key;
       // 저장소를 한 번 받아 본 뒤에만 (이 아이디에 이미 다른 비밀번호 계정이 있으면 건드리지 않음)
@@ -53,14 +61,41 @@
   }
   setInterval(acct, 3000);
 
-  // 4) 전적: 저장소를 받을 때마다 아이디별 승·패를 기억
+  // 4) 저장소를 받을 때마다: 전적 기억 · 버그 제보 목록 · 승인된 내 제보 보상
+  const tbOk = x => x && x.ok && typeof x.ok === 'object' && typeof x.ok.s === 'string' && sgOk(['tb', x.i, x.p, x.ok.v | 0], x.ok.s);
   const ap0 = accPull;
   accPull = function (d) {
     ap0(d);
     try { const m = {}; if (d.ac && typeof d.ac === 'object') for (const id in d.ac) { const p = d.ac[id] && d.ac[id].p; if (p && typeof p === 'object') m[id] = [p.w | 0, p.l | 0]; } REC = m; } catch (_) { }
+    try {
+      TB = Array.isArray(d.tb) ? d.tb.filter(x => x && typeof x.i === 'string' && FRID.test(x.p)) : [];
+      for (const x of TB) if (x.p === PID && tbOk(x) && !PAID.includes(x.i)) {
+        PAID.push(x.i); if (PAID.length > 200) PAID = PAID.slice(-200);
+        try { localStorage.setItem('tpbPaid', JSON.stringify(PAID)); } catch (_) { }
+        post({ tpb: 'bugpay', i: x.i, v: x.ok.v | 0, m: String(x.m || '').slice(0, 60) });
+      }
+      if (ME && ME.dev) post({ tpb: 'bugs', sg: sgHave(), list: TB.map(x => ({ i: x.i, p: x.p, h: x.h || '', n: x.n || '', m: x.m || '', t: +x.t || 0, ok: tbOk(x) ? (x.ok.v | 0) : 0 })) });
+    } catch (_) { }
   };
 
-  // 5) 틱파볼로 보내기: 접속 인원 · 최근 채팅한 사람(= 플레이 중) · 랭킹
+  // 5) 저장소 고치기 (관리자 편지와 같은 방식 · 이 폰의 자동 저장과 겹치지 않게)
+  async function cldEdit(key, fn, cap) {
+    for (let i = 0; i < 60 && CLD.busy; i++) await sleep(150);
+    if (CLD.busy) return '저장소가 바빠요 · 잠시 뒤 다시 해 주세요';
+    CLD.busy = true;
+    try {
+      const d = await cldFetch(); if (!Array.isArray(d[key])) d[key] = [];
+      const why = fn(d[key]); if (why) return why;
+      const now = Date.now(); d[key] = d[key].filter(m => m && typeof m === 'object' && (+m.x || 0) > now).slice(-cap);
+      const r = await fetch(CLD_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d), signal: cldTO(15000) });
+      if (!r.ok) return '저장소가 거절했어요 (오류 ' + r.status + ')';
+      try { cldPull(d); } catch (_) { } return '';
+    } catch (e) { return '저장소에 연결하지 못했어요'; }
+    finally { CLD.busy = false; if (CLD.again) { CLD.again = false; cldSoon(); } }
+  }
+  const needSg = () => sgHave() ? '' : '이 폰에 관리자 도장이 없어요';
+
+  // 6) 바깥으로 보내기: 접속 인원 · 최근 채팅한 사람(= 플레이 중) · 랭킹 · 안 읽은 채팅/편지
   function tick() {
     const now = Date.now(), recent = {};
     let ch = false;
@@ -71,21 +106,65 @@
     }
     if (ch) { const ks = Object.keys(SEEN); if (ks.length > 300) ks.sort((a, b) => SEEN[a].t - SEEN[b].t).slice(0, ks.length - 300).forEach(k => delete SEEN[k]); try { localStorage.setItem('tpbSeen', JSON.stringify(SEEN)); } catch (_) { } }
     const rec = id => REC[id] || (FRX && FRX.rc && FRX.rc[id] ? [FRX.rc[id][0] | 0, FRX.rc[id][1] | 0] : null);
-    const rank = Object.keys(SEEN).map(id => { const r = rec(id); return r ? { id, n: SEEN[id].n, dev: !!SEEN[id].dev, w: r[0], l: r[1] } : null; }).filter(Boolean);
+    const rank = Object.keys(SEEN).filter(id => id !== PID).map(id => { const r = rec(id); return r ? { id, n: SEEN[id].n, dev: !!SEEN[id].dev, w: r[0], l: r[1] } : null; }).filter(Boolean);
     if (NET.me.name) rank.push({ id: PID, n: NET.me.name, dev: !!NET.me.dev, w: PROF.w | 0, l: PROF.l | 0, me: 1 });
     rank.sort((a, b) => b.w - a.w || a.l - b.l);
+    let mail = 0; try { mail = mlUnread(); } catch (_) { }
     post({
       tpb: 'live', on: !!(PRES.hub || (PRES.conn && PRES.conn.open)), n: PRES.n | 0,
       playing: Object.values(recent).sort((a, b) => b.t - a.t).slice(0, 20),
       rank: rank.slice(0, 100), me: { id: PID, n: NET.me.name || '', acc: !!ACC },
+      chatNew: !!(wcBtn && wcBtn.classList.contains('new')), chatOpen: wcOpen(), mail, sg: sgHave(),
     });
   }
   setInterval(tick, 3000);
 
-  // 6) 틱파볼에서 오는 내 정보
-  window.addEventListener('message', e => {
-    if (e.source !== window.parent || !e.data || e.data.tpb !== 'me') return;
-    ME = e.data; acct(); try { prRender(); } catch (_) { } tick();
+  // 7) 볼파틱에서 오는 요청
+  window.addEventListener('message', async e => {
+    if (e.source !== window.parent || !e.data || typeof e.data.tpb !== 'string') return;
+    const d = e.data;
+    if (d.tpb === 'me') { ME = d; acct(); try { prRender(); } catch (_) { } tick(); return; }
+    if (d.tpb === 'chat') { try { if (wcOpen()) wcHide(); else wcShow(); } catch (_) { } tick(); return; }
+    if (d.tpb === 'mail') { try { mlShow(); } catch (_) { } return; }
+    if (d.tpb === 'sync') { try { cldSync(false); } catch (_) { } return; }
+    // 버그 제보 올리기 (누구나): 30일 보관 · 저장소에는 60개까지
+    if (d.tpb === 'bug') {
+      const x = { i: 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), p: PID, h: String(d.h || '').slice(0, 24), n: String(d.n || '').slice(0, 30), m: String(d.m || '').slice(0, 300), t: Date.now(), x: Date.now() + 30 * 864e5 };
+      const why = await cldEdit('tb', L => { L.push(x); }, 60);
+      post({ tpb: 'bugsent', id: d.id, ok: !why, why, i: x.i }); return;
+    }
+    // 개발자: 승인(관리자 도장) · 지우기
+    if (d.tpb === 'bugok' || d.tpb === 'bugdel') {
+      let why = d.tpb === 'bugok' ? needSg() : '';
+      if (!why) {
+        let sig = null; const v = Math.max(1, Math.min(1000, d.v | 0));
+        if (d.tpb === 'bugok') { const t = TB.find(x => x.i === d.i); if (!t) why = '제보를 찾을 수 없어요'; else { try { sig = await SG.sign(sgMsg('tb', t.i, t.p, v)); } catch (_) { } if (!sig) why = '도장을 찍지 못했어요'; } }
+        if (!why) why = await cldEdit('tb', L => { const j = L.findIndex(x => x && x.i === d.i); if (j < 0) return '이미 지워진 제보예요'; if (d.tpb === 'bugdel') L.splice(j, 1); else L[j].ok = { v, s: sig }; }, 60);
+      }
+      post({ tpb: 'bugdone', i: d.i, ok: !why, why }); return;
+    }
+    // 개발자 편지: 볼파이트 우편함 (관리자 편지와 똑같이 도장을 찍어서)
+    if (d.tpb === 'letter') {
+      let why = needSg();
+      const h = String(d.h || '').trim().slice(0, 30), bd = String(d.b || '').replace(/\r/g, '').trim().slice(0, 300);
+      if (!why && !h) why = '제목을 넣어 주세요';
+      let to = '*';
+      if (!why && d.to === 'in') to = '@in';
+      else if (!why && d.to === 'ids') { const L = String(d.ids || '').toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean); if (!L.length) why = '받을 사람 아이디를 넣어 주세요'; else if (L.some(x => !/^[A-Z2-9]{6}$/.test(x))) why = '아이디는 6자리예요 (영어 대문자·숫자)'; else to = [...new Set(L)].slice(0, 50).join(','); }
+      if (!why) {
+        const t = Date.now(), days = Math.max(1, Math.min(365, d.days | 0 || 30)), m = { i: 'm' + t.toString(36) + Math.random().toString(36).slice(2, 6), t, x: t + days * 864e5, to, h, b: bd };
+        const v = Math.max(0, Math.min(BL_MAX, d.v | 0)); if (v > 0) m.v = v;
+        let sig = null; try { sig = await SG.sign(sgMsg(...mlSig(m))); } catch (_) { }
+        if (!sig) why = '도장을 찍지 못했어요';
+        else { m.s = sig; why = await cldEdit('ml', L => { L.push(m); }, 100); if (!why) try { mlConfirm(m, 2); } catch (_) { } }
+      }
+      post({ tpb: 'lettersent', ok: !why, why }); return;
+    }
+    // 관리자 도장 넣기 (개발자 폰에 한 번)
+    if (d.tpb === 'sgset') {
+      let ok = false; try { ok = !!(SG.set && SG.set(String(d.code || '').trim()) && await SG.test()); if (!ok) SG.clear(); } catch (_) { ok = false; }
+      post({ tpb: 'sgres', ok }); tick(); return;
+    }
   });
   post({ tpb: 'ready' });
 })();

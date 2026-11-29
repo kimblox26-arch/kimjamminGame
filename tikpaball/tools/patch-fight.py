@@ -1,6 +1,6 @@
 # 볼파이트 원본(ball_fight_tiktok 의 index.html)을 틱파볼용 fight/index.html 로 바꿔요.
 # 실행: python3 tools/patch-fight.py <원본 index.html> fight/index.html
-#  - 이름: 볼파이트틱톡 → 틱파볼
+#  - 이름: 볼파이트틱톡 → 볼파틱 2
 #  - 카카오톡 오픈채팅 링크·버튼·안내 문구 없애기
 #  - 회원가입 없애기 (회원가입은 틱파볼 첫 화면에서만): 가입 버튼·가입 안내 창·빨간 점
 #  - 경기가 끝나면 틱파볼(바깥 화면)에 알리기
@@ -26,8 +26,8 @@ def rex(pat, new, count=1):
 
 
 # 1) 이름
-rep('<title>볼 파이트 틱톡</title>', '<title>틱파볼</title>')
-s = s.replace('볼파이트틱톡', '틱파볼').replace('볼파이트 중독', '틱파볼 중독').replace('볼파이트 박사', '틱파볼 박사')
+rep('<title>볼 파이트 틱톡</title>', '<title>볼파틱 2</title>')
+s = s.replace('볼파이트틱톡', '볼파틱 2').replace('볼파이트 중독', '볼파틱 중독').replace('볼파이트 박사', '볼파틱 박사')
 
 # 2) 카카오톡 오픈채팅
 rep('<a class="netkk" href="https://open.kakao.com/o/gi4UJORi" target="_blank" rel="noopener" hidden>오픈채팅</a>', '<a class="netkk" hidden></a>')
@@ -55,8 +55,11 @@ s = s[:i] + css + s[i:]
 old = "function gameOver(){                 // 한 명이 죽으면 게임 종료\n  if(over)return;\n  over=true;"
 rep(old, old + "try{if(window.parent!==window)window.parent.postMessage({tpb:'over',mode:MODE},'*')}catch(_){}")
 
-# 5-1) 만든 사람 표시: 원작 표시는 남기고 틱파볼 만든 사람을 함께
-rep('<div class="credit">created by ball_fight_tiktok</div>', '<div class="credit">created by ball_fight_tiktok · 틱파볼 @ball_fight_ball_2</div>')
+# 5-1) 만든 사람 표시 (원작자 본인의 새 계정)
+rep('<div class="credit">created by ball_fight_tiktok</div>', '<div class="credit">created by @ball_fight_ball_2</div>')
+# 5-1b) 개발자(제작자) 표시: 인증 마크 + '개발자'
+rep("const rtag=r=>r===true||r==='d'?'<span class=\"devtxt\">제작자</span>'",
+    "const rtag=r=>r===true||r==='d'?'<svg class=\"tpbvf\" viewBox=\"0 0 24 24\" aria-label=\"인증\"><circle cx=\"12\" cy=\"12\" r=\"10\" fill=\"#20d5ec\"/><path d=\"M7 12.5l3.2 3.2L17 9\" fill=\"none\" stroke=\"#fff\" stroke-width=\"2.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg><span class=\"devtxt\">개발자</span>'")
 
 # 5-2) 틱파볼 연결: 프로필 사진·배경, 자동 이름·계정(채팅), 접속 인원·랭킹 보내기 (tools/fight-bridge.js)
 bridge = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fight-bridge.js'), encoding='utf-8').read()
@@ -68,7 +71,10 @@ css2 = ('.tpbhd{position:relative;flex:none;margin:8px 0 2px}'
         '.tpbav{position:relative;width:78px;height:78px;margin:-42px auto 0;border-radius:50%;border:3px solid var(--ink);background:#fff;overflow:hidden}'
         '.tpbav img{width:100%;height:100%;object-fit:cover;display:block}'
         '.tpbid{text-align:center;font:700 13px/1 "Noto Sans KR",sans-serif;color:#555;margin-top:6px}'
-        '.upbox .tpbhd{margin-top:12px}')
+        '.upbox .tpbhd{margin-top:12px}'
+        # 아래쪽 도움말(캐릭터·상태효과 설명)은 틱파볼의 볼 목록·상태효과 목록으로 옮겨서 숨겨요 · 채팅 버튼은 틱파볼 위쪽 줄로
+        '.guide,#guide,.more{display:none!important}.wcbtn{display:none!important}'
+        '.tpbvf{width:15px;height:15px;vertical-align:-2px;margin:0 2px 0 3px;flex:none}')
 i = s.index('</style>')
 s = s[:i] + css2 + s[i:]
 

@@ -1115,3 +1115,43 @@ body{font-family:"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif
 .rk.fx.top .rk-n{font-weight:900}
 .fx-me{font-style:normal;margin-left:6px;padding:1px 5px;background:#111;color:#fff;font-size:11px;font-weight:700}
 .fx-go{margin:14px auto 0;width:70%}
+
+/* ===== 볼파틱 2: 로고 · 우편함/채팅 버튼 · 상태효과 목록 · 개발자 우편함 ===== */
+.logo .lg-2,.hm2-logo .lg-2{display:inline-grid!important;place-items:center;width:1.12em;height:1.12em;margin-left:.14em;border:.07em solid #000;border-radius:.16em;background:var(--bar)!important;color:#fff!important;font-size:.78em;line-height:1;transform:rotate(8deg);box-shadow:.05em .05em 0 #000;-webkit-text-stroke:0}
+.hm2-logo span:first-child{color:#111}
+.hm2-logo .lg-2{animation:hm2Pop2 .6s var(--d) cubic-bezier(.3,1.6,.5,1) both}
+@keyframes hm2Pop2{from{transform:rotate(-30deg) scale(.3);opacity:0}to{transform:rotate(8deg)}}
+.hm2-mail em,.fb-chat em{position:absolute;right:0;top:0;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#e5231b;color:#fff;font:700 10px/16px "Noto Sans KR",sans-serif;font-style:normal;text-align:center}
+.fb-chat{position:relative}
+.fb-chat em{right:-5px;top:-5px;min-width:10px;height:10px;padding:0;border:2px solid #fff}
+.fb-chat.on{background:#111;color:#fff}
+.fb-r{width:78px;display:flex;justify-content:flex-end}
+/* 목록 창 탭 · 상태효과 */
+.bd-h{gap:8px}.bd-h b{flex:1}
+.bd-tabs{margin:10px 12px 6px}
+.bd-tabs button{font-weight:700;padding:9px}
+.bd-fx{border-bottom:1px solid #ddd;animation:rise .3s var(--d) both}
+.bd-fxh{display:flex;align-items:center;gap:12px;width:100%;padding:10px 12px 10px 14px;background:#fff;border:0;text-align:left}
+.bd-fxi{flex:none;width:44px;height:44px;display:grid;place-items:center;border:2.5px solid var(--c);border-radius:10px;font-size:24px;line-height:1;background:#fff}
+.bd-fxi svg{width:24px;height:28px}
+.bd-fxn{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.bd-fxn b{font:700 16px/1.2 "Noto Sans KR",sans-serif;color:var(--c)}
+.bd-fxn small{align-self:flex-start;padding:2px 6px;font:700 11px/1.2 "Noto Sans KR",sans-serif;border:1.5px solid var(--ink)}
+.bd-fxn small.buf{background:#e7f8ec}.bd-fxn small.deb{background:#fde8e8}
+.bd-fxh .ic{color:#aaa;flex:none;transition:transform .2s}
+.bd-fx.open .bd-fxh .ic{transform:rotate(90deg)}
+.bd-fxb{display:none;padding:0 14px 12px 70px;font-size:13.5px;line-height:1.6;color:#333;word-break:keep-all}
+.bd-fx.open .bd-fxb{display:block}
+.bd-fxs{margin-top:6px;font-size:12.5px;color:#666}.bd-fxs b{color:#111;margin-right:4px}
+/* 개발자 우편함 */
+.scr-mailbox{display:flex;flex-direction:column}.scr-mailbox .ml-list{flex:1;height:auto;min-height:0}
+.ml-tabs{margin:10px 14px}.ml-tabs button{font-weight:700;padding:10px 4px}
+.ml-n{font-style:normal;display:inline-block;min-width:18px;padding:0 5px;margin-left:3px;border-radius:9px;background:#e5231b;color:#fff;font-size:11px;line-height:18px}
+.ml-seal{display:flex;gap:10px;margin:4px 14px 12px;padding:12px;border:2px solid var(--ink);background:#fff8e1}
+.ml-seal>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}.ml-seal small{font-size:12px;color:#555}
+.ml-sealrow{display:flex;gap:6px;margin-top:4px}.ml-sealrow .inp{flex:1;min-width:0}.ml-sealrow .btn-main{padding:0 14px}
+.ml-form{padding:0 16px 30px}.ml-form .btn-main{margin-top:14px}.ml-form .muted{margin-top:10px}
+.ml-to button{padding:9px 4px;font-weight:700}
+.ml-two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ml-yes{background:var(--bar)!important;color:#fff!important}
+.ml-okd{display:inline-flex;align-items:center;gap:4px;color:var(--bar2);font-weight:700}
