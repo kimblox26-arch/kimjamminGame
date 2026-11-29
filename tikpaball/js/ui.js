@@ -68,7 +68,6 @@ document.addEventListener('click', e => {
   if (e.target.closest('[data-back]')) back();
 });
 document.addEventListener('pointerdown', e => {
-  const bt = e.target.closest('button'); if (bt) AUD.sfx(bt.matches('[data-back],.icon-btn,.m-close,.sheet-cancel') ? 'back' : 'click');
   const b = e.target.closest('.btn-main,.btn-sec,.btn-ghost,.btn-play,.btn-start,.btn-danger,.btn-google,.chip,.tile,.play-card,.st-row,.sheet-btn,.sa'); if (!b) return; // 누른 자리에서 퍼지는 물결
   const r = b.getBoundingClientRect(), d = Math.max(r.width, r.height) * 1.2, s = document.createElement('span');
   s.className = 'ripple'; s.style.cssText = `width:${d}px;height:${d}px;left:${e.clientX - r.left - d / 2}px;top:${e.clientY - r.top - d / 2}px`; b.appendChild(s); setTimeout(() => s.remove(), 650);

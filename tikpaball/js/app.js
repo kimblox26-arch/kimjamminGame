@@ -178,7 +178,7 @@ TAB_R.home = page => {
   const u = me(), recs = D.recs.filter(r => r.uid === u.uid).slice(0, 4);
   const games = (u.wins || 0) + (u.losses || 0), rate = games ? Math.round(u.wins / games * 100) + '%' : '-';
   page.innerHTML = `<div class="hm2">
-    <div class="hm2-top"><button class="bf-sq hm2-menu" data-balls aria-label="볼 목록">${ic('menu', 20)}</button><button class="hm2-me" data-prof>${avImg(u, 'hm2-av')}<span class="hm2-who"><b>${nameHTML(u)}</b><small>@${esc(u.handle)}</small></span></button>
+    <div class="hm2-top"><button class="hm2-me" data-prof>${avImg(u, 'hm2-av')}<span class="hm2-who"><b>${nameHTML(u)}</b><small>@${esc(u.handle)}</small></span></button>
       <span class="bf-pill" title="코인">${COIN}<b>${coinText(u)}</b></span>
       ${isDev(u) ? `<button class="hm2-ic" data-mail aria-label="메일">${ic('mail', 24)}${unreadMail() ? '<em class="hm2-dot"></em>' : ''}</button>` : ''}
       <button class="hm2-ic" data-set aria-label="설정">${ic('sliders', 24)}</button></div>
@@ -188,8 +188,6 @@ TAB_R.home = page => {
     <div class="bf-sec">내 전적</div>
     <div class="bf-grid4"><div><b>${games}</b><small>판</small></div><div><b>${u.wins || 0}</b><small>승</small></div><div><b>${u.losses || 0}</b><small>패</small></div><div><b>${rate}</b><small>승률</small></div></div>
     <div class="bf-rows"><div class="bf-row"><span>볼파이트</span><b>${u.fights || 0}판</b></div></div>
-    <div class="bf-sec">볼 도감 <button class="bf-mini" data-balls>전체 보기</button></div>
-    <div class="hm2-dex">${BALLS.filter(b => b.img).map(b => `<button class="hm2-db" data-ball="${b.cls}" style="--c:${b.color}"><img src="${b.img}" alt=""><small>${esc(b.name)}</small></button>`).join('')}</div>
     ${recs.length ? `<div class="bf-sec">최근 대결 <button class="bf-mini" data-more>전체 보기</button></div><div class="hm2-recs">${recs.map(r => { const o = D.users[r.opp]; return `<button class="hm2-rec" data-rec="${r.id}"><img src="${r.thumb}" alt=""><span class="wl ${r.win ? 'w' : 'l'}">${r.win ? '승' : '패'}</span><small>${r.practice ? 'AI 연습' : 'vs ' + esc(o ? o.nick : '?')}</small></button>`; }).join('')}</div>` : ''}
     <div class="hm2-foot"><span>내 아이디 ${esc(u.handle)}</span><span>${esc(T)}</span></div>
   </div>`;
@@ -202,8 +200,6 @@ TAB_R.home = page => {
   const mb = $('[data-mail]', page); if (mb) mb.onclick = () => go('mailbox');
   $('#hm-play', page).onclick = () => go('match', {}, 'zoom');
   $('#hm-fight', page).onclick = () => go('fight', {}, 'zoom');
-  $$('[data-balls]', page).forEach(b => b.onclick = ballDrawer);
-  $$('[data-ball]', page).forEach(b => b.onclick = () => go('ball', { cls: b.dataset.ball }));
   const more = $('[data-more]', page); if (more) more.onclick = () => { page.closest('.screen')._p.pt = 'recs'; switchTab(page.closest('.screen'), 'profile'); };
   $$('[data-rec]', page).forEach(b => b.onclick = () => { const r = D.recs.find(z => z.id === b.dataset.rec); if (r) go('upload', { key: r.key, kind: 'video' }); });
 };
@@ -399,20 +395,30 @@ screen('ball', (el, p) => {
       <button class="bf-start bi-go" data-fight>볼파이트 하러 가기 ${ic('play', 18)}</button>
       <div class="bi-nav"><button class="bf-wbtn" data-to="${prev.cls}">${ic('back', 16)} ${esc(prev.name)}</button><button class="bf-wbtn" data-to="${next.cls}">${esc(next.name)} ${ic('chevR', 16)}</button></div></div></div>`;
   $('[data-list]', el).onclick = ballDrawer;
-  $('[data-fight]', el).onclick = () => go('fight', {}, 'zoom');
+  $('[data-fight]', el).onclick = () => { const pv = NAV.stack[NAV.stack.length - 1]; if (pv && pv.name === 'fight') back(); else go('fight', {}, 'zoom'); };
   $$('[data-to]', el).forEach(t => t.onclick = () => { NAV.cur.p = { cls: t.dataset.to }; show('ball', { cls: t.dataset.to }, 'fade'); });
 });
 
 // 볼파이트: 캐릭터 공 대전 (fight/ 폴더의 게임을 화면 안에 띄워요)
-screen('fight', el => {
-  el.innerHTML = `<div class="fight"><div class="fight-bar"><button class="bf-sq" data-back aria-label="메인으로">${ic("back", 20)}</button><b class="fight-t">볼파이트</b><span></span></div>
-    <iframe class="fight-fr" src="fight/index.html" title="볼파이트" allow="autoplay; fullscreen; camera; microphone; clipboard-write"></iframe></div>`;
-  const onMsg = e => {
-    if (e.source !== $('.fight-fr', el).contentWindow || !e.data || e.data.tpb !== 'over') return;
+const FIGHT = { host: null };
+function fightHost() {
+  if (FIGHT.host) return FIGHT.host;
+  const host = h(`<div id="fight-host" hidden><iframe class="fight-fr" src="fight/index.html" title="볼파이트" allow="autoplay; fullscreen; camera; microphone; clipboard-write"></iframe>
+    <div class="fight-load"><div class="fl-box"><i></i><i></i></div><b>볼파이트 불러오는 중</b></div></div>`);
+  document.body.appendChild(host);
+  const fr = $('iframe', host);
+  fr.addEventListener('load', () => setTimeout(() => host.classList.add('ready'), 150), { once: true });
+  window.addEventListener('message', e => {
+    if (e.source !== fr.contentWindow || !e.data || e.data.tpb !== 'over') return;
     const u = me(); if (!u) return; u.fights = (u.fights || 0) + 1; save('users');
-  };
-  window.addEventListener('message', onMsg);
-  el._leave = () => window.removeEventListener('message', onMsg);
+  });
+  return FIGHT.host = host;
+}
+screen('fight', el => {
+  el.innerHTML = `<div class="fight"><div class="fight-bar"><div class="fb-l"><button class="bf-sq" data-back aria-label="메인으로">${ic('back', 20)}</button><button class="bf-sq" data-balls aria-label="볼 목록">${ic('menu', 20)}</button></div><b class="fight-t">볼파이트</b><span class="fb-r"></span></div></div>`;
+  $('[data-balls]', el).onclick = ballDrawer;
+  const host = fightHost(); host.hidden = false;
+  el._leave = () => { host.hidden = true; };
 });
 
 // --- 시작 ---
