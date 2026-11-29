@@ -9,7 +9,7 @@
 :root{--ui:"Pixelated MS Sans Serif",Gulim,"굴림",Dotum,"돋움","Malgun Gothic",sans-serif}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:#000;cursor:default;user-select:none;-webkit-user-select:none}
-body,button,input,textarea,label,.title-bar-text{font-family:var(--ui);font-size:12px}
+body,button,input,textarea,select,label,.title-bar-text{font-family:var(--ui);font-size:12px;-webkit-font-smoothing:none}
 .mini{display:inline-flex;vertical-align:middle}.mini svg{width:16px;height:16px}
 
 /* 부팅 */
@@ -48,8 +48,8 @@ body,button,input,textarea,label,.title-bar-text{font-family:var(--ui);font-size
 .window-body.flush{margin:0 2px 2px}
 .addr{display:flex;align-items:center;gap:6px;padding:2px 4px 4px;border-top:1px solid #808080;box-shadow:inset 0 1px #fff}
 .addr .fld{flex:1;display:flex;gap:4px;align-items:center;background:#fff;padding:2px 3px;box-shadow:inset -1px -1px #fff,inset 1px 1px #808080,inset -2px -2px #dfdfdf,inset 2px 2px #0a0a0a}
-.folder{background:#fff;display:flex;flex-wrap:wrap;gap:12px;align-content:flex-start;padding:10px;min-height:170px;box-shadow:inset -1px -1px #fff,inset 1px 1px #808080,inset -2px -2px #dfdfdf,inset 2px 2px #0a0a0a}
-.folder .icon{color:#000}
+.folder{background:#fff;display:flex;flex-wrap:wrap;gap:12px;align-content:flex-start;padding:10px;min-height:170px;box-shadow:inset -1px -1px #fff,inset 1px 1px #808080,inset -2px -2px #dfdfdf,inset 2px 2px #0a0a0a;overflow:auto}
+.folder .icon{color:#000;width:72px}
 .msg{display:flex;gap:14px;align-items:flex-start;padding:6px 4px 16px}
 .msg svg{width:32px;height:32px;flex:none}
 .btns{display:flex;justify-content:center;gap:6px;flex-wrap:wrap}
@@ -89,9 +89,17 @@ textarea.note{width:100%;height:240px;resize:none;font:13px/1.45 Fixedsys,"Couri
 .ie-home .q{display:flex;gap:4px;width:min(360px,80%)}
 .ie-home .q input{flex:1}
 
-canvas.catc{display:block;width:100%;background:#9fd3ff;box-shadow:inset -1px -1px #fff,inset 1px 1px #808080,inset -2px -2px #dfdfdf,inset 2px 2px #0a0a0a}
-.say{margin:6px 0;min-height:16px;text-align:center}
-.row{display:flex;gap:6px;align-items:center;margin-top:8px}.row .progress-indicator{flex:1}
+/* 사진(갤러리) */
+.gal{background:#fff;display:flex;flex-wrap:wrap;gap:8px;padding:8px;min-height:180px;box-shadow:inset -1px -1px #fff,inset 1px 1px #808080,inset -2px -2px #dfdfdf,inset 2px 2px #0a0a0a;overflow:auto;align-content:flex-start}
+.gal .ph{width:92px;text-align:center;cursor:default}
+.gal .ph canvas{display:block;border:1px solid #808080}
+.gal .ph.sel{background:#000080}.gal .ph.sel .nm{color:#fff}
+.gal .nm{font-size:11px;word-break:break-all;line-height:1.2}
+.gal .dt{font-size:10px;color:#555}
+.gal .ph.sel .dt{color:#cdf}
+.view{display:flex;flex-direction:column;gap:6px;padding:6px;align-items:center}
+.view canvas{border:1px solid #808080;max-width:100%}
+.view .info{font-size:11px;color:#333;text-align:center}
 
 /* 작업 표시줄 */
 #taskbar{position:absolute;left:0;right:0;bottom:0;height:28px;background:#c0c0c0;box-shadow:inset 0 1px #dfdfdf,inset 0 2px #fff;display:flex;align-items:center;gap:3px;padding:3px 2px 1px;z-index:9000}
@@ -104,28 +112,40 @@ canvas.catc{display:block;width:100%;background:#9fd3ff;box-shadow:inset -1px -1
 #tasks button{flex:0 1 160px;min-width:40px;height:22px;text-align:left;padding:0 5px;display:flex;gap:4px;align-items:center;overflow:hidden;white-space:nowrap}
 #tasks button span{overflow:hidden;text-overflow:ellipsis}
 #tray{height:22px;display:flex;align-items:center;gap:6px;padding:0 10px 0 6px;white-space:nowrap;box-shadow:inset -1px -1px #fff,inset 1px 1px #808080}
-#tray svg{width:16px;height:16px}
+#tray svg{width:16px;height:16px}#tray .spk{cursor:default}
 
 /* 시작 메뉴 */
 #startMenu{position:absolute;bottom:27px;left:2px;display:none;z-index:9001;flex-direction:row;padding:3px}
 #startMenu .side{width:22px;background:linear-gradient(0deg,#000080,#1084d0);display:flex;align-items:flex-end;padding-bottom:4px}
 #startMenu .side span{writing-mode:vertical-rl;transform:rotate(180deg);color:#c0c0c0;font:22px/22px Arial,sans-serif;white-space:nowrap}
 #startMenu .side b{color:#fff;font-weight:900}
-#smItems>div{height:32px;padding:0 26px 0 6px;display:flex;gap:9px;align-items:center;min-width:184px;position:relative}
+#smItems>div{height:32px;padding:0 26px 0 6px;display:flex;gap:9px;align-items:center;min-width:188px;position:relative}
 #smItems>div:hover{background:#000080;color:#fff}
 #smItems svg{width:24px;height:24px}
 #smItems hr{border:0;border-top:1px solid #808080;border-bottom:1px solid #fff;margin:2px 1px}
 
+/* 메뉴/팝업 */
+.popup{position:absolute;z-index:9500;background:#c0c0c0;padding:2px;box-shadow:inset -1px -1px #0a0a0a,inset 1px 1px #fff,inset -2px -2px #808080,inset 2px 2px #dfdfdf}
+.popup div{padding:3px 20px 3px 8px}.popup div:hover{background:#000080;color:#fff}
+.popup hr{border:0;border-top:1px solid #808080;border-bottom:1px solid #fff;margin:2px 1px}
+#volPop{position:absolute;z-index:9500;display:none;bottom:28px;right:2px;width:54px;background:#c0c0c0;padding:8px 6px;text-align:center;box-shadow:inset -1px -1px #0a0a0a,inset 1px 1px #fff,inset -2px -2px #808080,inset 2px 2px #dfdfdf}
+#volPop input{writing-mode:vertical-lr;direction:rtl;height:90px}
+#calPop{position:absolute;z-index:9500;display:none;bottom:28px;right:2px;background:#c0c0c0;padding:4px;box-shadow:inset -1px -1px #0a0a0a,inset 1px 1px #fff,inset -2px -2px #808080,inset 2px 2px #dfdfdf;text-align:center;font-size:12px}
+#calPop table{border-collapse:collapse}#calPop td{width:22px;height:18px;text-align:center}
+#calPop td.h{background:#000080;color:#fff}#calPop th{color:#a00;font-weight:normal}
+
 #scare{position:fixed;inset:0;width:100%;height:100%;display:none;z-index:100000;background:#000}
-/* 휴대폰 가로 화면 */
+#bsod{position:fixed;inset:0;display:none;z-index:100001;background:#0000aa;color:#fff;font:clamp(11px,2.1vw,16px)/1.55 "Courier New",monospace;padding:6vh 8vw;white-space:pre-wrap}
+#bsod .hd{background:#aaa;color:#0000aa;padding:0 8px;display:inline-block}
+#lock{position:fixed;inset:0;display:none;z-index:100002;background:#000}
+
 @media (max-height:500px){
   #icons{gap:3px}
   .icon svg{width:28px;height:28px;margin:1px auto 2px}
   #smItems>div{height:26px}#smItems svg{width:18px;height:18px}
   #startMenu .side span{font-size:17px}
-  canvas.catc{height:28vh;width:auto;margin:0 auto}
   textarea.note{height:40vh}
-  .folder{min-height:90px}
+  .folder,.gal{min-height:90px;max-height:46vh}
 }
 </style>
 </head>
@@ -145,35 +165,50 @@ canvas.catc{display:block;width:100%;background:#9fd3ff;box-shadow:inset -1px -1
     <div class="side"><span><b>Windows</b>98</span></div>
     <div id="smItems"></div>
   </div>
+  <div id="volPop">🔊<br><input type="range" min="0" max="100" value="80" id="volSld"></div>
+  <div id="calPop"></div>
   <div id="taskbar">
     <button id="startBtn"></button>
     <div class="grip"></div>
     <div class="ql" id="ql"></div>
     <div class="grip"></div>
     <div id="tasks"></div>
-    <div id="tray"><i class="mini" id="spk"></i><span id="clock"></span></div>
+    <div id="tray"><i class="mini spk" id="spk"></i><span id="clock"></span></div>
   </div>
 </div>
 
 <canvas id="scare"></canvas>
+<div id="bsod"></div>
+<canvas id="lock"></canvas>
 
 <script>
 const $ = s => document.querySelector(s);
 const isAndroid = !!window.AndroidGame;
-if (isAndroid && !window.game) window.game = {   // 안드로이드 앱 다리
+if (isAndroid && !window.game) window.game = {
   capture: async name => window.AndroidGame.saveImage(scare.toDataURL('image/png'), name),
   quit: () => window.AndroidGame.quit(),
   openUrl: url => window.AndroidGame.openUrl(url),
 };
-const isApp = !!window.game;                 // 설치된 앱(PC/안드로이드)인지
-const isElectron = isApp && !isAndroid;      // PC 앱(webview 사용 가능)
+const isApp = !!window.game;
+const isElectron = isApp && !isAndroid;
+
+/* 저장소 (게임 안에서만 쓰는 저장공간 - 실제 폰 파일은 건드리지 않음) */
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
+};
+const lockGet = () => { try { return localStorage.getItem('kd_locked') === '1'; } catch (e) { return false; } };
+const lockSet = () => { try { localStorage.setItem('kd_locked', '1'); } catch (e) {} };
+const lockClear = () => { try { localStorage.removeItem('kd_locked'); } catch (e) {} };
 
 const ICON = {
   pc:`<svg viewBox="0 0 32 32" shape-rendering="crispEdges"><path d="M5 2h22v18H5z" fill="#dcd6c8" stroke="#000"/><path d="M8 5h16v12H8z" fill="#000"/><path d="M9 6h14v10H9z" fill="#008080"/><path d="M11 20h10v2H11z" fill="#a8a294" stroke="#000"/><path d="M3 23h26v6H3z" fill="#dcd6c8" stroke="#000"/><path d="M5 25h17v1H5zM5 27h17v1H5z" fill="#808080"/><path d="M25 25h2v1h-2z" fill="#0c0"/></svg>`,
   docs:`<svg viewBox="0 0 32 32" shape-rendering="crispEdges"><path d="M2 7h10l2 2h16v19H2z" fill="#ffe080" stroke="#000"/><path d="M8 4h14v12H8z" fill="#fff" stroke="#000"/><path d="M10 7h10M10 9h10M10 11h7" stroke="#000080"/><path d="M2 13h28v15H2z" fill="#f2c443" stroke="#000"/></svg>`,
   bin:`<svg viewBox="0 0 32 32" shape-rendering="crispEdges"><path d="M7 8h18l-2 21H9z" fill="#e8e8e8" stroke="#000"/><path d="M5 5h22v3H5z" fill="#c0c0c0" stroke="#000"/><path d="M11 10l1 17M16 10v17M21 10l-1 17M9 14h14M9 19h14M10 24h12" stroke="#808080"/></svg>`,
   note:`<svg viewBox="0 0 32 32" shape-rendering="crispEdges"><path d="M6 2h15l5 5v23H6z" fill="#fff" stroke="#000"/><path d="M21 2v5h5" fill="#c0c0c0" stroke="#000"/><path d="M9 10h14M9 13h14M9 16h14M9 19h14M9 22h10" stroke="#000080"/></svg>`,
+  txt:`<svg viewBox="0 0 32 32" shape-rendering="crispEdges"><path d="M7 2h13l5 5v23H7z" fill="#fff" stroke="#000"/><path d="M20 2v5h5" fill="#c0c0c0" stroke="#000"/><path d="M11 12h10M11 15h10M11 18h10M11 21h6" stroke="#333"/></svg>`,
   img:`<svg viewBox="0 0 32 32" shape-rendering="crispEdges"><path d="M6 2h15l5 5v23H6z" fill="#fff" stroke="#000"/><path d="M9 11h14v14H9z" fill="#5a8ed8"/><path d="M9 25l5-7 4 4 2-3 3 6z" fill="#2a7a2a"/><path d="M18 13h3v3h-3z" fill="#ff0"/></svg>`,
+  gallery:`<svg viewBox="0 0 32 32" shape-rendering="crispEdges"><path d="M3 5h26v22H3z" fill="#fff" stroke="#000"/><path d="M5 7h22v15H5z" fill="#9ec9ff"/><circle cx="11" cy="12" r="2.4" fill="#ffd400"/><path d="M5 22l7-8 5 5 4-4 6 7z" fill="#2a7a2a"/></svg>`,
   paint:`<svg viewBox="0 0 32 32" shape-rendering="crispEdges"><path d="M6 20q-3 3-3 6t3 3 6-3l2-2-6-6z" fill="#e8c090" stroke="#000"/><path d="M12 18L24 6l4 4L16 22z" fill="#c0c0c0" stroke="#000"/><path d="M24 6l3-3 3 3-3 3z" fill="#f00" stroke="#000"/></svg>`,
   calc:`<svg viewBox="0 0 32 32" shape-rendering="crispEdges"><path d="M6 2h20v28H6z" fill="#dcd6c8" stroke="#000"/><path d="M9 5h14v6H9z" fill="#9fd3a0" stroke="#000"/><g fill="#404040"><path d="M9 15h3v3H9zM15 15h3v3h-3zM21 15h3v3h-3zM9 21h3v3H9zM15 21h3v3h-3zM21 21h3v4h-3zM9 27h9v-3H9z"/></g></svg>`,
   mine:`<svg viewBox="0 0 32 32" shape-rendering="crispEdges"><path d="M3 4h26v24H3z" fill="#c0c0c0" stroke="#000"/><circle cx="16" cy="16" r="7" fill="#000"/><path d="M16 6v20M6 16h20M9 9l14 14M23 9L9 23" stroke="#000" stroke-width="2"/><rect x="13" y="13" width="3" height="3" fill="#fff"/></svg>`,
@@ -182,6 +217,7 @@ const ICON = {
   drive:`<svg viewBox="0 0 32 32" shape-rendering="crispEdges"><path d="M2 12h28v10H2z" fill="#c0c0c0" stroke="#000"/><path d="M3 13h26v1H3z" fill="#fff"/><path d="M5 17h14v2H5z" fill="#404040"/><path d="M24 17h3v2h-3z" fill="#0c0"/></svg>`,
   floppy:`<svg viewBox="0 0 32 32" shape-rendering="crispEdges"><path d="M4 4h22l3 3v21H4z" fill="#404040" stroke="#000"/><path d="M9 4h13v9H9z" fill="#c0c0c0"/><path d="M18 5h3v6h-3z" fill="#404040"/><path d="M7 17h18v11H7z" fill="#fff"/></svg>`,
   cd:`<svg viewBox="0 0 32 32"><path d="M2 19h28v9H2z" fill="#c0c0c0" stroke="#000"/><circle cx="16" cy="12" r="10" fill="#dde" stroke="#000"/><circle cx="16" cy="12" r="3" fill="#fff" stroke="#000"/></svg>`,
+  media:`<svg viewBox="0 0 32 32" shape-rendering="crispEdges"><path d="M4 4h24v20H4z" fill="#000" stroke="#000"/><path d="M6 6h20v14H6z" fill="#1a3c6e"/><path d="M13 9l8 4-8 4z" fill="#ff0"/><path d="M4 26h24v2H4z" fill="#c0c0c0"/></svg>`,
   warn:`<svg viewBox="0 0 32 32"><path d="M16 2L31 29H1z" fill="#ff0" stroke="#000"/><path d="M16 11v10M16 24v3" stroke="#000" stroke-width="3"/></svg>`,
   info:`<svg viewBox="0 0 32 32"><path d="M4 3h24v18H14l-7 7v-7H4z" fill="#fff" stroke="#000"/><path d="M16 10v8M16 6v2" stroke="#00f" stroke-width="3"/></svg>`,
   help:`<svg viewBox="0 0 32 32" shape-rendering="crispEdges"><path d="M5 4h20v24H5z" fill="#800080" stroke="#000"/><path d="M8 7h14v18H8z" fill="#fff"/><path d="M13 12q0-3 3-3t3 3-3 3v2M16 19v2" stroke="#000080" stroke-width="2" fill="none"/></svg>`,
@@ -197,22 +233,23 @@ const ICON = {
 let exiting = false, z = 10;
 const wins = {}, desk = $('#desktop'), winLayer = $('#wins');
 
-/* ================= 사운드 (전부 실시간 합성) ================= */
-let AC, master;
+/* ================= 사운드 (전부 실시간 합성 · Windows98 느낌) ================= */
+let AC, master; let vol = 0.8;
 function audio() {
   if (!AC) {
     AC = new (window.AudioContext || window.webkitAudioContext)();
-    master = AC.createGain(); master.gain.value = .85;
+    master = AC.createGain(); master.gain.value = vol;
     master.connect(AC.createDynamicsCompressor()).connect(AC.destination);
   }
   if (AC.state === 'suspended') AC.resume();
 }
-function tone(freq, dur, type = 'sine', vol = .2, when = 0, endFreq) {
+function setVol(v) { vol = v; if (master) master.gain.value = v; }
+function tone(freq, dur, type = 'sine', v = .2, when = 0, endFreq) {
   if (!AC) return;
   const t = AC.currentTime + when, o = AC.createOscillator(), g = AC.createGain();
   o.type = type; o.frequency.setValueAtTime(freq, t);
   if (endFreq) o.frequency.exponentialRampToValueAtTime(endFreq, t + dur);
-  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .01);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .008);
   g.gain.exponentialRampToValueAtTime(.0001, t + dur);
   o.connect(g).connect(master); o.start(t); o.stop(t + dur + .05);
 }
@@ -221,29 +258,36 @@ function noiseBuf(sec) {
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   return b;
 }
+function noise(dur, v, type = 'bandpass', freq = 1500, q = 2) {
+  if (!AC) return;
+  const t = AC.currentTime, n = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain();
+  n.buffer = noiseBuf(dur); f.type = type; f.frequency.value = freq; f.Q.value = q;
+  g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.001, t + dur);
+  n.connect(f).connect(g).connect(master); n.start(t);
+}
 const sfx = {
-  click: () => tone(1800, .03, 'square', .04),
-  tap: () => tone(1200, .03, 'square', .035),
-  error: () => { tone(1046, .12, 'square', .06); tone(784, .3, 'square', .06, .1); },
-  ding: () => { tone(1318, .5, 'sine', .12); tone(659, .6, 'sine', .08); },
-  pop: () => tone(520, .08, 'triangle', .12, 0, 900),
+  click: () => tone(1700, .025, 'square', .05),
+  tap: () => tone(1200, .03, 'square', .04),
+  menu: () => { tone(880, .02, 'square', .04); tone(1320, .03, 'square', .03, .02); },
+  open: () => { tone(500, .05, 'triangle', .1, 0, 820); tone(760, .05, 'triangle', .06, .04); },
+  maxi: () => tone(400, .12, 'triangle', .08, 0, 1100),
+  mini: () => tone(1100, .12, 'triangle', .08, 0, 380),
+  ding: () => { tone(1318, .5, 'sine', .14); tone(659, .6, 'sine', .08); },         // 알림
+  exclam: () => { tone(622, .18, 'sine', .16); tone(466, .45, 'sine', .14, .16); }, // 느낌표(경고)
+  question: () => { tone(784, .2, 'sine', .14); tone(1046, .35, 'sine', .12, .18); },// 물음표
+  error: () => { tone(415, .16, 'square', .12); tone(311, .5, 'square', .12, .15); },// 치명적 오류
+  crumple: () => noise(.35, .25, 'highpass', 1800, 1),
   startup: () => {
-    [[261.6, 0], [392, .25], [523.3, .5], [659.3, .8], [587.3, 1.3], [784, 1.6]].forEach(([f, w]) => { tone(f, 3.2 - w, 'sine', .1, w); tone(f * 1.003, 3 - w, 'triangle', .035, w); });
-    tone(130.8, 4, 'sine', .1); tone(196, 4, 'sine', .06, .4);
+    [[261.6, 0], [392, .25], [523.3, .5], [659.3, .8], [587.3, 1.3], [784, 1.6]].forEach(([f, w]) => { tone(f, 3.2 - w, 'sine', .12, w); tone(f * 1.003, 3 - w, 'triangle', .04, w); });
+    tone(130.8, 4, 'sine', .12); tone(196, 4, 'sine', .07, .4);
   },
-  glitch: (vol = .3) => {
-    if (!AC) return;
-    const t = AC.currentTime, n = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain();
-    n.buffer = noiseBuf(.2); f.type = 'bandpass'; f.frequency.value = 200 + Math.random() * 2600; f.Q.value = 3;
-    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + .2);
-    n.connect(f).connect(g).connect(master); n.start(t);
-  },
+  glitch: (v = .3) => noise(.2, v, 'bandpass', 200 + Math.random() * 2600, 3),
+  beep: () => tone(900, .35, 'square', .18),
 };
-// 종료 장면용: 윈도우 종료음이 늘어지고 뒤틀리는 소리
 function distShutdown() {
   if (!AC) return;
   const t = AC.currentTime;
-  [[523.3, 0], [392, .5], [329.6, 1], [261.6, 1.5]].forEach(([f, w]) => tone(f, 2.6 - w, 'sine', .14, w, f * .5));
+  [[523.3, 0], [392, .5], [329.6, 1], [261.6, 1.5]].forEach(([f, w]) => tone(f, 2.6 - w, 'sine', .16, w, f * .5));
   const n = AC.createBufferSource(), bp = AC.createBiquadFilter(), g = AC.createGain();
   n.buffer = noiseBuf(2.6); bp.type = 'lowpass'; bp.frequency.setValueAtTime(3000, t); bp.frequency.exponentialRampToValueAtTime(120, t + 2.6);
   g.gain.setValueAtTime(.25, t); g.gain.exponentialRampToValueAtTime(.001, t + 2.6);
@@ -259,6 +303,7 @@ function focusWin(w) {
 }
 function openWin(o) {
   if (wins[o.id]) { focusWin(wins[o.id]); return wins[o.id]; }
+  sfx.open();
   const el = document.createElement('div'); el.className = 'window win98';
   const W = Math.min(o.w || 320, innerWidth - 4), n = Object.keys(wins).length;
   el.style.width = W + 'px';
@@ -275,8 +320,10 @@ function openWin(o) {
   const btn = l => el.querySelector(`[aria-label=${l}]`);
   btn('Close').onclick = e => { e.stopPropagation(); sfx.click(); closeWin(o.id); };
   if (!o.dialog) {
-    btn('Minimize').onclick = e => { e.stopPropagation(); sfx.click(); minimize(w); };
-    btn('Maximize').onclick = e => { e.stopPropagation(); sfx.click(); const m = el.classList.toggle('max'); btn(m ? 'Maximize' : 'Restore').setAttribute('aria-label', m ? 'Restore' : 'Maximize'); };
+    btn('Minimize').onclick = e => { e.stopPropagation(); sfx.mini(); minimize(w); };
+    const tgl = () => { const m = el.classList.toggle('max'); (m ? sfx.maxi : sfx.mini)(); btn(m ? 'Maximize' : 'Restore').setAttribute('aria-label', m ? 'Restore' : 'Maximize'); };
+    btn('Maximize').onclick = e => { e.stopPropagation(); tgl(); };
+    el.querySelector('.title-bar').addEventListener('dblclick', e => { if (!e.target.closest('button')) tgl(); });
   }
   drag(el.querySelector('.title-bar'), el);
   focusWin(w);
@@ -309,8 +356,9 @@ function renderTasks() {
     t.appendChild(b);
   });
 }
-function msgBox(title, text, { icon = 'info', buttons = ['확인'], onBtn, snd = sfx.ding } = {}) {
-  snd();
+const iconSnd = { warn: 'exclam', err: 'error', find: 'question', help: 'question', info: 'ding' };
+function msgBox(title, text, { icon = 'info', buttons = ['확인'], onBtn, snd } = {}) {
+  (snd || sfx[iconSnd[icon] || 'ding'])();
   const W = Math.min(360, innerWidth - 16);
   const w = openWin({
     id: 'msg' + Math.random(), title, dialog: true, w: W,
@@ -325,15 +373,14 @@ function msgBox(title, text, { icon = 'info', buttons = ['확인'], onBtn, snd =
 }
 
 /* ================= 기본 앱들 ================= */
-// 메모장
-function openNotepad() {
+function openNotepad(name, text) {
   openWin({
-    id: 'notepad', title: '제목 없음 - 메모장', icon: ICON.note, w: 420, flush: true,
+    id: 'notepad' + (name ? '_' + name : ''), title: (name || '제목 없음') + ' - 메모장', icon: ICON.note, w: 420, flush: true,
     menu: ['파일(F)', '편집(E)', '검색(S)', '도움말(H)'],
-    body: `<textarea class="note" spellcheck="false" placeholder=""></textarea>`,
+    body: `<textarea class="note" spellcheck="false"></textarea>`,
+    init: w => { if (text != null) w.body.querySelector('textarea').value = text; },
   });
 }
-// 계산기
 function openCalc() {
   openWin({
     id: 'calc', title: '계산기', icon: ICON.calc, w: 200, menu: ['편집(E)', '보기(V)', '도움말(H)'],
@@ -359,23 +406,18 @@ function openCalc() {
     },
   });
 }
-// 그림판
 function openPaint() {
   openWin({
     id: 'paint', title: '제목 없음 - 그림판', icon: ICON.paint, w: 320, menu: ['파일(F)', '편집(E)', '보기(V)', '도움말(H)'],
-    body: `<div class="paint">
-      <div class="tools">
-        ${['#000','#fff','#f00','#008000','#00f','#ff0','#f0f','#0ff','#808080','#964B00'].map((c,i)=>`<button class="sw" data-c="${c}" style="background:${c}"></button>`).join('')}
-        <span style="margin-left:4px">굵기</span>
-        <select data-sz><option>2</option><option selected>4</option><option>8</option><option>16</option></select>
-        <button data-clear>지우기</button>
-      </div>
+    body: `<div class="paint"><div class="tools">
+        ${['#000','#fff','#f00','#008000','#00f','#ff0','#f0f','#0ff','#808080','#964B00'].map(c=>`<button class="sw" data-c="${c}" style="background:${c}"></button>`).join('')}
+        <span style="margin-left:4px">굵기</span><select data-sz><option>2</option><option selected>4</option><option>8</option><option>16</option></select>
+        <button data-clear>지우기</button></div>
       <canvas width="296" height="200"></canvas></div>`,
     init: w => {
       const cv = w.body.querySelector('canvas'), c = cv.getContext('2d');
       c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height);
-      let color = '#000', size = 4, drawing = false, px, py;
-      c.lineCap = c.lineJoin = 'round';
+      let color = '#000', size = 4, drawing = false, px, py; c.lineCap = c.lineJoin = 'round';
       w.body.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { color = b.dataset.c; sfx.tap(); });
       w.body.querySelector('[data-sz]').onchange = e => size = +e.target.value;
       w.body.querySelector('[data-clear]').onclick = () => { c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height); sfx.tap(); };
@@ -386,7 +428,6 @@ function openPaint() {
     },
   });
 }
-// 지뢰찾기
 function openMines() {
   const R = 9, Cc = 9, M = 10;
   openWin({
@@ -396,55 +437,34 @@ function openMines() {
       <div class="ms-flagbar"><button data-flag>🚩 깃발 모드</button><span style="color:#444"> (길게 눌러도 깃발)</span></div>`,
     init: w => {
       const grid = w.body.querySelector('.ms-grid'), face = w.body.querySelector('.ms-face');
-      const leftEl = w.body.querySelector('[data-left]'), timeEl = w.body.querySelector('[data-time]');
-      const flagBtn = w.body.querySelector('[data-flag]');
+      const leftEl = w.body.querySelector('[data-left]'), timeEl = w.body.querySelector('[data-time]'), flagBtn = w.body.querySelector('[data-flag]');
       let cells, mines, open, flag, over, started, flagMode = false, timer = null, time = 0, left = M;
-      const pad = (n, l = 3) => String(Math.max(0, n)).padStart(l, '0');
+      const pad = n => String(Math.max(0, n)).padStart(3, '0');
       function reset() {
-        cells = []; open = Array(R * Cc).fill(false); flag = Array(R * Cc).fill(false);
+        open = Array(R * Cc).fill(false); flag = Array(R * Cc).fill(false); cells = [];
         over = false; started = false; left = M; time = 0; clearInterval(timer); timer = null;
-        leftEl.textContent = pad(M); timeEl.textContent = '000'; face.textContent = '🙂';
-        grid.innerHTML = '';
+        leftEl.textContent = pad(M); timeEl.textContent = '000'; face.textContent = '🙂'; grid.innerHTML = '';
         for (let i = 0; i < R * Cc; i++) {
-          const d = document.createElement('div'); d.className = 'ms-c'; d.dataset.i = i; grid.appendChild(d); cells.push(d);
-          let lp;
-          d.addEventListener('pointerdown', e => { lp = setTimeout(() => { lp = null; toggleFlag(i); }, 350); });
-          d.addEventListener('pointerup', e => { if (lp) { clearTimeout(lp); lp = null; if (flagMode) toggleFlag(i); else reveal(i); } });
+          const d = document.createElement('div'); d.className = 'ms-c'; grid.appendChild(d); cells.push(d); let lp;
+          d.addEventListener('pointerdown', () => { lp = setTimeout(() => { lp = null; toggleFlag(i); }, 350); });
+          d.addEventListener('pointerup', () => { if (lp) { clearTimeout(lp); lp = null; flagMode ? toggleFlag(i) : reveal(i); } });
           d.addEventListener('pointerleave', () => { if (lp) { clearTimeout(lp); lp = null; } });
           d.addEventListener('contextmenu', e => { e.preventDefault(); toggleFlag(i); });
         }
       }
-      function plant(safe) {
-        mines = Array(R * Cc).fill(false); let p = 0;
-        while (p < M) { const k = Math.random() * R * Cc | 0; if (!mines[k] && k !== safe) { mines[k] = true; p++; } }
-        started = true; timer = setInterval(() => { time++; timeEl.textContent = pad(time); }, 1000);
-      }
+      function plant(safe) { mines = Array(R * Cc).fill(false); let p = 0; while (p < M) { const k = Math.random() * R * Cc | 0; if (!mines[k] && k !== safe) { mines[k] = true; p++; } } started = true; timer = setInterval(() => { time++; timeEl.textContent = pad(time); }, 1000); }
       const near = i => { const r = i / Cc | 0, c = i % Cc, a = []; for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) { const nr = r + dr, nc = c + dc; if ((dr || dc) && nr >= 0 && nr < R && nc >= 0 && nc < Cc) a.push(nr * Cc + nc); } return a; };
       const count = i => near(i).filter(k => mines[k]).length;
       const COL = ['', '#00f', '#008000', '#f00', '#000080', '#800000', '#008080', '#000', '#808080'];
-      function toggleFlag(i) {
-        if (over || open[i]) return; sfx.tap();
-        flag[i] = !flag[i]; left += flag[i] ? -1 : 1; leftEl.textContent = pad(left);
-        cells[i].textContent = flag[i] ? '🚩' : '';
-      }
+      function toggleFlag(i) { if (over || open[i]) return; sfx.tap(); flag[i] = !flag[i]; left += flag[i] ? -1 : 1; leftEl.textContent = pad(left); cells[i].textContent = flag[i] ? '🚩' : ''; }
       function reveal(i) {
-        if (over || open[i] || flag[i]) return;
-        if (!started) plant(i);
-        sfx.tap();
+        if (over || open[i] || flag[i]) return; if (!started) plant(i); sfx.tap();
         if (mines[i]) return boom(i);
         const stack = [i];
-        while (stack.length) {
-          const k = stack.pop(); if (open[k] || flag[k]) continue;
-          open[k] = true; const n = count(k); const el = cells[k]; el.classList.add('open');
-          if (n) { el.textContent = n; el.style.color = COL[n]; } else near(k).forEach(x => { if (!open[x]) stack.push(x); });
-        }
+        while (stack.length) { const k = stack.pop(); if (open[k] || flag[k]) continue; open[k] = true; const n = count(k); const el = cells[k]; el.classList.add('open'); if (n) { el.textContent = n; el.style.color = COL[n]; } else near(k).forEach(x => { if (!open[x]) stack.push(x); }); }
         if (open.filter(Boolean).length === R * Cc - M) win();
       }
-      function boom(i) {
-        over = true; clearInterval(timer); face.textContent = '😵'; sfx.error();
-        mines.forEach((m, k) => { if (m) { cells[k].textContent = '💣'; cells[k].classList.add('open'); } });
-        cells[i].classList.add('mine');
-      }
+      function boom(i) { over = true; clearInterval(timer); face.textContent = '😵'; sfx.error(); mines.forEach((m, k) => { if (m) { cells[k].textContent = '💣'; cells[k].classList.add('open'); } }); cells[i].classList.add('mine'); }
       function win() { over = true; clearInterval(timer); face.textContent = '😎'; sfx.ding(); mines.forEach((m, k) => { if (m && !flag[k]) cells[k].textContent = '🚩'; }); }
       face.onclick = () => { sfx.click(); reset(); };
       flagBtn.onclick = () => { flagMode = !flagMode; flagBtn.classList.toggle('on', flagMode); sfx.tap(); };
@@ -452,46 +472,28 @@ function openMines() {
     },
   });
 }
-// 인터넷 익스플로러
-function normUrl(u) {
-  u = u.trim(); if (!u) return '';
-  if (/^https?:\/\//i.test(u)) return u;
-  if (/^[\w-]+(\.[\w-]+)+([\/?#].*)?$/.test(u)) return 'https://' + u;
-  return 'https://www.google.com/search?q=' + encodeURIComponent(u);
-}
+function normUrl(u) { u = u.trim(); if (!u) return ''; if (/^https?:\/\//i.test(u)) return u; if (/^[\w-]+(\.[\w-]+)+([\/?#].*)?$/.test(u)) return 'https://' + u; return 'https://www.google.com/search?q=' + encodeURIComponent(u); }
 function openIE(startUrl) {
   openWin({
     id: 'ie', title: 'Internet Explorer', icon: ICON.ie, w: Math.min(640, innerWidth - 10), flush: true,
     menu: ['파일(F)', '편집(E)', '보기(V)', '즐겨찾기(A)', '도구(T)', '도움말(H)'],
     body: `<div class="ie-bar"><span>주소</span><input type="text" data-addr placeholder="주소나 검색어 입력"><button data-go>이동</button></div>
       <div class="ie-links">
-        <button data-u="https://www.google.com">Google</button>
-        <button data-u="https://www.youtube.com">YouTube</button>
-        <button data-u="https://www.naver.com">네이버</button>
-        <button data-u="https://ko.wikipedia.org">위키백과</button>
-        <button data-home>홈</button>
-      </div>
+        <button data-u="https://www.google.com">Google</button><button data-u="https://www.youtube.com">YouTube</button>
+        <button data-u="https://www.naver.com">네이버</button><button data-u="https://ko.wikipedia.org">위키백과</button><button data-home>홈</button></div>
       <div class="ie-content" style="flex:1;display:flex;min-height:200px"></div>`,
     init: w => {
       const content = w.body.querySelector('.ie-content'), addr = w.body.querySelector('[data-addr]');
       const home = () => {
-        content.innerHTML = `<div class="ie-home"><div class="big">어디로 갈까요?</div>
-          <div class="q"><input type="text" data-q placeholder="검색어를 입력하세요"><button data-qgo>검색</button></div>
-          <div style="font-size:11px;color:#456">위 주소창이나 바로가기 버튼으로 사이트에 들어갈 수 있어요.</div></div>`;
-        const q = content.querySelector('[data-q]');
-        const run = () => go('https://www.google.com/search?q=' + encodeURIComponent(q.value || ''));
-        content.querySelector('[data-qgo]').onclick = run;
-        q.addEventListener('keydown', e => { if (e.key === 'Enter') run(); });
+        content.innerHTML = `<div class="ie-home"><div class="big">어디로 갈까요?</div><div class="q"><input type="text" data-q placeholder="검색어를 입력하세요"><button data-qgo>검색</button></div><div style="font-size:11px;color:#456">위 주소창이나 바로가기 버튼으로 사이트에 들어갈 수 있어요.</div></div>`;
+        const q = content.querySelector('[data-q]'); const run = () => go('https://www.google.com/search?q=' + encodeURIComponent(q.value || ''));
+        content.querySelector('[data-qgo]').onclick = run; q.addEventListener('keydown', e => { if (e.key === 'Enter') run(); });
       };
       function go(raw) {
-        const url = normUrl(raw); if (!url) return home();
-        addr.value = url; sfx.tap();
-        if (isAndroid) { window.game.openUrl(url); return; }        // 안드로이드: 기본 브라우저로 열기
-        content.innerHTML = '';
-        const v = document.createElement(isElectron ? 'webview' : 'iframe');
-        v.className = 'ie-view'; v.setAttribute('src', url);
-        if (isElectron) v.setAttribute('allowpopups', '');
-        content.appendChild(v);
+        const url = normUrl(raw); if (!url) return home(); addr.value = url; sfx.tap();
+        if (isAndroid) { window.game.openUrl(url); return; }
+        content.innerHTML = ''; const v = document.createElement(isElectron ? 'webview' : 'iframe');
+        v.className = 'ie-view'; v.setAttribute('src', url); if (isElectron) v.setAttribute('allowpopups', ''); content.appendChild(v);
       }
       w.body.querySelector('[data-go]').onclick = () => go(addr.value);
       addr.addEventListener('keydown', e => { if (e.key === 'Enter') go(addr.value); });
@@ -501,7 +503,116 @@ function openIE(startUrl) {
     },
   });
 }
-// 폴더(내 컴퓨터/휴지통) - 꾸밈용
+
+/* ========== 사진(갤러리) — 게임 안의 가짜 사진. 실제 폰 사진이 아니에요 ========== */
+const PHOTO_DEFAULT = [
+  { id: 1, name: '해변.jpg', date: '2024-07-15 15:21', type: 'beach' },
+  { id: 2, name: '노을.jpg', date: '2024-08-02 19:04', type: 'sunset' },
+  { id: 3, name: '우리집고양이.jpg', date: '2024-09-10 11:33', type: 'cat' },
+  { id: 4, name: '셀카.jpg', date: '2024-10-01 09:12', type: 'selfie' },
+  { id: 5, name: '야경.jpg', date: '2024-11-20 21:47', type: 'city' },
+  { id: 6, name: '산.jpg', date: '2024-06-05 08:50', type: 'mountain' },
+  { id: 7, name: '생일파티.jpg', date: '2025-01-03 18:30', type: 'party' },
+  { id: 8, name: '떡볶이.jpg', date: '2025-02-14 12:40', type: 'food' },
+  { id: 9, name: '숲길.jpg', date: '2025-03-21 16:05', type: 'forest' },
+];
+function rng(seed) { let s = seed * 9301 + 49297; return () => ((s = (s * 9301 + 49297) % 233280) / 233280); }
+function drawScene(c, W, H, type, seed) {
+  const r = rng(seed || 1); c.clearRect(0, 0, W, H);
+  const g = c.createLinearGradient(0, 0, 0, H);
+  const skies = { beach: ['#6ec6ff', '#d7f0ff'], sunset: ['#ff8a3d', '#ffd17a'], cat: ['#cfe8ff', '#eef7ff'], selfie: ['#ffe0ec', '#fff'], city: ['#0b1030', '#243a6e'], mountain: ['#8fd0ff', '#e8f6ff'], party: ['#2a0b40', '#5a1b7a'], food: ['#ffe9c7', '#fff6e8'], forest: ['#bfe8a8', '#e8ffe0'] };
+  const sky = skies[type] || ['#9cf', '#def']; g.addColorStop(0, sky[0]); g.addColorStop(1, sky[1]); c.fillStyle = g; c.fillRect(0, 0, W, H);
+  if (type === 'beach') { c.fillStyle = '#1b86c9'; c.fillRect(0, H * .55, W, H * .2); c.fillStyle = '#f3e2a9'; c.fillRect(0, H * .72, W, H * .3); c.fillStyle = '#fff'; for (let i = 0; i < 3; i++) c.fillRect(r() * W, H * .55 + r() * H * .15, 10, 2); c.fillStyle = '#ffd400'; c.beginPath(); c.arc(W * .8, H * .25, 10, 0, 7); c.fill(); }
+  else if (type === 'sunset') { c.fillStyle = '#ff5a2a'; c.beginPath(); c.arc(W / 2, H * .6, 18, 0, 7); c.fill(); c.fillStyle = '#5a2a3a'; c.fillRect(0, H * .72, W, H * .3); for (let i = 0; i < 2; i++) { c.beginPath(); c.moveTo(r() * W, H * .72); c.lineTo(r() * W, H * .4); c.lineWidth = 2; c.strokeStyle = '#201020'; c.stroke(); } }
+  else if (type === 'cat') { c.fillStyle = '#9ad06a'; c.fillRect(0, H * .72, W, H * .3); c.fillStyle = '#f4a640'; c.beginPath(); c.arc(W / 2, H * .6, 16, 0, 7); c.fill(); c.beginPath(); c.ellipse(W / 2, H * .82, 20, 12, 0, 0, 7); c.fill(); c.fillStyle = '#000'; for (const s of [-1, 1]) { c.beginPath(); c.moveTo(W / 2 + s * 10, H * .5); c.lineTo(W / 2 + s * 16, H * .4); c.lineTo(W / 2 + s * 4, H * .46); c.fill(); c.beginPath(); c.arc(W / 2 + s * 6, H * .58, 2, 0, 7); c.fill(); } }
+  else if (type === 'selfie') { c.fillStyle = '#ffd9b0'; c.beginPath(); c.arc(W / 2, H * .5, 22, 0, 7); c.fill(); c.fillStyle = '#5a3b26'; c.beginPath(); c.arc(W / 2, H * .4, 23, Math.PI, 0); c.fill(); c.fillStyle = '#000'; c.beginPath(); c.arc(W / 2 - 8, H * .5, 2.5, 0, 7); c.arc(W / 2 + 8, H * .5, 2.5, 0, 7); c.fill(); c.strokeStyle = '#a33'; c.lineWidth = 2; c.beginPath(); c.arc(W / 2, H * .56, 7, .1, Math.PI - .1); c.stroke(); }
+  else if (type === 'city') { for (let i = 0; i < 9; i++) { const bx = i * W / 9, bh = 20 + r() * 55; c.fillStyle = '#10204a'; c.fillRect(bx, H - bh - 6, W / 9 - 1, bh); c.fillStyle = '#ffd24a'; for (let k = 0; k < 6; k++) if (r() > .4) c.fillRect(bx + 2 + (k % 2) * 6, H - bh + 2 + (k / 2 | 0) * 8, 3, 4); } c.fillStyle = '#fff'; c.beginPath(); c.arc(W * .8, 18, 7, 0, 7); c.fill(); }
+  else if (type === 'mountain') { c.fillStyle = '#5a7a4a'; c.beginPath(); c.moveTo(0, H); c.lineTo(W * .3, H * .35); c.lineTo(W * .55, H); c.fill(); c.beginPath(); c.moveTo(W * .4, H); c.lineTo(W * .72, H * .25); c.lineTo(W, H); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.moveTo(W * .72, H * .25); c.lineTo(W * .66, H * .4); c.lineTo(W * .78, H * .4); c.fill(); }
+  else if (type === 'party') { c.fillStyle = '#3a1050'; c.fillRect(0, H * .7, W, H * .3); c.fillStyle = '#ffcf3f'; c.fillRect(W / 2 - 18, H * .5, 36, H * .22); c.fillStyle = '#f33'; c.fillRect(W / 2 - 18, H * .5, 36, 6); for (let i = 0; i < 20; i++) { c.fillStyle = `hsl(${r() * 360},90%,60%)`; c.fillRect(r() * W, r() * H * .6, 3, 3); } c.fillStyle = '#ff5'; for (let i = 0; i < 3; i++) { c.fillRect(W / 2 - 12 + i * 12, H * .44, 2, 7); } }
+  else if (type === 'food') { c.fillStyle = '#fff'; c.beginPath(); c.arc(W / 2, H / 2, 30, 0, 7); c.fill(); c.strokeStyle = '#ccc'; c.stroke(); c.fillStyle = '#d6301b'; for (let i = 0; i < 9; i++) { c.beginPath(); c.roundRect ? c.roundRect(W / 2 - 20 + (i % 3) * 14, H / 2 - 12 + (i / 3 | 0) * 12, 11, 9, 3) : c.rect(W / 2 - 20 + (i % 3) * 14, H / 2 - 12 + (i / 3 | 0) * 12, 11, 9); c.fill(); } }
+  else if (type === 'forest') { c.fillStyle = '#6a4a2a'; c.fillRect(0, H * .75, W, H * .25); for (let i = 0; i < 5; i++) { const tx = 10 + i * (W - 20) / 4; c.fillStyle = '#3a2a1a'; c.fillRect(tx - 2, H * .4, 5, H * .4); c.fillStyle = '#2e7d32'; c.beginPath(); c.arc(tx, H * .4, 12, 0, 7); c.fill(); } }
+  c.strokeStyle = 'rgba(0,0,0,.15)'; c.strokeRect(.5, .5, W - 1, H - 1);
+}
+let galSel = null;
+function openGallery() {
+  openWin({
+    id: 'gallery', title: '내 사진', icon: ICON.gallery, w: Math.min(440, innerWidth - 8), flush: true,
+    menu: ['파일(F)', '편집(E)', '보기(V)', '도움말(H)'],
+    body: `<div class="addr">위치<div class="fld"><i class="mini">${ICON.gallery}</i>내 사진</div></div><div class="gal"></div>
+      <div class="status-bar"><p class="status-bar-field" data-cnt></p><p class="status-bar-field">내 사진</p></div>`,
+    init: renderGallery,
+  });
+}
+function renderGallery(w) {
+  const photos = store.get('kd_photos', PHOTO_DEFAULT);
+  const gal = w.body.querySelector('.gal'); gal.innerHTML = '';
+  w.body.querySelector('[data-cnt]').textContent = photos.length + '개 사진';
+  if (!photos.length) { gal.innerHTML = '<div style="color:#666;padding:12px">사진이 없습니다.</div>'; return; }
+  photos.forEach(p => {
+    const d = document.createElement('div'); d.className = 'ph';
+    d.innerHTML = `<canvas width="84" height="62"></canvas><div class="nm">${p.name}</div><div class="dt">${p.date}</div>`;
+    drawScene(d.querySelector('canvas').getContext('2d'), 84, 62, p.type, p.id);
+    gal.appendChild(d);
+    d.addEventListener('click', e => { gal.querySelectorAll('.sel').forEach(x => x.classList.remove('sel')); d.classList.add('sel'); if (coarse || e.detail >= 2) { sfx.tap(); viewPhoto(p); } });
+  });
+}
+function viewPhoto(p) {
+  openWin({
+    id: 'photoview', title: p.name + ' - 사진', icon: ICON.gallery, w: 320,
+    body: `<div class="view"><canvas width="288" height="200"></canvas>
+      <div class="info">${p.name} · ${p.date}<br>288 x 200 · JPEG</div>
+      <div class="btns"><button data-del>삭제</button><button data-close>닫기</button></div></div>`,
+    init: w => {
+      drawScene(w.body.querySelector('canvas').getContext('2d'), 288, 200, p.type, p.id);
+      w.body.querySelector('[data-close]').onclick = () => closeWin('photoview');
+      w.body.querySelector('[data-del]').onclick = () => msgBox('사진 삭제', `'${p.name}'을(를) 삭제하시겠습니까?<br><span style="color:#555">(게임 안에서만 삭제됩니다. 실제 폰 사진은 지워지지 않아요.)</span>`, {
+        icon: 'warn', buttons: ['예(Y)', '아니요(N)'], onBtn: i => {
+          if (i === 0) { const arr = store.get('kd_photos', PHOTO_DEFAULT).filter(x => x.id !== p.id); store.set('kd_photos', arr); sfx.crumple(); closeWin('photoview'); if (wins.gallery) renderGallery(wins.gallery); }
+        },
+      });
+    },
+  });
+}
+
+/* ========== 내 문서 — 게임 안의 가짜 파일 ========== */
+const DOC_DEFAULT = [
+  { id: 1, name: '일기.txt', text: '오늘은 새 컴퓨터를 켰다. Windows 98 재밌다!\n내일은 지뢰찾기 1등 해야지.' },
+  { id: 2, name: '게임공략.txt', text: '지뢰찾기 팁:\n- 모서리부터 열기\n- 숫자는 주변 지뢰 개수\n- 깃발을 잘 쓰자' },
+  { id: 3, name: '친구목록.txt', text: '민수, 지현, 하늘, 서준\n다음에 같이 PC방 가기로 함.' },
+  { id: 4, name: '메모.txt', text: '- 우유 사기\n- 숙제 수학 32쪽\n- 게임 1시간만!' },
+  { id: 5, name: '비밀.txt', text: '사실 나는... 지뢰찾기를 아직도 잘 못한다. 쉿.' },
+];
+function openDocuments() {
+  openWin({
+    id: 'docs', title: '내 문서', icon: ICON.docs, w: 440, flush: true,
+    menu: ['파일(F)', '편집(E)', '보기(V)', '도움말(H)'],
+    body: `<div class="addr">위치<div class="fld"><i class="mini">${ICON.docs}</i>내 문서</div></div><div class="folder"></div>
+      <div class="status-bar"><p class="status-bar-field" data-cnt></p><p class="status-bar-field">내 문서</p></div>`,
+    init: renderDocs,
+  });
+}
+function renderDocs(w) {
+  const docs = store.get('kd_docs', DOC_DEFAULT);
+  const f = w.body.querySelector('.folder'); f.innerHTML = '';
+  w.body.querySelector('[data-cnt]').textContent = docs.length + '개 개체';
+  if (!docs.length) { f.innerHTML = '<div style="color:#666;padding:12px">폴더가 비어 있습니다.</div>'; return; }
+  docs.forEach(doc => {
+    const d = document.createElement('div'); d.className = 'icon'; d.innerHTML = `${ICON.txt}<span>${doc.name}</span>`;
+    f.appendChild(d); let pressTimer;
+    d.addEventListener('click', e => { document.querySelectorAll('.icon.sel').forEach(x => x.classList.remove('sel')); d.classList.add('sel'); if (coarse || e.detail >= 2) { sfx.tap(); openNotepad(doc.name, doc.text); } });
+    d.addEventListener('contextmenu', e => { e.preventDefault(); delDoc(doc, w); });
+    d.addEventListener('pointerdown', () => { pressTimer = setTimeout(() => delDoc(doc, w), 500); });
+    d.addEventListener('pointerup', () => clearTimeout(pressTimer));
+    d.addEventListener('pointerleave', () => clearTimeout(pressTimer));
+  });
+}
+function delDoc(doc, w) {
+  msgBox('파일 삭제', `'${doc.name}'을(를) 삭제하시겠습니까?<br><span style="color:#555">(게임 안에서만 삭제됩니다.)</span>`, {
+    icon: 'warn', buttons: ['예(Y)', '아니요(N)'], onBtn: i => { if (i === 0) { store.set('kd_docs', store.get('kd_docs', DOC_DEFAULT).filter(x => x.id !== doc.id)); sfx.crumple(); renderDocs(w); } },
+  });
+}
+
+/* ========== 폴더 ========== */
 function openFolder(id, title, ico, items) {
   openWin({
     id, title, icon: ICON[ico], w: 440, flush: true,
@@ -514,36 +625,49 @@ function openFolder(id, title, ico, items) {
 }
 function openPC() {
   openFolder('pc', '내 컴퓨터', 'pc', [
-    { name: '3.5 플로피 (A:)', ico: 'floppy', open: () => msgBox('A:\\', 'A:\\ 에 디스크를 넣으십시오.', { icon: 'warn', snd: sfx.error }) },
+    { name: '3.5 플로피 (A:)', ico: 'floppy', open: () => msgBox('A:\\', 'A:\\ 에 디스크를 넣으십시오.', { icon: 'warn' }) },
     { name: '(C:)', ico: 'drive', open: () => msgBox('(C:)', '로컬 디스크 (C:)<br>여유 공간: 1.98 GB / 3.99 GB', { icon: 'drive' }) },
-    { name: '(D:)', ico: 'cd', open: () => msgBox('(D:)', 'D:\\ 에 디스크가 없습니다.', { icon: 'warn', snd: sfx.error }) },
+    { name: '(D:)', ico: 'cd', open: () => msgBox('(D:)', 'D:\\ 에 디스크가 없습니다.', { icon: 'warn' }) },
+    { name: '내 문서', ico: 'docs', open: openDocuments },
     { name: '제어판', ico: 'prog', open: openControl },
-    { name: '프린터', ico: 'prog', open: () => msgBox('프린터', '설치된 프린터가 없습니다.', { icon: 'info' }) },
   ]);
 }
 function openControl() {
   openFolder('control', '제어판', 'prog', [
-    { name: '프로그램 추가/제거', ico: 'prog', open: () => msgBox('프로그램 추가/제거', '설치된 프로그램:<br>· 메모장<br>· 계산기<br>· 그림판<br>· 지뢰 찾기<br>· Internet Explorer<br><br>기본 프로그램은 제거할 수 없습니다.', { icon: 'prog' }) },
+    { name: '프로그램 추가/제거', ico: 'prog', open: () => msgBox('프로그램 추가/제거', '설치된 프로그램:<br>· 메모장<br>· 계산기<br>· 그림판<br>· 지뢰 찾기<br>· 내 사진<br>· Internet Explorer<br>· Windows 미디어 플레이어', { icon: 'prog' }) },
     { name: '화면', ico: 'desk', open: () => msgBox('화면 등록 정보', '배경: 바탕 화면 (없음)<br>해상도: 화면에 맞춤', { icon: 'desk' }) },
     { name: '날짜/시간', ico: 'info', open: () => msgBox('날짜/시간 등록 정보', '현재 시각: ' + new Date().toLocaleString('ko'), { icon: 'info' }) },
-    { name: '소리', ico: 'spk', open: () => { sfx.ding(); msgBox('소리 등록 정보', '시작 소리를 재생했습니다.', { icon: 'spk', snd: () => {} }); } },
+    { name: '소리', ico: 'spk', open: () => { sfx.ding(); msgBox('소리 등록 정보', '소리를 재생했습니다.', { icon: 'spk', snd: () => {} }); } },
+    { name: '시스템', ico: 'pc', open: () => msgBox('시스템 등록 정보', 'Microsoft Windows 98<br>제2판<br><br>등록자: 사용자<br>컴퓨터: Pentium II', { icon: 'pc' }) },
   ]);
 }
-function openBin() {
-  openFolder('bin', '휴지통', 'bin', []);
-  const w = wins.bin; if (w) w.body.querySelector('.folder').innerHTML = '<div style="color:#666;padding:12px">휴지통이 비어 있습니다.</div>';
+function openBin() { openFolder('bin', '휴지통', 'bin', []); const w = wins.bin; if (w) w.body.querySelector('.folder').innerHTML = '<div style="color:#666;padding:12px">휴지통이 비어 있습니다.</div>'; }
+function openMedia() {
+  openWin({
+    id: 'media', title: 'Windows Media Player', icon: ICON.media, w: 300, flush: true, menu: ['파일(F)', '보기(V)', '재생(P)', '도움말(H)'],
+    body: `<div style="background:#001;padding:10px;text-align:center"><canvas width="276" height="90" style="background:#000;border:1px solid #333"></canvas>
+      <div class="btns" style="margin-top:6px"><button data-p>▶</button><button data-s>■</button></div></div>`,
+    init: w => {
+      const cv = w.body.querySelector('canvas'), c = cv.getContext('2d'); let playing = false, ph = 0, raf;
+      const draw = () => { c.fillStyle = '#000'; c.fillRect(0, 0, 276, 90); c.strokeStyle = '#2ad'; c.beginPath(); for (let x = 0; x < 276; x++) { const y = 45 + Math.sin(x * .1 + ph) * (playing ? 22 * Math.sin(x * .03 + ph) : 2); x ? c.lineTo(x, y) : c.moveTo(x, y); } c.stroke(); if (playing) { ph += .3; raf = requestAnimationFrame(draw); } };
+      draw();
+      w.body.querySelector('[data-p]').onclick = () => { playing = true; sfx.click(); audio(); [523, 659, 784, 659].forEach((f, i) => tone(f, .25, 'triangle', .1, i * .25)); draw(); };
+      w.body.querySelector('[data-s]').onclick = () => { playing = false; cancelAnimationFrame(raf); sfx.click(); draw(); };
+    },
+  });
 }
 
 /* ================= 바탕화면 · 시작메뉴 · 작업표시줄 ================= */
 const DESK = [
   { id: 'pc', name: '내 컴퓨터', ico: 'pc', open: openPC },
+  { id: 'docs', name: '내 문서', ico: 'docs', open: openDocuments },
+  { id: 'gallery', name: '내 사진', ico: 'gallery', open: openGallery },
   { id: 'bin', name: '휴지통', ico: 'bin', open: openBin },
-  { id: 'net', name: '네트워크 환경', ico: 'net', open: () => msgBox('네트워크 환경', '네트워크를 검색하는 중...<br>연결된 컴퓨터가 없습니다.', { icon: 'net' }) },
   { id: 'ie', name: 'Internet Explorer', ico: 'ie', open: () => openIE() },
-  { id: 'notepad', name: '메모장', ico: 'note', open: openNotepad },
+  { id: 'note', name: '메모장', ico: 'note', open: () => openNotepad() },
   { id: 'calc', name: '계산기', ico: 'calc', open: openCalc },
   { id: 'paint', name: '그림판', ico: 'paint', open: openPaint },
-  { id: 'mines', name: '지뢰 찾기', ico: 'mine', open: openMines },
+  { id: 'mine', name: '지뢰 찾기', ico: 'mine', open: openMines },
 ];
 const coarse = matchMedia('(pointer:coarse)').matches;
 function bindIcon(el, open) {
@@ -553,33 +677,25 @@ function bindIcon(el, open) {
     if (coarse || e.detail >= 2) { sfx.click(); open(); }
   });
 }
-DESK.forEach(d => {
-  const el = document.createElement('div'); el.className = 'icon'; el.dataset.id = d.id;
-  el.innerHTML = `${ICON[d.ico]}<span>${d.name}</span>`;
-  bindIcon(el, d.open); $('#icons').appendChild(el);
-});
+DESK.forEach(d => { const el = document.createElement('div'); el.className = 'icon'; el.dataset.id = d.id; el.innerHTML = `${ICON[d.ico]}<span>${d.name}</span>`; bindIcon(el, d.open); $('#icons').appendChild(el); });
 
 const sm = $('#startMenu'), sb = $('#startBtn');
 sb.innerHTML = `${ICON.flag}<span>시작</span>`;
-$('#splashFlag').innerHTML = ICON.flag;
-$('#spk').innerHTML = ICON.spk;
+$('#splashFlag').innerHTML = ICON.flag; $('#spk').innerHTML = ICON.spk;
 $('#ql').innerHTML = `<div title="바탕 화면 보기">${ICON.desk}</div><div title="Internet Explorer">${ICON.ie}</div>`;
 $('#ql').children[0].onclick = () => { sfx.click(); Object.values(wins).forEach(minimize); };
 $('#ql').children[1].onclick = () => { sfx.click(); openIE(); };
-const toggleStart = show => { sm.style.display = show ? 'flex' : 'none'; sb.classList.toggle('on', show); };
+const toggleStart = show => { if (show) sfx.menu(); sm.style.display = show ? 'flex' : 'none'; sb.classList.toggle('on', show); };
 const SM = [
   ['update', 'Windows Update', () => msgBox('Windows Update', '업데이트 서버에 연결하는 중...<br>연결할 수 없습니다.', { icon: 'update' })],
   null,
-  ['ie', 'Internet Explorer', () => openIE()],
-  ['note', '메모장', openNotepad],
-  ['calc', '계산기', openCalc],
-  ['paint', '그림판', openPaint],
-  ['mine', '지뢰 찾기', openMines],
+  ['ie', 'Internet Explorer', () => openIE()], ['gallery', '내 사진', openGallery], ['note', '메모장', () => openNotepad()],
+  ['calc', '계산기', openCalc], ['paint', '그림판', openPaint], ['mine', '지뢰 찾기', openMines], ['media', 'Windows 미디어 플레이어', openMedia],
   ['prog', '제어판', openControl],
   null,
   ['find', '찾기(C)', () => msgBox('찾기: 모든 파일', '파일을 검색하려면 이름을 입력하세요.', { icon: 'find' })],
   ['help', '도움말(H)', () => msgBox('도움말', 'Windows 98 도움말에 오신 것을 환영합니다.', { icon: 'help' })],
-  ['run', '실행(R)...', () => msgBox('실행', '열려는 프로그램, 폴더, 문서 또는 인터넷 주소를 입력하세요.', { icon: 'run', buttons: ['확인', '취소'] })],
+  ['run', '실행(R)...', () => msgBox('실행', '열려는 프로그램, 폴더, 문서를 입력하세요.', { icon: 'run', buttons: ['확인', '취소'] })],
   null,
   ['shut', '시스템 종료(U)...', shutdown],
 ];
@@ -590,24 +706,48 @@ SM.forEach(it => {
   $('#smItems').appendChild(el);
 });
 sb.onclick = () => { sfx.click(); toggleStart(sm.style.display !== 'flex'); };
+
+/* 바탕화면 오른쪽 클릭 메뉴 */
+let ctxEl = null;
+function closeCtx() { if (ctxEl) { ctxEl.remove(); ctxEl = null; } }
+function deskMenu(x, y) {
+  closeCtx(); sfx.menu();
+  const items = [['정렬(I)', () => {}], ['새로 고침(E)', () => { desk.style.background = '#007070'; setTimeout(() => desk.style.background = '', 80); }], null, ['새로 만들기(W)', () => msgBox('새로 만들기', '새 폴더를 만들 수 없습니다.', { icon: 'info' })], ['등록 정보(R)', () => msgBox('화면 등록 정보', 'Windows 98 바탕 화면', { icon: 'desk' })]];
+  const m = document.createElement('div'); m.className = 'popup';
+  items.forEach(it => { if (!it) return m.appendChild(document.createElement('hr')); const d = document.createElement('div'); d.textContent = it[0]; d.onclick = () => { sfx.click(); closeCtx(); it[1](); }; m.appendChild(d); });
+  m.style.left = Math.min(x, innerWidth - 150) + 'px'; m.style.top = Math.min(y, innerHeight - 140) + 'px';
+  desk.appendChild(m); ctxEl = m;
+}
+desk.addEventListener('contextmenu', e => { if (e.target.closest('.win98,#taskbar,#startMenu')) return; e.preventDefault(); deskMenu(e.clientX, e.clientY); });
 desk.addEventListener('pointerdown', e => {
   if (!e.target.closest('#startMenu,#startBtn')) toggleStart(false);
+  if (!e.target.closest('.popup')) closeCtx();
+  if (!e.target.closest('#volPop,#tray')) $('#volPop').style.display = 'none';
+  if (!e.target.closest('#calPop,#tray')) $('#calPop').style.display = 'none';
   if (!e.target.closest('.icon')) document.querySelectorAll('.icon.sel').forEach(x => x.classList.remove('sel'));
 });
-function updateClock() {
-  const d = new Date(), h = d.getHours();
-  $('#clock').textContent = `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}`;
+
+/* 트레이: 볼륨 / 달력 */
+const volPop = $('#volPop'), calPop = $('#calPop');
+$('#spk').onclick = e => { e.stopPropagation(); sfx.click(); calPop.style.display = 'none'; volPop.style.display = volPop.style.display === 'block' ? 'none' : 'block'; };
+$('#volSld').oninput = e => setVol(+e.target.value / 100);
+$('#clock').onclick = e => { e.stopPropagation(); sfx.click(); volPop.style.display = 'none'; calPop.style.display = calPop.style.display === 'block' ? 'none' : 'block'; buildCal(); };
+function buildCal() {
+  const d = new Date(), y = d.getFullYear(), mo = d.getMonth(), today = d.getDate();
+  const first = new Date(y, mo, 1).getDay(), days = new Date(y, mo + 1, 0).getDate();
+  let html = `<div style="background:#000080;color:#fff;margin:-4px -4px 4px;padding:2px">${y}년 ${mo + 1}월</div><table><tr>${['일','월','화','수','목','금','토'].map(x => `<th>${x}</th>`).join('')}</tr><tr>`;
+  let c = 0; for (; c < first; c++) html += '<td></td>';
+  for (let n = 1; n <= days; n++) { if (c && c % 7 === 0) html += '</tr><tr>'; html += `<td class="${n === today ? 'h' : ''}">${n}</td>`; c++; }
+  html += '</tr></table>'; calPop.innerHTML = html;
 }
+function updateClock() { const d = new Date(), h = d.getHours(); $('#clock').textContent = `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}`; }
 setInterval(updateClock, 10000); updateClock();
 
 function shutdown() {
-  msgBox('Windows 종료', 'Windows를 종료하시겠습니까?', {
-    icon: 'shut', buttons: ['예(Y)', '아니요(N)'], snd: sfx.ding,
-    onBtn: i => { if (i === 0) exitSequence(); },
-  });
+  msgBox('Windows 종료', 'Windows를 종료하시겠습니까?', { icon: 'shut', buttons: ['예(Y)', '아니요(N)'], onBtn: i => { if (i === 0) exitSequence(); } });
 }
 
-/* ================= 부팅 ================= */
+/* ================= 부팅 / 잠금 ================= */
 function boot() {
   audio();
   const post = $('#post');
@@ -619,122 +759,111 @@ function boot() {
     setTimeout(() => msgBox('Windows 98', 'Windows 98에 오신 것을 환영합니다!<br><br>바탕 화면의 아이콘을 ' + (coarse ? '<b>눌러서</b>' : '<b>두 번 클릭</b>해서') + ' 열어 보세요.', { icon: 'info', snd: () => {} }), 1400);
   }, 5700);
 }
-if (isApp) boot();
-else {
-  $('#post').innerHTML = '클릭하면 Windows 98이 시작됩니다.\n\n<span class="cur">_</span>';
-  $('#post').addEventListener('click', boot, { once: true });
+function start() {
+  if (lockGet()) return showLocked();
+  if (isApp) boot();
+  else { $('#post').innerHTML = '클릭하면 Windows 98이 시작됩니다.\n\n<span class="cur">_</span>'; $('#post').addEventListener('click', boot, { once: true }); }
 }
 
-/* ================= 종료 장면 (윈도우 로고 뒤틀림 + 나가지 마) ================= */
+/* 잠금 화면: 종료한 뒤 다시 켜면 나옴. 이 게임만 잠깁니다(폰·다른 앱엔 영향 없음).
+   왼쪽 맨 위 모서리를 빠르게 3번 누르면 잠금이 풀립니다. 앱 데이터 삭제로도 초기화돼요. */
+function showLocked() {
+  audio();
+  const cv = $('#lock'); cv.style.display = 'block'; cv.width = innerWidth; cv.height = innerHeight;
+  const c = cv.getContext('2d'); const t0 = performance.now();
+  tone(70, 3, 'sine', .25, 0, 40); setTimeout(() => sfx.glitch(.2), 400);
+  (function f(now) {
+    const t = (now - t0) / 1000, W = cv.width, H = cv.height;
+    c.fillStyle = '#000'; c.fillRect(0, 0, W, H);
+    if (Math.sin(t * 8) > .3) {
+      c.save(); c.textAlign = 'center'; c.fillStyle = '#6cf'; c.shadowColor = '#09f'; c.shadowBlur = 24;
+      c.font = `900 ${Math.min(W, H) * .1 | 0}px "Malgun Gothic",sans-serif`;
+      c.fillText('나가지 마', W / 2 + (Math.random() - .5) * 8, H * .46);
+      c.font = `${Math.min(W, H) * .05 | 0}px "Malgun Gothic",sans-serif`; c.fillStyle = '#9df';
+      c.fillText('꼭 다시 데리러 올게', W / 2, H * .6); c.restore();
+    }
+    if (Math.random() < .04) sfx.glitch(.08);
+    requestAnimationFrame(f);
+  })(t0);
+  let taps = 0, last = 0;
+  cv.addEventListener('pointerdown', e => {
+    const t = Date.now(); if (e.clientX < 70 && e.clientY < 70) { if (t - last > 1500) taps = 0; taps++; last = t; if (taps >= 3) { lockClear(); location.reload(); } } else taps = 0;
+  });
+}
+
+/* ================= 종료 장면: 로고 뒤틀림 + 글씨 + 블루스크린 ================= */
 const scare = $('#scare'), sctx = scare.getContext('2d');
 const noiseC = document.createElement('canvas'); noiseC.width = noiseC.height = 256;
 (() => { const x = noiseC.getContext('2d'), d = x.createImageData(256, 256); for (let i = 0; i < d.data.length; i += 4) { const v = Math.random() * 255; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; } x.putImageData(d, 0, 0); })();
 function grain(c, W, H, a) { c.save(); c.globalAlpha = a; c.translate(-Math.random() * 256, -Math.random() * 256); c.fillStyle = c.createPattern(noiseC, 'repeat'); c.fillRect(0, 0, W + 256, H + 256); c.restore(); }
-function stamp(sep) {
-  const d = new Date(), p = n => String(n).padStart(2, '0');
-  return sep ? `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
-             : `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
-}
-// 마이크로소프트 깃발 로고 (파동 + 뒤틀림)
+function stamp(sep) { const d = new Date(), p = n => String(n).padStart(2, '0'); return sep ? `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}` : `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`; }
 function drawFlag(c, cx, cy, s, warp, t) {
-  const squares = [['#f22', -1, -1], ['#1b1', 1, -1], ['#22f', -1, 1], ['#fc0', 1, 1]];
-  for (const [col, sx, sy] of squares) {
-    c.fillStyle = col;
-    c.beginPath();
-    for (let i = 0; i <= 10; i++) {
-      const u = i / 10, x = cx + sx * s * (.08 + u * .92);
-      const wave = Math.sin(u * 4 + t * 6) * s * .12 * (1 + warp * 3);
-      const yTop = cy + sy * s * .08 + wave + (Math.random() - .5) * warp * s * .5;
-      i ? c.lineTo(x, yTop) : c.moveTo(x, yTop);
-    }
-    for (let i = 10; i >= 0; i--) {
-      const u = i / 10, x = cx + sx * s * (.08 + u * .92);
-      const wave = Math.sin(u * 4 + t * 6) * s * .12 * (1 + warp * 3);
-      const yBot = cy + sy * s * (.08 + .9) + wave + (Math.random() - .5) * warp * s * .5;
-      c.lineTo(x, yBot);
-    }
+  for (const [col, sx, sy] of [['#f22', -1, -1], ['#1b1', 1, -1], ['#22f', -1, 1], ['#fc0', 1, 1]]) {
+    c.fillStyle = col; c.beginPath();
+    for (let i = 0; i <= 10; i++) { const u = i / 10, x = cx + sx * s * (.08 + u * .92), wave = Math.sin(u * 4 + t * 6) * s * .12 * (1 + warp * 3), y = cy + sy * s * .08 + wave + (Math.random() - .5) * warp * s * .5; i ? c.lineTo(x, y) : c.moveTo(x, y); }
+    for (let i = 10; i >= 0; i--) { const u = i / 10, x = cx + sx * s * (.08 + u * .92), wave = Math.sin(u * 4 + t * 6) * s * .12 * (1 + warp * 3), y = cy + sy * s * .98 + wave + (Math.random() - .5) * warp * s * .5; c.lineTo(x, y); }
     c.closePath(); c.fill();
   }
 }
-function drawExit(c, W, H, t, reason) {
-  // 0~1: 파란 종료 화면에 로고 / 1~: 점점 뒤틀림
-  const warp = Math.max(0, (t - 0.8) * 0.5);
-  const shake = warp > 0 ? Math.min(1, warp * 2) : 0;
+function fitText(c, text, max, base) { let fs = base; c.font = `900 ${fs}px "Malgun Gothic",sans-serif`; while (c.measureText(text).width > max && fs > 10) { fs -= 2; c.font = `900 ${fs}px "Malgun Gothic",sans-serif`; } }
+const EXIT_TEXT = '꼭 다시 널 데리고 올거야';
+function drawExit(c, W, H, t) {
+  const warp = Math.max(0, (t - .8) * .5), shake = warp > 0 ? Math.min(1, warp * 2) : 0;
   const dx = (Math.random() - .5) * 60 * shake, dy = (Math.random() - .5) * 40 * shake;
   c.fillStyle = '#0a1a55'; c.fillRect(0, 0, W, H);
-  // RGB 분리된 로고 3겹
-  const s = Math.min(W, H) * (.14 + warp * .05);
-  const cx = W / 2 + dx, cy = H / 2 - H * .06 + dy;
-  if (warp > .05) {
-    c.globalCompositeOperation = 'lighter';
-    c.save(); c.translate(-warp * 40, 0); drawFlag(c, cx, cy, s, warp, t); c.restore();
-    c.save(); c.translate(warp * 40, 0); drawFlag(c, cx, cy, s, warp, t); c.restore();
-    c.globalCompositeOperation = 'source-over';
-  }
+  const s = Math.min(W, H) * (.14 + warp * .05), cx = W / 2 + dx, cy = H / 2 - H * .08 + dy;
+  if (warp > .05) { c.globalCompositeOperation = 'lighter'; c.save(); c.translate(-warp * 40, 0); drawFlag(c, cx, cy, s, warp, t); c.restore(); c.save(); c.translate(warp * 40, 0); drawFlag(c, cx, cy, s, warp, t); c.restore(); c.globalCompositeOperation = 'source-over'; }
   drawFlag(c, cx, cy, s, warp, t);
-  // 녹아내리는 슬라이스
-  if (warp > .1) for (let i = 0; i < 10 * shake; i++) {
-    const y = Math.random() * H | 0, h = (Math.random() * H * .1 | 0) + 2;
-    c.drawImage(c.canvas, 0, y, W, h, (Math.random() - .5) * 120 * shake, y + Math.random() * 30 * warp, W, h);
-  }
-  // "나가지 마"
+  if (warp > .1) for (let i = 0; i < 10 * shake; i++) { const y = Math.random() * H | 0, h = (Math.random() * H * .1 | 0) + 2; c.drawImage(c.canvas, 0, y, W, h, (Math.random() - .5) * 120 * shake, y + Math.random() * 30 * warp, W, h); }
   if (t > .5) {
-    const flick = (t * 6 | 0) % 2;
-    c.save(); c.textAlign = 'center';
-    c.font = `900 ${Math.min(W, H) * (.11 + warp * .03) | 0}px "Malgun Gothic",sans-serif`;
+    const flick = (t * 6 | 0) % 2; c.save(); c.textAlign = 'center';
+    fitText(c, EXIT_TEXT, W * .9, Math.min(W, H) * (.1 + warp * .02) | 0);
     c.fillStyle = flick ? '#fff' : '#9fd0ff'; c.shadowColor = '#3af'; c.shadowBlur = 20 + warp * 30;
-    c.fillText('나가지 마', W / 2 + (Math.random() - .5) * 20 * shake, H * .82 + (Math.random() - .5) * 10 * shake);
-    c.restore();
+    c.fillText(EXIT_TEXT, W / 2 + (Math.random() - .5) * 20 * shake, H * .84 + (Math.random() - .5) * 10 * shake); c.restore();
   }
-  if (warp > .2) { grain(c, W, H, .12 * warp); }
+  if (warp > .2) grain(c, W, H, .12 * warp);
   if (Math.random() < warp * .4) { c.fillStyle = 'rgba(255,255,255,.25)'; c.fillRect(0, 0, W, H); }
-  // REC 표시
   if (t > .5) { c.font = 'bold 18px monospace'; c.fillStyle = (t * 2 | 0) % 2 ? '#fff' : '#8cf'; c.fillText('● REC  ' + stamp(true), 22, 36); }
 }
 function exitSequence() {
-  if (exiting) return; exiting = true;
-  toggleStart(false);
+  if (exiting) return; exiting = true; toggleStart(false); closeCtx();
   scare.width = innerWidth; scare.height = innerHeight; scare.style.display = 'block';
-  distShutdown();
-  navigator.vibrate?.([200, 60, 400]);
-  const t0 = performance.now(), DUR = 3400;
-  let cap = null;
+  distShutdown(); navigator.vibrate?.([200, 60, 400]);
+  const t0 = performance.now(), DUR = 3000; let cap = null;
   (function frame(now) {
-    const t = (now - t0) / 1000;
-    drawExit(sctx, scare.width, scare.height, t, '나가지 마');
+    const t = (now - t0) / 1000; drawExit(sctx, scare.width, scare.height, t);
     if (!cap && t > 1.6) cap = capture();
-    if (now - t0 < DUR) requestAnimationFrame(frame);
-    else collapse();
+    if (now - t0 < DUR) requestAnimationFrame(frame); else showBSOD();
   })(t0);
 }
+function showBSOD() {
+  const b = $('#bsod'); b.style.display = 'block';
+  b.innerHTML = `<span class="hd">Windows</span>\n\n치명적 예외 오류 0E 가 0028:C0011E36 에서 발생했습니다.\n현재 프로그램을 종료합니다.\n\n*  아무 키나 누르면 현재 프로그램을 종료합니다.\n*  Ctrl+Alt+Del 을 누르면 컴퓨터를 다시 시작합니다.\n   그러면 열려 있는 모든 프로그램의 저장하지 않은\n   정보가 손실됩니다.\n\n계속하려면 아무 키나 누르십시오 <span class="cur">_</span>`;
+  sfx.beep();
+  setTimeout(() => { b.style.display = 'none'; collapse(); }, 2600);
+}
 function collapse() {
-  // CRT 꺼지듯 흰 선으로 접히고 검게
   const W = scare.width, H = scare.height, t0 = performance.now();
   sfx.glitch(.4); tone(1500, .5, 'sine', .15, 0, 40);
   (function f(now) {
-    const k = Math.min(1, (now - t0) / 500);
-    sctx.fillStyle = '#000'; sctx.fillRect(0, 0, W, H);
-    const hgt = (1 - k) * H;
-    sctx.fillStyle = '#fff'; sctx.fillRect(0, H / 2 - hgt / 2, W, Math.max(k > .6 ? 2 * (1 - k) / .4 : hgt, 0));
-    if (k < 1) requestAnimationFrame(f);
-    else { sctx.fillStyle = '#000'; sctx.fillRect(0, 0, W, H); setTimeout(quitApp, 500); }
+    const k = Math.min(1, (now - t0) / 500); sctx.fillStyle = '#000'; sctx.fillRect(0, 0, W, H);
+    const hgt = (1 - k) * H; sctx.fillStyle = '#fff'; sctx.fillRect(0, H / 2 - hgt / 2, W, Math.max(k > .6 ? 2 * (1 - k) / .4 : hgt, 0));
+    if (k < 1) requestAnimationFrame(f); else { sctx.fillStyle = '#000'; sctx.fillRect(0, 0, W, H); lockSet(); setTimeout(quitApp, 500); }
   })(t0);
 }
 async function capture() {
   const name = `캡쳐_${stamp()}.png`;
-  try {
-    if (isApp) return await window.game.capture(name);
-    const a = document.createElement('a'); a.href = scare.toDataURL('image/png'); a.download = name;
-    document.body.appendChild(a); a.click(); a.remove();
-  } catch (e) { console.warn('capture failed', e); }
+  try { if (isApp) return await window.game.capture(name); const a = document.createElement('a'); a.href = scare.toDataURL('image/png'); a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
+  catch (e) { console.warn('capture failed', e); }
 }
 function quitApp() {
-  if (isApp) return window.game.quit();     // 앱 창이 진짜로 닫힘
+  if (isApp) return window.game.quit();
   try { AC && AC.close(); } catch (e) {}
   try { document.exitFullscreen?.(); } catch (e) {}
-  window.close();
-  document.body.innerHTML = ''; document.body.style.background = '#000';
+  window.close(); document.body.innerHTML = ''; document.body.style.background = '#000';
 }
+
+start();
 </script>
 </body>
 </html>
