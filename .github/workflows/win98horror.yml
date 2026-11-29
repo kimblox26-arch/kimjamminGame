@@ -1,0 +1,28 @@
+name: Windows 98 공포게임 설치파일 만들기
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'win98horror/**'
+      - '.github/workflows/win98horror.yml'
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: win98horror
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci
+      - run: npx electron-builder --win nsis portable --x64 --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Win98Horror-Windows
+          path: |
+            win98horror/dist/*.exe
+            !win98horror/dist/*.blockmap

@@ -3,145 +3,153 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
-<title>KIMDOWS 98</title>
+<title>Windows 98</title>
+<link rel="stylesheet" href="vendor/98.css">
 <style>
+:root{--ui:"Pixelated MS Sans Serif",Gulim,"굴림",Dotum,"돋움","Malgun Gothic",sans-serif}
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;overflow:hidden;background:#000;font:12px/1.35 Tahoma,Dotum,"돋움",Gulim,"Malgun Gothic",sans-serif;user-select:none;-webkit-user-select:none;cursor:default}
-.raised{background:#c0c0c0;box-shadow:inset -1px -1px #0a0a0a,inset 1px 1px #dfdfdf,inset -2px -2px #808080,inset 2px 2px #fff}
-.sunken{background:#fff;box-shadow:inset -1px -1px #fff,inset 1px 1px #808080,inset -2px -2px #dfdfdf,inset 2px 2px #0a0a0a}
-.btn{font:inherit;background:#c0c0c0;border:0;color:#000;min-width:72px;padding:4px 10px;box-shadow:inset -1px -1px #0a0a0a,inset 1px 1px #fff,inset -2px -2px #808080,inset 2px 2px #dfdfdf;cursor:default}
-.btn:active,.btn.on{box-shadow:inset -1px -1px #fff,inset 1px 1px #0a0a0a,inset -2px -2px #dfdfdf,inset 2px 2px #808080}
-.btn:focus{outline:1px dotted #000;outline-offset:-4px}
-.mini{display:inline-flex}.mini svg{width:14px;height:14px}
+html,body{margin:0;height:100%;overflow:hidden;background:#000;cursor:default;user-select:none;-webkit-user-select:none}
+body,button,input,textarea,label,.title-bar-text{font-family:var(--ui);font-size:12px}
+.mini{display:inline-flex;vertical-align:middle}.mini svg{width:16px;height:16px}
 
-/* boot */
-#boot{position:fixed;inset:0;background:#000;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;text-align:center;z-index:99999;padding:16px}
-#boot .logo{font:italic 900 clamp(40px,9vw,84px)/1 "Arial Black",Arial,sans-serif;background:linear-gradient(90deg,#f33,#fc0,#3c3,#39f);-webkit-background-clip:text;background-clip:text;color:transparent}
-#boot .logo sup{font-size:.45em;color:#fff;-webkit-text-fill-color:#fff}
-#boot .bar{width:min(260px,70vw);height:10px;border:1px solid #888;overflow:hidden}
-#boot .bar i{display:block;height:100%;width:30%;background:repeating-linear-gradient(90deg,#000080 0 8px,#1084d0 8px 16px);animation:load 1.4s linear infinite}
-@keyframes load{from{transform:translateX(-100%)}to{transform:translateX(340%)}}
-#boot .hint{animation:blink 1s steps(1) infinite;font-size:15px}
-#boot .warn{color:#f66;font-size:12px}
+/* 부팅 */
+#post{position:fixed;inset:0;background:#000;color:#c0c0c0;font:16px/1.4 "Courier New",monospace;padding:24px;z-index:99999;white-space:pre}
+#post .cur{animation:blink 1s steps(1) infinite}
 @keyframes blink{50%{opacity:0}}
+#splash{position:fixed;inset:0;display:none;z-index:99998;overflow:hidden;background:
+ radial-gradient(ellipse 32% 11% at 18% 22%,rgba(255,255,255,.95),transparent 70%),
+ radial-gradient(ellipse 26% 9% at 78% 15%,rgba(255,255,255,.9),transparent 70%),
+ radial-gradient(ellipse 38% 13% at 62% 72%,rgba(255,255,255,.85),transparent 70%),
+ radial-gradient(ellipse 30% 10% at 12% 84%,rgba(255,255,255,.8),transparent 70%),
+ radial-gradient(ellipse 22% 8% at 90% 52%,rgba(255,255,255,.7),transparent 70%),
+ linear-gradient(#2a64c9,#6fa3ea 55%,#b4d2f6)}
+#splash .logo{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:14px}
+#splash .logo svg{width:clamp(90px,16vw,170px)}
+#splash .ms{font:bold clamp(12px,1.8vw,20px) Arial,sans-serif;color:#000;margin-bottom:-6px}
+#splash .win{font:900 clamp(34px,7vw,84px)/1 "Franklin Gothic Medium","Arial Black",Arial,sans-serif;color:#000;letter-spacing:-1px}
+#splash .win sup{font:400 .62em Arial,sans-serif;color:#e8a400;vertical-align:top;margin-left:4px;-webkit-text-stroke:1px #000}
+#splash .strip{position:absolute;left:0;right:0;bottom:0;height:3.2vh;background:linear-gradient(90deg,#1a3c9a,#3fa8ff,#fff,#ffcf3f,#ff5a2a,#1a3c9a);background-size:200% 100%;animation:strip 1.6s linear infinite}
+@keyframes strip{to{background-position:-200% 0}}
 
-/* desktop */
+/* 바탕화면 */
 #desktop{position:fixed;inset:0;background:#008080;display:none}
-#desktop.dark{background:#3a0505}
-.icons{position:absolute;top:8px;left:6px;bottom:36px;display:flex;flex-direction:column;flex-wrap:wrap;gap:8px;align-content:flex-start}
-.icon{width:78px;padding:4px 2px;text-align:center;color:#fff;word-break:keep-all}
-.icon svg{width:32px;height:32px;display:block;margin:0 auto 4px}
-.icon span{padding:0 2px}
-.icon.sel span{background:#000080;outline:1px dotted #ff0}
-.icon.sel svg{opacity:.7}
+#icons{position:absolute;top:6px;left:4px;bottom:34px;display:flex;flex-direction:column;flex-wrap:wrap;gap:10px;align-content:flex-start}
+.icon{width:76px;text-align:center;color:#fff;word-break:keep-all;line-height:1.25}
+.icon svg{width:32px;height:32px;display:block;margin:2px auto 3px}
+.icon span{padding:1px 2px}
+.icon.sel span{background:#000080;outline:1px dotted #ff0;color:#fff}
+.icon.sel svg{filter:brightness(.55) sepia(1) hue-rotate(190deg) saturate(5)}
 #wins{position:absolute;inset:0 0 28px 0;pointer-events:none}
-.win{pointer-events:auto}
-.win{position:absolute;padding:3px;display:flex;flex-direction:column;min-width:200px;max-width:calc(100vw - 8px)}
-.title{height:18px;background:linear-gradient(90deg,#000080,#1084d0);color:#fff;font-weight:bold;display:flex;align-items:center;justify-content:space-between;padding:0 2px 0 3px;touch-action:none}
-.win.inactive .title{background:linear-gradient(90deg,#808080,#b5b5b5);color:#d4d0c8}
-.title .t{display:flex;gap:4px;align-items:center;overflow:hidden;white-space:nowrap}
-.tb{min-width:0;width:16px;height:14px;padding:0;font-size:10px;line-height:10px;font-weight:bold;margin-left:2px}
-.menu{display:flex;padding:2px 0}.menu span{padding:1px 6px}
-.wbody{padding:6px;position:relative}
-.msg{display:flex;gap:12px;align-items:flex-start;padding:8px 4px 14px}
+.win98{position:absolute;pointer-events:auto;display:flex;flex-direction:column;max-width:100vw}
+.win98.max{left:0!important;top:0!important;width:100%!important;height:100%!important}
+.win98 .title-bar{touch-action:none}
+.title-bar-text{display:flex;gap:3px;align-items:center;overflow:hidden;white-space:nowrap}
+.menubar{display:flex;padding:1px 0 2px}.menubar span{padding:1px 7px}
+.window-body.flush{margin:0 2px 2px}
+.addr{display:flex;align-items:center;gap:6px;padding:2px 4px 4px;border-top:1px solid #808080;box-shadow:inset 0 1px #fff}
+.addr .fld{flex:1;display:flex;gap:4px;align-items:center;background:#fff;padding:2px 3px;box-shadow:inset -1px -1px #fff,inset 1px 1px #808080,inset -2px -2px #dfdfdf,inset 2px 2px #0a0a0a}
+.folder{background:#fff;display:flex;flex-wrap:wrap;gap:12px;align-content:flex-start;padding:10px;min-height:170px;box-shadow:inset -1px -1px #fff,inset 1px 1px #808080,inset -2px -2px #dfdfdf,inset 2px 2px #0a0a0a}
+.folder .icon{color:#000}
+.msg{display:flex;gap:14px;align-items:flex-start;padding:6px 4px 16px}
 .msg svg{width:32px;height:32px;flex:none}
 .btns{display:flex;justify-content:center;gap:6px;flex-wrap:wrap}
-.note{height:210px;overflow:auto;white-space:pre-wrap;padding:4px 6px;font:13px/1.5 "Courier New",monospace;user-select:text}
-.drives{display:flex;gap:6px;padding:8px;flex-wrap:wrap}
-.drives .icon{color:#000}
+textarea.note{width:100%;height:230px;resize:none;font:13px/1.45 Fixedsys,"Courier New",GulimChe,monospace;user-select:text}
 .catc{display:block;width:100%}
 .say{margin:6px 0;min-height:16px;text-align:center}
-.meter{flex:1;height:14px;padding:2px}.meter i{display:block;height:100%;width:10%;background:#000080;transition:width .3s}
-.row{display:flex;gap:6px;align-items:center;margin-top:6px}
+.row{display:flex;gap:6px;align-items:center;margin-top:8px}.row .progress-indicator{flex:1}
 
-#taskbar{position:absolute;left:0;right:0;bottom:0;height:28px;display:flex;align-items:center;gap:4px;padding:2px 3px;z-index:9000}
-#startBtn{min-width:0;font-weight:bold;display:flex;gap:4px;align-items:center;padding:2px 6px;height:22px}
-#tasks{flex:1;display:flex;gap:3px;overflow:hidden}
-#tasks .btn{flex:0 1 150px;min-width:40px;text-align:left;height:22px;padding:2px 6px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;display:flex;gap:4px;align-items:center}
-#clock{height:22px;padding:4px 10px;white-space:nowrap;box-shadow:inset -1px -1px #fff,inset 1px 1px #808080}
-#startMenu{position:absolute;bottom:28px;left:2px;display:none;z-index:9001;padding:3px}
-#startMenu .side{width:24px;background:linear-gradient(0deg,#000080,#1084d0);color:#c0c0c0;writing-mode:vertical-rl;transform:rotate(180deg);font:900 16px Arial,sans-serif;padding:6px 2px;text-align:right}
-#startMenu .items>div{padding:7px 24px 7px 8px;display:flex;gap:10px;align-items:center;min-width:180px}
-#startMenu .items>div:hover{background:#000080;color:#fff}
-#startMenu .items svg{width:22px;height:22px}
-#startMenu hr{border:0;border-top:1px solid #808080;border-bottom:1px solid #fff;margin:2px}
+/* 작업 표시줄 */
+#taskbar{position:absolute;left:0;right:0;bottom:0;height:28px;background:#c0c0c0;box-shadow:inset 0 1px #dfdfdf,inset 0 2px #fff;display:flex;align-items:center;gap:3px;padding:3px 2px 1px;z-index:9000}
+#startBtn{min-width:0;font-weight:bold;display:flex;gap:3px;align-items:center;padding:0 5px;height:22px}
+#startBtn svg{width:18px}
+#taskbar button.on,#tasks button.on{box-shadow:inset -1px -1px #fff,inset 1px 1px #0a0a0a,inset -2px -2px #dfdfdf,inset 2px 2px #808080;background:repeating-conic-gradient(#c0c0c0 0 25%,#fff 0 50%) 0 0/2px 2px;font-weight:bold}
+.grip{width:2px;height:20px;border-left:1px solid #808080;border-right:1px solid #fff;margin:0 2px}
+.ql{display:flex;gap:2px}.ql div{width:20px;height:22px;display:flex;align-items:center;justify-content:center}.ql svg{width:16px;height:16px}
+#tasks{flex:1;display:flex;gap:3px;overflow:hidden;min-width:0}
+#tasks button{flex:0 1 160px;min-width:40px;height:22px;text-align:left;padding:0 5px;display:flex;gap:4px;align-items:center;overflow:hidden;white-space:nowrap}
+#tasks button span{overflow:hidden;text-overflow:ellipsis}
+#tray{height:22px;display:flex;align-items:center;gap:6px;padding:0 10px 0 6px;white-space:nowrap;box-shadow:inset -1px -1px #fff,inset 1px 1px #808080}
+#tray svg{width:16px;height:16px}
 
-/* scare + exit */
+/* 시작 메뉴 */
+#startMenu{position:absolute;bottom:27px;left:2px;display:none;z-index:9001;flex-direction:row;padding:3px}
+#startMenu .side{width:22px;background:linear-gradient(0deg,#000080,#1084d0);display:flex;align-items:flex-end;padding-bottom:4px}
+#startMenu .side span{writing-mode:vertical-rl;transform:rotate(180deg);color:#c0c0c0;font:22px/22px Arial,sans-serif;white-space:nowrap}
+#startMenu .side b{color:#fff;font-weight:900}
+#smItems>div{height:32px;padding:0 26px 0 6px;display:flex;gap:9px;align-items:center;min-width:178px;position:relative}
+#smItems>div.arrow::after{content:'▶';position:absolute;right:7px;font-size:8px}
+#smItems>div:hover{background:#000080;color:#fff}
+#smItems svg{width:24px;height:24px}
+#smItems hr{border:0;border-top:1px solid #808080;border-bottom:1px solid #fff;margin:2px 1px}
 #scare{position:fixed;inset:0;width:100%;height:100%;display:none;z-index:100000;background:#000}
-#crt{position:fixed;inset:0;background:#000;display:none;z-index:100001}
-#crt::after{content:'';position:absolute;left:0;right:0;top:50%;height:4px;margin-top:-2px;background:#fff;animation:crtoff .6s forwards}
-@keyframes crtoff{0%{transform:scaleY(120)}50%{transform:scale(1,1)}100%{transform:scale(0,1)}}
-#bsod{position:fixed;inset:0;background:#0000aa;color:#fff;font:clamp(12px,2.2vw,17px)/1.6 "Courier New",monospace;display:none;align-items:center;justify-content:center;z-index:100002;padding:20px;white-space:pre-wrap}
-#bsod .h{background:#aaa;color:#0000aa;padding:0 8px}
-#bsod .cur{animation:blink 1s steps(1) infinite}
-#ending{position:fixed;inset:0;background:#000;color:#aaa;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;z-index:100003;text-align:center;padding:16px}
-#ending img{max-width:min(480px,90vw);max-height:50vh;border:2px solid #444}
 </style>
 </head>
 <body>
 
-<div id="boot">
-  <div class="logo">KIMDOWS<sup>98</sup></div>
-  <div class="bar"><i></i></div>
-  <div class="hint">화면을 클릭하면 시작합니다</div>
-  <div class="warn">⚠ 소리를 켜고 플레이하세요 · 깜짝 놀라는 장면과 큰 소리가 있습니다</div>
+<div id="post"></div>
+
+<div id="splash">
+  <div class="logo"><i id="splashFlag"></i><div><div class="ms">Microsoft<sup>®</sup></div><div class="win">Windows<sup>98</sup></div></div></div>
+  <div class="strip"></div>
 </div>
 
 <div id="desktop">
-  <div class="icons" id="icons"></div>
+  <div id="icons"></div>
   <div id="wins"></div>
-  <div id="startMenu" class="raised">
-    <div style="display:flex"><div class="side">KIMDOWS 98</div><div class="items" id="smItems"></div></div>
+  <div id="startMenu" class="window">
+    <div class="side"><span><b>Windows</b>98</span></div>
+    <div id="smItems"></div>
   </div>
-  <div id="taskbar" class="raised">
-    <button id="startBtn" class="btn"></button>
+  <div id="taskbar">
+    <button id="startBtn"></button>
+    <div class="grip"></div>
+    <div class="ql" id="ql"></div>
+    <div class="grip"></div>
     <div id="tasks"></div>
-    <div id="clock"></div>
+    <div id="tray"><i class="mini" id="spk"></i><span id="clock"></span></div>
   </div>
 </div>
 
 <canvas id="scare"></canvas>
-<div id="crt"></div>
-<div id="bsod"><div><div style="text-align:center"><span class="h">KIMDOWS</span></div>
-치명적인 예외 오류 0E이(가) 0028:C0011E36 의 VXD VMM(01) +
-00010E36 에서 발생했습니다. 현재 응용 프로그램이 종료됩니다.
-
-*  아무 키나 누르면 현재 응용 프로그램을 종료합니다.
-*  CTRL+ALT+DEL 키를 다시 누르면 컴퓨터를 다시 시작합니다.
-   그러나 그것은 여전히 당신 곁에 있습니다.
-
-<div style="text-align:center">계속하려면 아무 키나 누르십시오 <span class="cur">_</span></div></div></div>
-<div id="ending">
-  <div style="font-size:15px;color:#ddd">KIMDOWS 98 이(가) 예기치 않게 종료되었습니다.</div>
-  <div class="cap"><div style="color:#f44;margin-bottom:8px">📸 자동 캡쳐됨 — <span class="fname"></span></div><img alt="자동 캡쳐 이미지"></div>
-  <div class="btns"><button class="btn" id="again">다시 하기</button><button class="btn" id="save">캡쳐 다시 저장</button></div>
-</div>
 
 <script>
 const $ = s => document.querySelector(s);
+const isApp = !!window.game;   // 설치된 앱(Electron)으로 실행 중인지
 const ICON = {
-  pc:`<svg viewBox="0 0 32 32" shape-rendering="crispEdges"><rect x="4" y="3" width="24" height="18" fill="#c0c0c0" stroke="#000"/><rect x="7" y="6" width="18" height="12" fill="#008080"/><rect x="10" y="22" width="12" height="3" fill="#808080" stroke="#000"/><rect x="5" y="26" width="22" height="4" fill="#c0c0c0" stroke="#000"/></svg>`,
-  bin:`<svg viewBox="0 0 32 32" shape-rendering="crispEdges"><path d="M7 8h18l-2 21H9z" fill="#dfdfdf" stroke="#000"/><path d="M6 5h20v3H6z" fill="#c0c0c0" stroke="#000"/><path d="M12 11v15M16 11v15M20 11v15" stroke="#808080"/></svg>`,
-  note:`<svg viewBox="0 0 32 32" shape-rendering="crispEdges"><path d="M7 3h14l5 5v21H7z" fill="#fff" stroke="#000"/><path d="M10 11h12M10 15h12M10 19h12M10 23h8" stroke="#000080"/></svg>`,
+  pc:`<svg viewBox="0 0 32 32" shape-rendering="crispEdges"><path d="M5 2h22v18H5z" fill="#dcd6c8" stroke="#000"/><path d="M8 5h16v12H8z" fill="#000"/><path d="M9 6h14v10H9z" fill="#008080"/><path d="M11 20h10v2H11z" fill="#a8a294" stroke="#000"/><path d="M3 23h26v6H3z" fill="#dcd6c8" stroke="#000"/><path d="M5 25h17v1H5zM5 27h17v1H5z" fill="#808080"/><path d="M25 25h2v1h-2z" fill="#0c0"/></svg>`,
+  docs:`<svg viewBox="0 0 32 32" shape-rendering="crispEdges"><path d="M2 7h10l2 2h16v19H2z" fill="#ffe080" stroke="#000"/><path d="M8 4h14v12H8z" fill="#fff" stroke="#000"/><path d="M10 7h10M10 9h10M10 11h7" stroke="#000080"/><path d="M2 13h28v15H2z" fill="#f2c443" stroke="#000"/></svg>`,
+  bin:`<svg viewBox="0 0 32 32" shape-rendering="crispEdges"><path d="M7 8h18l-2 21H9z" fill="#e8e8e8" stroke="#000"/><path d="M5 5h22v3H5z" fill="#c0c0c0" stroke="#000"/><path d="M11 10l1 17M16 10v17M21 10l-1 17M9 14h14M9 19h14M10 24h12" stroke="#808080"/></svg>`,
+  net:`<svg viewBox="0 0 32 32" shape-rendering="crispEdges"><path d="M2 3h13v10H2z" fill="#dcd6c8" stroke="#000"/><path d="M4 5h9v6H4z" fill="#008080"/><path d="M17 11h13v10H17z" fill="#dcd6c8" stroke="#000"/><path d="M19 13h9v6H19z" fill="#008080"/><path d="M8 14v13h16v-5" stroke="#000" fill="none"/><path d="M5 26h7v3H5z" fill="#808080" stroke="#000"/></svg>`,
+  note:`<svg viewBox="0 0 32 32" shape-rendering="crispEdges"><path d="M6 2h15l5 5v23H6z" fill="#fff" stroke="#000"/><path d="M21 2v5h5" fill="#c0c0c0" stroke="#000"/><path d="M9 10h14M9 13h14M9 16h14M9 19h14M9 22h10" stroke="#000080"/></svg>`,
+  img:`<svg viewBox="0 0 32 32" shape-rendering="crispEdges"><path d="M6 2h15l5 5v23H6z" fill="#fff" stroke="#000"/><path d="M9 11h14v14H9z" fill="#5a8ed8"/><path d="M9 25l5-7 4 4 2-3 3 6z" fill="#2a7a2a"/><path d="M18 13h3v3h-3z" fill="#ff0"/></svg>`,
   cat:`<svg viewBox="0 0 32 32"><path d="M6 11L9 3l5 6h4l5-6 3 8v11q-10 9-20 0z" fill="#f4a640" stroke="#000"/><circle cx="12" cy="15" r="2"/><circle cx="20" cy="15" r="2"/><path d="M14 20q2 2 4 0" stroke="#000" fill="none"/></svg>`,
-  exe:`<svg viewBox="0 0 32 32" shape-rendering="crispEdges"><rect x="3" y="5" width="26" height="22" fill="#c0c0c0" stroke="#000"/><rect x="4" y="6" width="24" height="4" fill="#000080"/><path d="M11 14l10 10M21 14l-10 10" stroke="#c00" stroke-width="3"/></svg>`,
-  drive:`<svg viewBox="0 0 32 32" shape-rendering="crispEdges"><rect x="3" y="11" width="26" height="11" fill="#c0c0c0" stroke="#000"/><rect x="6" y="15" width="12" height="2" fill="#404040"/><rect x="23" y="15" width="3" height="2" fill="#0c0"/></svg>`,
+  exe:`<svg viewBox="0 0 32 32" shape-rendering="crispEdges"><path d="M3 5h26v22H3z" fill="#fff" stroke="#000"/><path d="M4 6h24v4H4z" fill="#000080"/><path d="M24 7h3v2h-3z" fill="#c0c0c0"/><path d="M4 10h24v1H4z" fill="#808080"/></svg>`,
+  drive:`<svg viewBox="0 0 32 32" shape-rendering="crispEdges"><path d="M2 12h28v10H2z" fill="#c0c0c0" stroke="#000"/><path d="M3 13h26v1H3z" fill="#fff"/><path d="M5 17h14v2H5z" fill="#404040"/><path d="M24 17h3v2h-3z" fill="#0c0"/></svg>`,
+  floppy:`<svg viewBox="0 0 32 32" shape-rendering="crispEdges"><path d="M4 4h22l3 3v21H4z" fill="#404040" stroke="#000"/><path d="M9 4h13v9H9z" fill="#c0c0c0"/><path d="M18 5h3v6h-3z" fill="#404040"/><path d="M7 17h18v11H7z" fill="#fff"/></svg>`,
+  cd:`<svg viewBox="0 0 32 32"><path d="M2 19h28v9H2z" fill="#c0c0c0" stroke="#000"/><circle cx="16" cy="12" r="10" fill="#dde" stroke="#000"/><circle cx="16" cy="12" r="3" fill="#fff" stroke="#000"/></svg>`,
   err:`<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="#f00" stroke="#800"/><path d="M10 10l12 12M22 10L10 22" stroke="#fff" stroke-width="3"/></svg>`,
   warn:`<svg viewBox="0 0 32 32"><path d="M16 2L31 29H1z" fill="#ff0" stroke="#000"/><path d="M16 11v10M16 24v3" stroke="#000" stroke-width="3"/></svg>`,
-  info:`<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="#fff" stroke="#00f" stroke-width="2"/><path d="M16 13v11M16 8v3" stroke="#00f" stroke-width="3"/></svg>`,
+  info:`<svg viewBox="0 0 32 32"><path d="M4 3h24v18H14l-7 7v-7H4z" fill="#fff" stroke="#000"/><path d="M16 10v8M16 6v2" stroke="#00f" stroke-width="3"/></svg>`,
+  help:`<svg viewBox="0 0 32 32" shape-rendering="crispEdges"><path d="M5 4h20v24H5z" fill="#800080" stroke="#000"/><path d="M8 7h14v18H8z" fill="#fff"/><path d="M13 12q0-3 3-3t3 3-3 3v2M16 19v2" stroke="#000080" stroke-width="2" fill="none"/></svg>`,
+  find:`<svg viewBox="0 0 32 32"><path d="M4 4h16l5 5v20H4z" fill="#fff" stroke="#000"/><circle cx="17" cy="17" r="6" fill="#bdf" stroke="#000" stroke-width="2"/><path d="M21 21l7 7" stroke="#000" stroke-width="3"/></svg>`,
+  run:`<svg viewBox="0 0 32 32" shape-rendering="crispEdges"><path d="M3 6h26v20H3z" fill="#c0c0c0" stroke="#000"/><path d="M4 7h24v3H4z" fill="#000080"/><path d="M8 15h16v6H8z" fill="#fff" stroke="#808080"/></svg>`,
+  shut:`<svg viewBox="0 0 32 32" shape-rendering="crispEdges"><path d="M5 3h22v18H5z" fill="#dcd6c8" stroke="#000"/><path d="M8 6h16v12H8z" fill="#000"/><path d="M3 23h26v6H3z" fill="#dcd6c8" stroke="#000"/></svg>`,
+  update:`<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="13" fill="#3a7bd5" stroke="#000"/><path d="M6 14h20M8 21h16M16 3q-7 13 0 26M16 3q7 13 0 26" stroke="#9cf" fill="none"/></svg>`,
+  desk:`<svg viewBox="0 0 16 16" shape-rendering="crispEdges"><path d="M1 2h14v10H1z" fill="#008080" stroke="#000"/><path d="M5 13h6v2H5z" fill="#808080"/></svg>`,
+  spk:`<svg viewBox="0 0 16 16" shape-rendering="crispEdges"><path d="M2 6h3l4-4v12l-4-4H2z" fill="#ff0" stroke="#000"/><path d="M11 5q2 3 0 6M13 3q3 5 0 10" stroke="#000" fill="none"/></svg>`,
+  flag:`<svg viewBox="0 0 100 90"><g stroke="#000" stroke-width="2.5"><path d="M24 12q14-8 29-2l-4 31q-15-6-29 2z" fill="#f22"/><path d="M57 11q16 6 33-2l-4 31q-17 8-33 2z" fill="#1b1"/><path d="M19 47q14-8 29-2l-4 31q-15-6-29 2z" fill="#22f"/><path d="M52 46q16 6 33-2l-4 31q-17 8-33 2z" fill="#fc0"/></g><g fill="#000"><path d="M11 16h6v6h-6zM3 26h5v5H3zM13 32h4v4h-4zM7 52h6v6H7zM14 64h4v4h-4zM1 68h4v4H1z"/></g></svg>`,
 };
-let creep = 0, scared = false, z = 10, catClicks = 0, shot = null;
+let creep = 0, scared = false, z = 10, catClicks = 0;
 const wins = {}, flags = {};
 const desk = $('#desktop'), winLayer = $('#wins');
 
-/* ============ 사운드 (WebAudio 실시간 합성) ============ */
+/* ================= 사운드 (전부 실시간 합성) ================= */
 let AC, master;
 function audio() {
   if (!AC) {
     AC = new (window.AudioContext || window.webkitAudioContext)();
     master = AC.createGain(); master.gain.value = .85;
-    const comp = AC.createDynamicsCompressor();
-    master.connect(comp).connect(AC.destination);
+    master.connect(AC.createDynamicsCompressor()).connect(AC.destination);
   }
   if (AC.state === 'suspended') AC.resume();
 }
@@ -167,7 +175,11 @@ function distCurve(k) {
 const sfx = {
   click: () => tone(1800, .03, 'square', .04),
   error: () => { const p = creep >= 5 ? .79 : 1; tone(1046 * p, .12, 'square', .06); tone(784 * p, .3, 'square', .06, .1); },
-  chime: () => { [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => { tone(f, 2.4, 'sine', .12, i * .18); tone(f * 2, 1.2, 'triangle', .03, i * .18); }); tone(261.6, 3, 'sine', .08); },
+  ding: () => { tone(1318, .5, 'sine', .12); tone(659, .6, 'sine', .08); },
+  startup: () => { // 몽환적인 시작음 (직접 합성)
+    [[261.6, 0], [392, .25], [523.3, .5], [659.3, .8], [587.3, 1.3], [784, 1.6]].forEach(([f, w]) => { tone(f, 3.2 - w, 'sine', .1, w); tone(f * 1.003, 3 - w, 'triangle', .035, w); });
+    tone(130.8, 4, 'sine', .1); tone(196, 4, 'sine', .06, .4);
+  },
   glitch: (vol = .3) => {
     if (!AC) return;
     const t = AC.currentTime, n = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain();
@@ -175,12 +187,10 @@ const sfx = {
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + .18);
     n.connect(f).connect(g).connect(master); n.start(t);
   },
-  off: () => { tone(1500, .5, 'sine', .15, 0, 50); sfx.glitch(.4); },
 };
 function meow(st) {
   const t = AC.currentTime, o = AC.createOscillator(), g = AC.createGain(), f = AC.createBiquadFilter();
-  f.type = 'bandpass'; f.frequency.value = st ? 500 : 1300; f.Q.value = 1;
-  o.type = 'sawtooth';
+  f.type = 'bandpass'; f.frequency.value = st ? 500 : 1300; f.Q.value = 1; o.type = 'sawtooth';
   const b = st > 1 ? 160 : st ? 280 : 620, d = st ? 1 : .45;
   o.frequency.setValueAtTime(b, t); o.frequency.linearRampToValueAtTime(b * 1.5, t + d * .35); o.frequency.linearRampToValueAtTime(b * .7, t + d);
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.35, t + .05); g.gain.exponentialRampToValueAtTime(.001, t + d);
@@ -193,11 +203,9 @@ function drone() {
 }
 function stopDrone() { droneNodes.forEach(o => { try { o.stop(); } catch (e) {} }); droneNodes = []; }
 function synthScream() {
-  const t = AC.currentTime, dur = 2.3;
+  const t = AC.currentTime, dur = 2.6;
   const ws = AC.createWaveShaper(); ws.curve = distCurve(400);
-  const out = AC.createGain();
-  out.gain.setValueAtTime(0, t); out.gain.linearRampToValueAtTime(.7, t + .02);
-  out.gain.setValueAtTime(.7, t + dur - .5); out.gain.linearRampToValueAtTime(0, t + dur);
+  const out = AC.createGain(); out.gain.setValueAtTime(0, t); out.gain.linearRampToValueAtTime(.7, t + .02);
   ws.connect(out).connect(master);
   const lfo = AC.createOscillator(), lg = AC.createGain(); lfo.frequency.value = 38; lg.gain.value = 140; lfo.connect(lg);
   [520, 740, 1110, 1480].forEach(f => {
@@ -214,53 +222,59 @@ function synthScream() {
   tone(90, 1.4, 'sine', .9, 0, 25);
 }
 
-/* ============ 사용자 커스텀 사진/소리 (있으면 사용) ============ */
+/* ===== 내 사진/소리 (assets 폴더에 넣으면 그걸 사용) ===== */
 let customImg = null, sndOk = false;
 (() => {
-  const list = ['scary.png', 'scary.jpg'], im = new Image(); let k = 0;
-  im.onload = () => { try { const c = document.createElement('canvas'); c.width = c.height = 1; c.getContext('2d').drawImage(im, 0, 0); c.toDataURL(); customImg = im; } catch (e) {} };
+  const list = ['assets/scary.png', 'assets/scary.jpg'], im = new Image(); let k = 0;
+  im.onload = () => customImg = im;
   im.onerror = () => { if (++k < list.length) im.src = list[k]; };
   im.src = list[0];
 })();
 const customSnd = new Audio(); customSnd.preload = 'auto';
 customSnd.oncanplaythrough = () => sndOk = true;
-customSnd.src = 'scream.mp3';
+customSnd.src = 'assets/scream.mp3';
 function playScream() {
-  if (sndOk) { customSnd.currentTime = 0; customSnd.play().catch(synthScream); }
-  else synthScream();
+  if (sndOk) { customSnd.currentTime = 0; customSnd.play().catch(synthScream); } else synthScream();
 }
 
-/* ============ 창 관리자 ============ */
+/* ================= 창 관리자 ================= */
 function focusWin(w) {
-  Object.values(wins).forEach(o => o.el.classList.add('inactive'));
-  w.el.classList.remove('inactive'); w.el.style.zIndex = ++z; w.el.style.display = 'flex';
-  renderTasks();
+  Object.values(wins).forEach(o => o.el.querySelector('.title-bar').classList.add('inactive'));
+  w.el.querySelector('.title-bar').classList.remove('inactive');
+  w.el.style.zIndex = ++z; w.el.style.display = 'flex'; w.min = false; renderTasks();
 }
 function openWin(o) {
   if (wins[o.id]) { focusWin(wins[o.id]); return wins[o.id]; }
-  const el = document.createElement('div'); el.className = 'win raised';
-  const W = Math.min(o.w || 320, innerWidth - 8), n = Object.keys(wins).length;
+  const el = document.createElement('div'); el.className = 'window win98';
+  const W = Math.min(o.w || 320, innerWidth - 4), n = Object.keys(wins).length;
   el.style.width = W + 'px';
-  el.style.left = Math.max(4, Math.min(o.x ?? (90 + n * 26), innerWidth - W - 4)) + 'px';
-  el.style.top = Math.max(4, Math.min(o.y ?? (30 + n * 26), innerHeight - 200)) + 'px';
-  el.innerHTML = `<div class="title"><div class="t">${o.icon ? `<i class="mini">${o.icon}</i>` : ''}<span>${o.title}</span></div><div>${o.dialog ? '' : '<button class="btn tb" data-a="min">_</button>'}<button class="btn tb" data-a="x">×</button></div></div>${o.menu ? `<div class="menu">${o.menu.map(m => `<span>${m}</span>`).join('')}</div>` : ''}<div class="wbody">${o.body || ''}</div>`;
+  el.style.left = Math.max(2, Math.min(o.x ?? (100 + n * 24), innerWidth - W - 2)) + 'px';
+  el.style.top = Math.max(2, Math.min(o.y ?? (30 + n * 24), innerHeight - 220)) + 'px';
+  el.innerHTML = `<div class="title-bar"><div class="title-bar-text">${o.icon ? `<i class="mini">${o.icon}</i>` : ''}<span>${o.title}</span></div>
+    <div class="title-bar-controls">${o.dialog ? '' : '<button aria-label="Minimize"></button><button aria-label="Maximize"></button>'}<button aria-label="Close"></button></div></div>
+    ${o.menu ? `<div class="menubar">${o.menu.map(m => `<span>${m}</span>`).join('')}</div>` : ''}
+    <div class="window-body${o.flush ? ' flush' : ''}">${o.body || ''}</div>`;
   winLayer.appendChild(el);
-  const w = { id: o.id, el, body: el.querySelector('.wbody'), title: o.title, icon: o.icon, onClose: o.onClose };
+  const w = { id: o.id, el, body: el.querySelector('.window-body'), title: o.title, icon: o.icon, onClose: o.onClose };
   wins[o.id] = w;
   el.addEventListener('pointerdown', () => focusWin(w));
-  el.querySelector('[data-a=x]').onclick = e => { e.stopPropagation(); sfx.click(); closeWin(o.id); };
-  const mb = el.querySelector('[data-a=min]');
-  if (mb) mb.onclick = e => { e.stopPropagation(); sfx.click(); el.style.display = 'none'; el.classList.add('inactive'); renderTasks(); };
-  drag(el.querySelector('.title'), el);
+  const btn = l => el.querySelector(`[aria-label=${l}]`);
+  btn('Close').onclick = e => { e.stopPropagation(); sfx.click(); closeWin(o.id); };
+  if (!o.dialog) {
+    btn('Minimize').onclick = e => { e.stopPropagation(); sfx.click(); minimize(w); };
+    btn('Maximize').onclick = e => { e.stopPropagation(); sfx.click(); const m = el.classList.toggle('max'); btn(m ? 'Maximize' : 'Restore').setAttribute('aria-label', m ? 'Restore' : 'Maximize'); };
+  }
+  drag(el.querySelector('.title-bar'), el);
   focusWin(w);
   if (o.init) o.init(w);
   return w;
 }
+function minimize(w) { w.el.style.display = 'none'; w.min = true; w.el.querySelector('.title-bar').classList.add('inactive'); renderTasks(); }
 function closeWin(id) { const w = wins[id]; if (!w) return; w.el.remove(); delete wins[id]; w.onClose && w.onClose(); renderTasks(); }
-function setTitle(w, t) { w.title = t; w.el.querySelector('.title span').textContent = t; renderTasks(); }
+function setTitle(w, t) { w.title = t; w.el.querySelector('.title-bar-text span').textContent = t; renderTasks(); }
 function drag(h, el) {
   h.addEventListener('pointerdown', e => {
-    if (e.target.closest('button')) return;
+    if (e.target.closest('button') || el.classList.contains('max')) return;
     const sx = e.clientX - el.offsetLeft, sy = e.clientY - el.offsetTop;
     h.setPointerCapture(e.pointerId);
     const mv = ev => {
@@ -274,20 +288,20 @@ function drag(h, el) {
 function renderTasks() {
   const t = $('#tasks'); t.innerHTML = '';
   Object.values(wins).forEach(w => {
-    const active = w.el.style.display !== 'none' && !w.el.classList.contains('inactive');
-    const b = document.createElement('button'); b.className = 'btn' + (active ? ' on' : '');
+    const active = !w.min && !w.el.querySelector('.title-bar').classList.contains('inactive');
+    const b = document.createElement('button'); if (active) b.className = 'on';
     b.innerHTML = `<i class="mini">${w.icon || ''}</i><span>${w.title}</span>`;
-    b.onclick = () => { sfx.click(); if (active) { w.el.style.display = 'none'; w.el.classList.add('inactive'); renderTasks(); } else focusWin(w); };
+    b.onclick = () => { sfx.click(); active ? minimize(w) : focusWin(w); };
     t.appendChild(b);
   });
 }
 function msgBox(title, text, { icon = 'err', buttons = ['확인'], onBtn, snd = sfx.error } = {}) {
   snd();
-  const W = Math.min(340, innerWidth - 16);
+  const W = Math.min(360, innerWidth - 16);
   const w = openWin({
     id: 'msg' + Math.random(), title, dialog: true, w: W,
     x: (innerWidth - W) / 2 + (Math.random() * 60 - 30), y: innerHeight / 2 - 110 + (Math.random() * 40 - 20),
-    body: `<div class="msg">${ICON[icon]}<div class="txt">${text}</div></div><div class="btns">${buttons.map((b, i) => `<button class="btn" data-i="${i}">${b}</button>`).join('')}</div>`,
+    body: `<div class="msg">${ICON[icon]}<div class="txt">${text}</div></div><div class="btns">${buttons.map((b, i) => `<button data-i="${i}">${b}</button>`).join('')}</div>`,
   });
   w.body.querySelectorAll('[data-i]').forEach(b => b.onclick = () => {
     sfx.click();
@@ -295,16 +309,41 @@ function msgBox(title, text, { icon = 'err', buttons = ['확인'], onBtn, snd = 
   });
   return w;
 }
+function openFolder(id, title, ico, items) {
+  return openWin({
+    id, title, icon: ICON[ico], w: 440, flush: true,
+    menu: ['파일(F)', '편집(E)', '보기(V)', '이동(G)', '즐겨찾기(A)', '도움말(H)'],
+    body: `<div class="addr">주소(D)<div class="fld"><i class="mini">${ICON[ico]}</i>${title}</div></div>
+      <div class="folder">${items.map((it, i) => `<div class="icon" data-i="${i}">${ICON[it.ico]}<span>${it.name}</span></div>`).join('')}</div>
+      <div class="status-bar"><p class="status-bar-field">${items.length}개 개체</p><p class="status-bar-field">내 컴퓨터</p></div>`,
+    init: w => w.body.querySelectorAll('[data-i]').forEach(el => bindIcon(el, () => items[el.dataset.i].open())),
+  });
+}
+function openNote(id, name, text, speed = 2) {
+  addCreep();
+  return openWin({
+    id, title: name + ' - 메모장', icon: ICON.note, w: 420, flush: true,
+    menu: ['파일(F)', '편집(E)', '검색(S)', '도움말(H)'], body: `<textarea class="note" spellcheck="false" readonly></textarea>`,
+    init: w => {
+      const n = w.body.querySelector('textarea'); let i = 0;
+      const iv = setInterval(() => {
+        if (!n.isConnected) return clearInterval(iv);
+        i += speed; n.value = text.slice(0, i); n.scrollTop = 1e6;
+        if (i >= text.length) clearInterval(iv);
+      }, 30);
+    },
+  });
+}
 
-/* ============ 공포 진행도 ============ */
+/* ================= 공포 진행도 ================= */
 function flicker() {
   let n = 0; sfx.glitch(.2);
-  const iv = setInterval(() => { desk.classList.toggle('dark'); if (++n >= 4) { clearInterval(iv); desk.classList.remove('dark'); } }, 90);
+  const iv = setInterval(() => { desk.style.background = n % 2 ? '' : '#3a0505'; if (++n >= 4) { clearInterval(iv); desk.style.background = ''; } }, 90);
 }
 function addCreep(n = 1) {
   creep += n;
   if (creep >= 3 && !flags.drone) { flags.drone = 1; drone(); updateClock(); }
-  if (creep >= 5 && !flags.dll) { flags.dll = 1; setTimeout(() => !scared && msgBox('KIMDOWS', 'C:\\WINDOWS\\SYSTEM\\<b>뒤를보지마.dll</b> 파일을 찾을 수 없습니다.<br><br>그것은 이미 당신 뒤에 있습니다.'), 1400); }
+  if (creep >= 5 && !flags.dll) { flags.dll = 1; setTimeout(() => !scared && msgBox('Windows', 'C:\\WINDOWS\\SYSTEM\\<b>뒤를보지마.dll</b> 파일을 찾을 수 없습니다.<br><br>그것은 이미 당신 뒤에 있습니다.'), 1400); }
   if (creep >= 7 && !flags.rename) { flags.rename = 1; flicker(); document.querySelector('[data-id=readme] span').textContent = '도망쳐.txt'; }
 }
 function updateClock() {
@@ -316,7 +355,7 @@ function updateClock() {
 setInterval(updateClock, 10000); updateClock();
 setInterval(() => { if (!scared && creep >= 3 && Math.random() < .35) flicker(); }, 12000);
 
-/* ============ 프로그램들 ============ */
+/* ================= 프로그램들 ================= */
 const README = `이 컴퓨터를 주웠다면, 바로 꺼.
 
 여기엔 고양이 게임 하나가 깔려 있어.
@@ -328,87 +367,80 @@ const README = `이 컴퓨터를 주웠다면, 바로 꺼.
 휴지통도 비우지 못했어. 지워지지가 않아.
 
 - 전 주인 (1998.11.29 오전 3:33)`;
+const DIARY = `1998년 11월 27일
+새 컴퓨터를 샀다. 윈도우 98! 고양이 게임도 깔았다.
 
+1998년 11월 28일
+고양이가 나를 쳐다본다. 게임 속 고양이가.
+화면을 꺼도 모니터에 비친다.
+
+1998년 11월 29일 오전 3:33
+버튼을 누르지 마
+버튼을 누르지 마
+버튼을 누르지`;
 function openReadme() {
-  addCreep();
-  const bad = flags.rename, txt = bad ? '도망쳐 '.repeat(70) + '\n\n\n늦었어.' : README;
-  openWin({
-    id: 'readme', title: (bad ? '도망쳐.txt' : 'readme.txt') + ' - 메모장', icon: ICON.note, w: 380,
-    menu: ['파일(F)', '편집(E)', '검색(S)', '도움말(H)'], body: `<div class="sunken note"></div>`,
-    init: w => {
-      const n = w.body.querySelector('.note'); let i = 0;
-      const iv = setInterval(() => {
-        if (!n.isConnected) return clearInterval(iv);
-        i += bad ? 7 : 2; n.textContent = txt.slice(0, i); n.scrollTop = 1e6;
-        if (i >= txt.length) clearInterval(iv);
-      }, 30);
-    },
-  });
+  if (flags.rename) return openNote('readme', '도망쳐.txt', '도망쳐 '.repeat(80) + '\n\n\n늦었어.', 8);
+  openNote('readme', 'readme.txt', README);
 }
-
 function openPC() {
   addCreep();
-  const D = [['3.5 플로피 (A:)', 'A:\\ 에 접근할 수 없습니다.<br>장치가 준비되지 않았습니다.'],
-             ['로컬 디스크 (C:)', 'C:\\ 를 열 수 없습니다.<br>누군가 이미 사용 중입니다.'],
-             ['CD-ROM (D:)', 'D:\\ 에 디스크가 없습니다.<br><br>...아니, 있어. 안에 뭔가 있어.'],
-             ['제어판', '제어판을 열 권한이 없습니다.<br>이 컴퓨터의 주인은 당신이 아닙니다.']];
-  openWin({
-    id: 'pc', title: '내 컴퓨터', icon: ICON.pc, w: 360, menu: ['파일(F)', '편집(E)', '보기(V)', '도움말(H)'],
-    body: `<div class="sunken drives">${D.map((d, i) => `<div class="icon" data-d="${i}">${i === 3 ? ICON.pc : ICON.drive}<span>${d[0]}</span></div>`).join('')}</div>`,
-    init: w => w.body.querySelectorAll('[data-d]').forEach(el => bindIcon(el, () => { addCreep(); msgBox(D[el.dataset.d][0], D[el.dataset.d][1]); })),
-  });
+  const D = [['3.5 플로피 (A:)', 'floppy', 'A:\\ 에 액세스할 수 없습니다.<br><br>장치가 준비되지 않았습니다.'],
+             ['(C:)', 'drive', 'C:\\ 에 액세스할 수 없습니다.<br><br>누군가 이미 사용 중입니다.'],
+             ['(D:)', 'cd', 'D:\\ 에 디스크가 없습니다.<br><br>...아니, 있어. 안에 뭔가 있어.'],
+             ['제어판', 'docs', '제어판을 열 권한이 없습니다.<br><br>이 컴퓨터의 주인은 당신이 아닙니다.'],
+             ['프린터', 'docs', '프린터가 혼자서 인쇄하고 있습니다.<br><br>인쇄 중인 문서: <b>너.bmp</b>']];
+  openFolder('pc', '내 컴퓨터', 'pc', D.map(d => ({ name: d[0], ico: d[1], open: () => { addCreep(); msgBox(d[0], d[2]); } })));
 }
-
+function openDocs() {
+  addCreep();
+  openFolder('docs', '내 문서', 'docs', [
+    { name: '일기.txt', ico: 'note', open: () => openNote('diary', '일기.txt', DIARY) },
+    { name: '고양이.bmp', ico: 'img', open: () => { addCreep(); msgBox('그림판', '고양이.bmp 를 열 수 없습니다.<br><br>고양이가 그림 밖으로 나갔습니다.'); } },
+  ]);
+}
 function openBin() {
   addCreep();
-  openWin({
-    id: 'bin', title: '휴지통', icon: ICON.bin, w: 300, menu: ['파일(F)', '편집(E)', '보기(V)'],
-    body: `<div class="sunken drives"><div class="icon" data-f="0">${ICON.note}<span>나.jpg</span></div><div class="icon" data-f="1">${ICON.note}<span>마지막사진.bmp</span></div></div>`,
-    init: w => {
-      bindIcon(w.body.querySelector('[data-f="0"]'), openPhoto);
-      bindIcon(w.body.querySelector('[data-f="1"]'), () => { addCreep(); msgBox('그림판', '마지막사진.bmp 파일이 손상되었습니다.<br><br>찍힌 사람이 사라졌기 때문입니다.'); });
-    },
-  });
+  openFolder('bin', '휴지통', 'bin', [
+    { name: '나.jpg', ico: 'img', open: openPhoto },
+    { name: '마지막사진.bmp', ico: 'img', open: () => { addCreep(); msgBox('그림판', '마지막사진.bmp 파일이 손상되었습니다.<br><br>찍힌 사람이 사라졌기 때문입니다.'); } },
+  ]);
 }
 function openPhoto() {
   addCreep(2);
   openWin({
-    id: 'photo', title: '나.jpg - 그림 보기', icon: ICON.note, w: 300,
-    body: `<canvas class="sunken catc" width="280" height="200"></canvas>`,
+    id: 'photo', title: '나.jpg - 그림판', icon: ICON.img, w: 320,
+    body: `<canvas class="sunken-panel catc" width="296" height="210"></canvas>`,
     init: w => {
       const cv = w.body.querySelector('canvas'), c = cv.getContext('2d'), t0 = performance.now();
       (function f(now) {
         if (!cv.isConnected) return;
         const t = (now - t0) / 1000, peek = (t % 3) > 2.85;
-        drawFace(c, 280, 200, 0, .9, 0, 0);
-        c.fillStyle = `rgba(0,0,0,${peek ? .35 : .9})`; c.fillRect(0, 0, 280, 200);
-        grain(c, 280, 200, .25);
+        drawFace(c, 296, 210, 0, .9, 0, 0);
+        c.fillStyle = `rgba(0,0,0,${peek ? .35 : .9})`; c.fillRect(0, 0, 296, 210);
+        grain(c, 296, 210, .25);
         if (peek && !f.p) sfx.glitch(.12); f.p = peek;
         requestAnimationFrame(f);
       })(t0);
     },
   });
 }
-
 function openCat() {
   addCreep();
   openWin({
-    id: 'cat', title: catClicks >= 8 ? '날 봐.exe' : '냥이 키우기.exe', icon: ICON.cat, w: 300, menu: ['게임(G)', '도움말(H)'],
-    body: `<canvas class="sunken catc" width="276" height="170"></canvas>
-      <div class="row">기분: <div class="meter sunken"><i></i></div></div>
+    id: 'cat', title: catClicks >= 8 ? '날 봐.exe' : '냥이 키우기', icon: ICON.cat, w: 310, menu: ['게임(G)', '도움말(H)'],
+    body: `<canvas class="sunken-panel catc" width="286" height="170"></canvas>
+      <div class="row">기분: <div class="progress-indicator segmented"><span class="progress-indicator-bar" style="width:10%"></span></div></div>
       <div class="say">냥이가 당신을 반겨요!</div>
-      <div class="btns"><button class="btn" data-k="0">밥주기</button><button class="btn" data-k="1">쓰다듬기</button><button class="btn" data-k="2">놀아주기</button></div>`,
+      <div class="btns"><button data-k="0">밥주기</button><button data-k="1">쓰다듬기</button><button data-k="2">놀아주기</button></div>`,
     init: w => {
-      const cv = w.body.querySelector('canvas'), c = cv.getContext('2d'), say = w.body.querySelector('.say'), bar = w.body.querySelector('.meter i');
+      const cv = w.body.querySelector('canvas'), c = cv.getContext('2d'), say = w.body.querySelector('.say'), bar = w.body.querySelector('.progress-indicator-bar');
       const btns = [...w.body.querySelectorAll('[data-k]')], t0 = performance.now();
       const stage = () => catClicks >= 8 ? 2 : catClicks >= 5 ? 1 : 0;
-      const CUTE = ['냠냠! 맛있어요 😺', '골골골... 행복해요', '냥냥! 신나요!'];
+      const CUTE = ['냠냠! 맛있어요', '골골골... 행복해요', '냥냥! 신나요!'];
       const WEIRD = ['...배고파. 아직도.', '너 거기 있는 거 알아', '왜 손이 차가워?'];
       const sync = () => {
-        const st = stage();
         bar.style.width = Math.min(100, 10 + catClicks * 12) + '%';
-        bar.style.background = st ? '#800' : '#000080';
-        if (st === 2) { btns.forEach(b => b.textContent = '날 봐'); setTitle(w, '날 봐.exe'); say.textContent = '이제 날 봐.'; say.style.color = '#a00'; }
+        if (stage() === 2) { btns.forEach(b => b.textContent = '날 봐'); setTitle(w, '날 봐.exe'); say.textContent = '이제 날 봐.'; say.style.color = '#a00'; }
       };
       sync();
       btns.forEach(b => b.onclick = () => {
@@ -453,30 +485,31 @@ function drawCat(c, st, t) {
     for (const s of [-1, 1]) for (const k of [-1, 0, 1]) { c.beginPath(); c.moveTo(cx + s * 16, cy + 6 + bob + k * 3); c.lineTo(cx + s * 40, cy + 2 + bob + k * 7); c.stroke(); }
   }
 }
-
 let dodge = 0;
 function openDNO() {
   addCreep();
   msgBox('열지마.exe', '<b>경고:</b> 이 프로그램을 실행하면 되돌릴 수 없습니다.<br>정말 실행하시겠습니까?', {
-    icon: 'warn', buttons: ['예', '아니오'],
+    icon: 'warn', buttons: ['예(Y)', '아니요(N)'],
     onBtn: (i, b, w) => {
       if (i === 0) { jumpscare('찾았다'); return; }
       dodge++; sfx.glitch(.2);
       const txt = w.body.querySelector('.txt');
-      if (dodge === 1) { txt.innerHTML = '왜 아니야?'; b.textContent = '아니오..?'; }
-      else if (dodge === 2) { txt.innerHTML = '...<b>예</b>라고 해.'; b.textContent = '예'; }
+      if (dodge === 1) { txt.innerHTML = '왜 아니야?'; b.textContent = '아니요..?'; }
+      else if (dodge === 2) { txt.innerHTML = '...<b>예</b>라고 해.'; b.textContent = '예(Y)'; }
       else { jumpscare('찾았다'); return; }
       return false;
     },
   });
 }
 
-/* ============ 바탕화면 & 시작 메뉴 ============ */
+/* ================= 바탕화면 · 시작 메뉴 · 작업 표시줄 ================= */
 const DESK = [
   { id: 'pc', name: '내 컴퓨터', ico: 'pc', open: openPC },
+  { id: 'docs', name: '내 문서', ico: 'docs', open: openDocs },
+  { id: 'net', name: '네트워크 환경', ico: 'net', open: () => { addCreep(); msgBox('네트워크 환경', '네트워크에 연결되어 있지 않습니다.<br><br>그런데 누군가 이 컴퓨터에 접속해 있습니다.'); } },
   { id: 'bin', name: '휴지통', ico: 'bin', open: openBin },
   { id: 'readme', name: 'readme.txt', ico: 'note', open: openReadme },
-  { id: 'cat', name: '냥이 키우기.exe', ico: 'cat', open: openCat },
+  { id: 'cat', name: '냥이 키우기', ico: 'cat', open: openCat },
   { id: 'dno', name: '열지마.exe', ico: 'exe', open: openDNO },
 ];
 const coarse = matchMedia('(pointer:coarse)').matches;
@@ -493,39 +526,59 @@ DESK.forEach(d => {
   bindIcon(el, d.open); $('#icons').appendChild(el);
 });
 
-const sm = $('#startMenu');
-$('#startBtn').innerHTML = `<i class="mini">${ICON.pc}</i>시작`;
+const sm = $('#startMenu'), sb = $('#startBtn');
+sb.innerHTML = `${ICON.flag}<span>시작</span>`;
+$('#splashFlag').innerHTML = ICON.flag;
+$('#spk').innerHTML = ICON.spk;
+$('#ql').innerHTML = `<div title="바탕 화면 보기">${ICON.desk}</div><div title="냥이 키우기">${ICON.cat}</div>`;
+$('#ql').children[0].onclick = () => { sfx.click(); Object.values(wins).forEach(minimize); };
+$('#ql').children[1].onclick = () => { sfx.click(); openCat(); };
+const toggleStart = show => { sm.style.display = show ? 'flex' : 'none'; sb.classList.toggle('on', show); };
 const SM = [
-  ['cat', '프로그램', openCat],
-  ['note', '문서', openReadme],
-  ['pc', '설정', () => msgBox('설정', '설정을 변경할 권한이 없습니다.')],
-  ['warn', '찾기', () => { addCreep(); msgBox('찾기: 모든 파일', "'나' 를 검색했습니다.<br><br>1개의 결과: <b>당신 바로 뒤</b>", { icon: 'warn' }); }],
-  ['info', '도움말', () => msgBox('도움말', '도움말을 사용할 수 없습니다.<br>아무도 당신을 도와줄 수 없어요.', { icon: 'info' })],
+  ['update', 'Windows Update', () => msgBox('Windows Update', '업데이트 서버에 연결할 수 없습니다.<br><br>마지막 업데이트: 1998년 11월 29일 오전 3:33')],
   null,
-  ['exe', '시스템 종료...', () => msgBox('시스템 종료', '컴퓨터를 종료하시겠습니까?', { icon: 'warn', buttons: ['예', '아니오'], onBtn: i => { if (i === 0) jumpscare('나갈 수 없어'); } })],
+  ['docs', '프로그램(P)', openCat, 1],
+  ['docs', '즐겨찾기(A)', () => msgBox('즐겨찾기', '즐겨찾기가 비어 있습니다.', { icon: 'info', snd: sfx.ding }), 1],
+  ['note', '문서(D)', openDocs, 1],
+  ['pc', '설정(S)', () => msgBox('설정', '설정을 변경할 권한이 없습니다.'), 1],
+  ['find', '찾기(C)', () => { addCreep(); msgBox('찾기: 모든 파일', "'나' 를 검색했습니다.<br><br>1개의 결과: <b>당신 바로 뒤</b>", { icon: 'warn' }); }, 1],
+  ['help', '도움말(H)', () => msgBox('도움말', '도움말을 사용할 수 없습니다.<br><br>아무도 당신을 도와줄 수 없어요.', { icon: 'info' })],
+  ['run', '실행(R)...', openDNO],
+  null,
+  ['shut', '시스템 종료(U)...', () => msgBox('Windows 종료', '컴퓨터를 종료하시겠습니까?', { icon: 'warn', buttons: ['예(Y)', '아니요(N)'], snd: sfx.ding, onBtn: i => { if (i === 0) jumpscare('나갈 수 없어'); } })],
 ];
 SM.forEach(it => {
   if (!it) return $('#smItems').appendChild(document.createElement('hr'));
   const el = document.createElement('div'); el.innerHTML = `${ICON[it[0]]}<span>${it[1]}</span>`;
-  el.onclick = () => { sfx.click(); sm.style.display = 'none'; it[2](); };
+  if (it[3]) el.className = 'arrow';
+  el.onclick = () => { sfx.click(); toggleStart(false); it[2](); };
   $('#smItems').appendChild(el);
 });
-$('#startBtn').onclick = () => { sfx.click(); sm.style.display = sm.style.display === 'block' ? 'none' : 'block'; };
+sb.onclick = () => { sfx.click(); toggleStart(sm.style.display !== 'flex'); };
 desk.addEventListener('pointerdown', e => {
-  if (!e.target.closest('#startMenu,#startBtn')) sm.style.display = 'none';
+  if (!e.target.closest('#startMenu,#startBtn')) toggleStart(false);
   if (!e.target.closest('.icon')) document.querySelectorAll('.icon.sel').forEach(x => x.classList.remove('sel'));
 });
 
-/* ============ 부팅 ============ */
-$('#boot').addEventListener('click', () => {
+/* ================= 부팅 ================= */
+function boot() {
   audio();
-  try { document.documentElement.requestFullscreen?.().catch(() => {}); } catch (e) {}
-  $('#boot').style.display = 'none'; desk.style.display = 'block';
-  sfx.chime();
-  setTimeout(() => msgBox('KIMDOWS 98', 'KIMDOWS 98 에 오신 것을 환영합니다!<br>바탕화면 아이콘을 <b>더블클릭</b>해서 열어 보세요.', { icon: 'info', snd: () => {} }), 900);
-}, { once: true });
+  const post = $('#post');
+  post.innerHTML = 'Windows 98 을(를) 시작하는 중...\n\n<span class="cur">_</span>';
+  setTimeout(() => { post.style.display = 'none'; $('#splash').style.display = 'block'; }, 1300);
+  setTimeout(() => { $('#splash').style.display = 'none'; post.style.display = 'block'; post.textContent = ''; }, 5200);
+  setTimeout(() => {
+    post.style.display = 'none'; desk.style.display = 'block'; sfx.startup();
+    setTimeout(() => msgBox('Windows 98 시작', 'Windows 98 에 오신 것을 환영합니다!<br><br>바탕 화면의 아이콘을 <b>두 번 클릭</b>해서 열어 보세요.', { icon: 'info', snd: () => {} }), 1500);
+  }, 5900);
+}
+if (isApp) boot();      // 설치된 앱: 바로 부팅 (소리 자동 재생 허용됨)
+else {                  // 브라우저: 소리 재생을 위해 클릭 한 번 필요
+  $('#post').innerHTML = '클릭하면 Windows 98 이 시작됩니다.\n\n⚠ 소리를 켜세요. 깜짝 놀라는 장면과 큰 소리가 있습니다.\n\n<span class="cur">_</span>';
+  $('#post').addEventListener('click', boot, { once: true });
+}
 
-/* ============ 점프스케어 그림 ============ */
+/* ================= 점프스케어 그림 ================= */
 const noiseC = document.createElement('canvas'); noiseC.width = noiseC.height = 256;
 (() => { const x = noiseC.getContext('2d'), d = x.createImageData(256, 256); for (let i = 0; i < d.data.length; i += 4) { const v = Math.random() * 255; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; } x.putImageData(d, 0, 0); })();
 const scanC = document.createElement('canvas'); scanC.width = 1; scanC.height = 3;
@@ -537,7 +590,6 @@ function grain(c, W, H, a) {
 const CRACKS = new Path2D();
 (() => { let s = 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
   for (let k = 0; k < 8; k++) { let x = (r() - .5) * 500, y = -400 + r() * 320; CRACKS.moveTo(x, y); for (let j = 0; j < 6; j++) { x += (r() - .5) * 70; y += 20 + r() * 40; CRACKS.lineTo(x, y); } } })();
-
 function drawFace(c, W, H, t, zoom, dx, dy) {
   c.fillStyle = '#000'; c.fillRect(0, 0, W, H);
   const s = Math.min(W, H) / 1000 * zoom;
@@ -568,10 +620,14 @@ function drawFace(c, W, H, t, zoom, dx, dy) {
   }
   c.restore();
 }
+function stamp(sep) {
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  return sep ? `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
+             : `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+}
 function drawScare(c, W, H, t, text) {
-  const shake = t < 1.6 ? 1 : Math.max(0, (2.3 - t) / .7);
   const zoom = t < .12 ? .6 + t / .12 * .5 : 1.1 + (t - .12) * .12;
-  const dx = (Math.random() - .5) * 50 * shake, dy = (Math.random() - .5) * 50 * shake;
+  const dx = (Math.random() - .5) * 50, dy = (Math.random() - .5) * 50;
   if (customImg) {
     c.fillStyle = '#000'; c.fillRect(0, 0, W, H);
     const r = Math.max(W / customImg.width, H / customImg.height) * zoom, w = customImg.width * r, h = customImg.height * r;
@@ -579,9 +635,9 @@ function drawScare(c, W, H, t, text) {
   } else drawFace(c, W, H, t, zoom, dx, dy);
   if (t < .07) { c.fillStyle = '#fff'; c.fillRect(0, 0, W, H); }
   if (Math.random() < .25) { c.fillStyle = 'rgba(255,0,0,.3)'; c.fillRect(0, 0, W, H); }
-  for (let i = 0; i < 6 * shake + 1; i++) {
+  for (let i = 0; i < 7; i++) {
     const y = Math.random() * H | 0, h = (Math.random() * H * .08 | 0) + 2;
-    c.drawImage(c.canvas, 0, y, W, h, (Math.random() - .5) * 90 * shake, y, W, h);
+    c.drawImage(c.canvas, 0, y, W, h, (Math.random() - .5) * 90, y, W, h);
   }
   grain(c, W, H, .16);
   c.fillStyle = c.createPattern(scanC, 'repeat'); c.fillRect(0, 0, W, H);
@@ -589,54 +645,45 @@ function drawScare(c, W, H, t, text) {
     c.save(); c.font = `900 ${Math.min(W, H) * .13 | 0}px "Malgun Gothic",sans-serif`; c.textAlign = 'center';
     c.fillStyle = '#e00'; c.shadowColor = '#f00'; c.shadowBlur = 25;
     c.fillText(text, W / 2 + (Math.random() - .5) * 14, H * .92 + (Math.random() - .5) * 8); c.restore();
+    c.font = 'bold 20px monospace'; c.fillStyle = (t * 2 | 0) % 2 ? '#f00' : '#fff';
+    c.fillText('● REC  ' + stamp(true), 24, 40);
   }
 }
 
-/* ============ 점프스케어 → 게임 종료 → 자동 캡쳐 ============ */
+/* ======= 점프스케어 → 자동 캡쳐 → 앱 종료 ======= */
 const scare = $('#scare'), sctx = scare.getContext('2d');
 function jumpscare(text) {
   if (scared) return; scared = true;
-  sm.style.display = 'none'; stopDrone();
+  toggleStart(false); stopDrone();
   scare.width = innerWidth; scare.height = innerHeight; scare.style.display = 'block';
   playScream();
   navigator.vibrate?.([300, 80, 600]);
-  const t0 = performance.now(), DUR = 2300;
+  const t0 = performance.now(), DUR = 2000;
+  let cap = null;
   (function frame(now) {
     const t = (now - t0) / 1000;
     drawScare(sctx, scare.width, scare.height, t, text);
-    if (!shot && t > .55) shot = capture(text);
-    if (now - t0 < DUR) requestAnimationFrame(frame); else exitGame();
+    if (!cap && t > .6) cap = capture();
+    if (now - t0 < DUR) requestAnimationFrame(frame);
+    else cap.finally(quitApp);   // 캡쳐 저장이 끝나면 즉시 앱 종료
   })(t0);
 }
-function capture(text) {
-  const c = document.createElement('canvas'); c.width = scare.width; c.height = scare.height;
-  const x = c.getContext('2d'); x.drawImage(scare, 0, 0);
-  const d = new Date(), p = n => String(n).padStart(2, '0');
-  const ts = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
-  x.fillStyle = 'rgba(0,0,0,.65)'; x.fillRect(0, c.height - 32, c.width, 32);
-  x.fillStyle = '#fff'; x.font = '14px monospace'; x.fillText(`● REC  자동 캡쳐 · ${ts} · KIMDOWS 98 · "${text}"`, 10, c.height - 11);
-  try { return { url: c.toDataURL('image/png'), name: `capture_${ts.replace(/[-: ]/g, '')}.png` }; } catch (e) { return null; }
+async function capture() {
+  const name = `캡쳐_${stamp()}.png`;
+  try {
+    if (isApp) return await window.game.capture(name);   // 앱: 화면 그대로 캡쳐 → 바탕화면에 저장
+    const a = document.createElement('a');               // 브라우저: 다운로드
+    a.href = scare.toDataURL('image/png'); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+  } catch (e) { console.warn('capture failed', e); }
 }
-function exitGame() {
-  scare.style.display = 'none'; desk.style.display = 'none';
-  $('#crt').style.display = 'block'; sfx.off();
-  setTimeout(() => {
-    $('#crt').style.display = 'none';
-    const b = $('#bsod'); b.style.display = 'flex'; tone(220, .6, 'square', .05);
-    let done = false;
-    const go = () => { if (done) return; done = true; b.style.display = 'none'; ending(); };
-    setTimeout(go, 4000); b.onclick = go; addEventListener('keydown', go, { once: true });
-  }, 700);
+function quitApp() {
+  if (isApp) return window.game.quit();   // 앱 창이 진짜로 닫힘
+  try { AC && AC.close(); } catch (e) {}
+  try { document.exitFullscreen?.(); } catch (e) {}
+  window.close();
+  document.body.innerHTML = ''; document.body.style.background = '#000';
 }
-function download() { if (!shot) return; const a = document.createElement('a'); a.href = shot.url; a.download = shot.name; document.body.appendChild(a); a.click(); a.remove(); }
-function ending() {
-  try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {}
-  const e = $('#ending'); e.style.display = 'flex';
-  if (shot) { e.querySelector('img').src = shot.url; e.querySelector('.fname').textContent = shot.name; download(); }
-  else { e.querySelector('.cap').style.display = 'none'; $('#save').style.display = 'none'; }
-}
-$('#again').onclick = () => location.reload();
-$('#save').onclick = download;
 </script>
 </body>
 </html>

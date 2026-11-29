@@ -1,0 +1,34 @@
+{
+  "name": "win98-horror",
+  "version": "1.0.0",
+  "description": "Windows 98 스타일 공포 게임",
+  "main": "main.js",
+  "author": "kimjammin",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win",
+    "dist:mac": "electron-builder --mac",
+    "dist:linux": "electron-builder --linux"
+  },
+  "devDependencies": {
+    "electron": "33.4.11",
+    "electron-builder": "25.1.8"
+  },
+  "build": {
+    "appId": "com.kimjammin.win98horror",
+    "productName": "Win98Horror",
+    "files": ["index.html", "main.js", "preload.js", "vendor/**", "assets/**", "build/icon.png"],
+    "win": { "target": ["nsis", "portable"], "icon": "build/icon.png" },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Windows 98",
+      "artifactName": "Win98Horror-Setup-${version}.exe"
+    },
+    "portable": { "artifactName": "Win98Horror-Portable-${version}.exe" },
+    "mac": { "target": "dmg" },
+    "linux": { "target": "AppImage" }
+  }
+}
