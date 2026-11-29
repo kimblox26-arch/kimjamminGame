@@ -7,6 +7,11 @@ Windows 98을 그대로 따라 만든 공포 게임 앱입니다. 설치하고 �
 3. **앱이 진짜로 꺼집니다.**
 4. 앱이 꺼진 뒤 캡쳐한 사진이 자동으로 열립니다 (끄려면 `main.js`에서 `OPEN_CAPTURE_AFTER_EXIT = false`로 바꾸세요).
 
+## 📱 안드로이드 앱 받기
+**https://github.com/kimblox26-arch/kimjamminGame/releases/download/win98horror-latest/Win98Horror.apk**
+→ 휴대폰 Chrome 에서 열면 바로 다운로드 → 설치 ("출처를 알 수 없는 앱" 허용 필요).
+캡쳐는 갤러리 `Pictures/Windows98` 폴더에 저장되고, 버튼을 누르면 앱이 완전히 종료됩니다.
+
 ## 설치 파일 받기 (Windows)
 - **설치형:** `Win98Horror-Setup-1.0.0.exe`를 실행하면 바탕화면에 **"Windows 98"** 바로가기가 생깁니다.
 - **무설치형:** `Win98Horror-Portable-1.0.0.exe`는 설치 없이 바로 실행됩니다.
