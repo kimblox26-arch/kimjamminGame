@@ -89,6 +89,18 @@ public class MainActivity extends Activity {
       }
     }
 
+    // 게임 속 인터넷 익스플로러에서 사이트 열기 (기본 브라우저)
+    @JavascriptInterface
+    public void openUrl(String url) {
+      runOnUiThread(() -> {
+        try {
+          Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+          i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+          startActivity(i);
+        } catch (Exception ignored) { }
+      });
+    }
+
     // 앱을 진짜로 종료 (최근 앱 목록에서도 제거)
     @JavascriptInterface
     public void quit() {

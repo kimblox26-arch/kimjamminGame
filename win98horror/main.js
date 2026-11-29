@@ -16,6 +16,7 @@ function createWindow() {
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       autoplayPolicy: 'no-user-gesture-required',
+      webviewTag: true,   // 게임 속 인터넷 익스플로러에서 실제 사이트 보기
     },
   });
   win.setMenu(null);

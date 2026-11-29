@@ -13,7 +13,7 @@ index.html 을 로컬 웹서버로 열면 바로 실행됩니다.
 > 파일을 더블클릭(`file://`)하면 ES 모듈 보안 정책 때문에 실행되지 않습니다. 반드시 웹서버로 여세요.
 > 필요 라이브러리(three.js)는 `vendor/` 에 포함되어 있어 **인터넷 없이도 동작**합니다.
 
-> 👻 **공포 게임: Windows 98** — Windows 98 을 그대로 재현한 설치형 공포 게임 앱은 [`win98horror/`](win98horror/README.md) 에 있습니다. (Windows 설치 파일은 GitHub Actions 에서 자동 빌드)
+> 👻 **Windows 98 (컴퓨터 게임)** — Windows 98 을 그대로 재현한 가상 컴퓨터 게임(기본 앱 + 인터넷)은 [`win98horror/`](win98horror/README.md) 에 있습니다.
 
 > 🖐 **새 게임: HAND VR** — 웹캠으로 내 손을 인식해 게임 속 손을 그대로 움직이는 VR 스타일 게임은 [`handvr/`](handvr/README.md) 에 있습니다. (`http://localhost:8080/handvr/`)
 
