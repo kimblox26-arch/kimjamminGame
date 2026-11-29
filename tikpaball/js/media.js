@@ -25,7 +25,11 @@ const AUD = {
     this.env(g, t, att, dur, vol); s.connect(f); f.connect(g); g.connect(this.master); s.start(t, Math.random() * 1.5); s.stop(t + att + dur + .05);
   },
   sfx(n) {
-    if (typeof SET !== 'undefined' && (!SET.sfx || (n === 'click' && !SET.click) || ((n === 'beep' || n === 'go') && !SET.countSnd))) return;
+    if (typeof SET !== 'undefined' && (!SET.sfx || ((n === 'click' || n === 'back') && !SET.click) || ((n === 'beep' || n === 'go') && !SET.countSnd))) return;
+    // 볼파이트와 같은 소리: 버튼 '띵' · 알림 · 승리 팡파르 · 타격음은 볼파이트 효과음 엔진으로
+    const BF = { click: () => this.beep([880], .05), back: () => this.beep([740], .05), ding: () => this.beep([660, 990], .09), coin: () => this.beep([1046, 1318], .05),
+      enter: 'portal', win: 'victory', tada: 'victory', pop: 'pop', hit: 'punch', thud: 'punch', bump: 'dodge', bang: 'slam', boom: 'mkBoom', lose: 'curse' }[n];
+    if (BF) { if (typeof BF === 'function') BF(); else this.bf(BF); return; }
     const v = .9 + Math.random() * .2, R = (a, b) => a + Math.random() * (b - a);
     switch (n) {
       case 'click': this.noise(.018, .06, 'highpass', 3500 * v); break; // 톡
@@ -62,6 +66,20 @@ const AUD = {
       case 'sparkle': for (let i = 0; i < 6; i++) this.tone('sine', R(2000, 4000), R(2000, 4000), .15, .03, i * .05, .002); this.noise(.4, .05, 'highpass', 8000); break;
       case 'drum': this.tone('sine', 170, 50, .25, .5); this.tone('sine', 170, 50, .35, .5, .2); this.noise(.06, .12, 'lowpass', 1200); break;
     }
+  },
+  // 볼파이트 알림음: 맑은 '띵' (사인파 + 한 옥타브 위)
+  beep(fs, len) {
+    if (this.quiet) return; const c = this.o(); if (!c) return; const t0 = c.currentTime + .02;
+    const tn = (f, t, l, vol) => { const o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .012); g.gain.exponentialRampToValueAtTime(.0008, t + l); o.connect(g); g.connect(this.master); o.start(t); o.stop(t + l + .05); };
+    fs.forEach((f, i) => { tn(f, t0 + i * len, len * 1.6, .11 * 2.2); tn(f * 2, t0 + i * len, len * 1.1, .025 * 2.2); });
+  },
+  // 볼파이트 효과음 엔진의 소리를 꺼내서 틂 (처음 한 번만 만들고 저장)
+  bfb: {}, bft: {},
+  bf(k, vol = 1) {
+    if (this.quiet || typeof SFXE === 'undefined' || !SFXE.D[k]) return; const c = this.o(); if (!c) return;
+    const t = c.currentTime, d = SFXE.D[k]; if (t - (this.bft[k] || -9) < (d.gap || 0)) return; this.bft[k] = t;
+    let b = this.bfb[k]; if (!b) { const x = SFXE.render(k, 0); if (!x || !x.length) return; b = this.bfb[k] = c.createBuffer(1, x.length, SFXE.SR); b.getChannelData(0).set(x); }
+    const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; s.playbackRate.value = 1 + (Math.random() * 2 - 1) * (d.jit || 0); g.gain.value = d.vol * vol; s.connect(g); g.connect(this.master); s.start();
   },
   async load(k) {
     if (this.bufs[k]) return this.bufs[k];

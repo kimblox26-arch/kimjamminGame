@@ -14,7 +14,17 @@ cd tikpaball && python3 -m http.server 8080   →  http://localhost:8080
   - **공 스킬 제작 / 다른 사람 스킬 보기**
 - **하단 목록**: 랭킹 · 영상(녹화·편집·업로드) · 만들기 · 홈 · 프로필. 틱볼 박스 기능을 그대로 옮겨 왔어요.
 
+## 스타일 · 소리
+- 볼파이트와 같은 디자인이에요: 흰 바탕, 검은 테두리, 각진 회색 버튼, 초록 시작 버튼, 회색 선 아이콘, 볼파이트 글꼴(Noto Sans KR · Jua · IBM Plex Sans KR).
+- 소리도 볼파이트 것을 써요: 버튼 '띵', 알림음, 승리 팡파르, 타격음은 `js/sfxe.js`(볼파이트 효과음 엔진을 그대로 옮긴 것)에서 나와요.
+- 메인(홈)과 프로필은 새 디자인이에요: 경기장 상자 안에서 프로필 공이 튀는 메인, 전적 표, 테두리 카드형 프로필.
+
+## 안드로이드 앱 (APK)
+- 만든 파일: `apk/tikpaball.apk` — 게임 파일이 앱 안에 들어 있어서 인터넷 없이도 열려요(온라인 대전·글꼴은 인터넷 필요).
+- 다시 만들기(Ubuntu): `sudo apt-get install aapt zipalign apksigner dalvik-exchange android-sdk-platform-23` 후 `android/build-apk.sh`
+- `android/tikpaball.keystore`는 업데이트 설치용 서명 열쇠예요. 지우면 새 APK를 덮어 설치할 수 없어요(지우고 다시 깔면 앱 안 기록이 사라져요).
+- 앱에서는 영상 파일 저장(다운로드)이 안 돼요.
+
 ## 알아둘 점
 - 저장 공간은 틱볼 박스와 따로 써요(`tpb_` 키, `tikpaball` IndexedDB). 그래서 예전 틱볼 박스 계정은 새로 가입해야 해요.
 - 볼파이트의 계정·볼·상점 기록은 볼파이트 안에 따로 저장돼요.
-- 안드로이드 APK는 옮겨 오지 않았어요.

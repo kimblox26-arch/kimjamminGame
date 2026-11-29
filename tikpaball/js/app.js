@@ -174,36 +174,77 @@ function switchTab(el, t, first) {
   requestAnimationFrame(() => { const b = $(`.tabbar [data-t="${t}"]`, el), ind = $('.tb-ind', el); if (b && ind) ind.style.transform = `translateX(${b.offsetLeft + b.offsetWidth / 2 - 14}px)`; });
 }
 
-// 홈
+// 홈 = 메인 화면 (볼파이트처럼: 흰 바탕 · 검은 테두리 · 각진 버튼)
 TAB_R.home = page => {
-  const u = me(), eq = loadout(u), recs = D.recs.filter(r => r.uid === u.uid).slice(0, 3);
+  const u = me(), eq = loadout(u), recs = D.recs.filter(r => r.uid === u.uid).slice(0, 4);
   const shared = Object.values(D.skills).filter(s => s.shared && s.owner !== u.uid && D.users[s.owner] && !D.users[s.owner].banned).length;
-  page.innerHTML = `<div class="ph hm"><div class="banner"><div class="banner-media"></div></div>
-    <button class="glass pen" data-edit>${ic('pencil', 20)}</button>${isDev(u) ? `<button class="glass menu-btn" data-mail>${ic('mail', 21)}${unreadMail() ? `<em class="mail-n">${unreadMail()}</em>` : ''}</button>` : ''}
-    <div class="home-prof">${avImg(u, 'av-sq')}<div class="hp-name">${nameHTML(u)}</div><div class="hp-id">@${esc(u.handle)}</div>
-      <div class="hm-chips"><span>${ic('trophy', 14)} <b>${u.wins}</b>승</span><span>${COIN} <b>${coinText(u)}</b></span><span class="hm-on"><i class="dot"></i> <b>${LIVE.online()}</b>명 접속 중</span></div></div></div>
-    <div class="home-body">
-      <div class="hm-hero"><h2 class="logo hm-logo">${[...T].map((c, i) => `<span class="${i === 0 ? 'lg-a' : ''}">${esc(c)}</span>`).join('')}</h2><small>무엇을 할까요?</small></div>
-      <button class="play-card fight-card" id="hm-fight"><span class="fc-balls"><i></i><i></i><i></i></span><span class="pc-txt"><b>볼파이트</b><small>캐릭터 공 대전 · 1대1 · 2대2 · 보스전${u.fights ? ` · ${u.fights}판 함` : ''}</small></span><span class="pc-go">${ic('play', 22)}</span></button>
-      <button class="play-card" id="hm-play"><canvas class="pc-cv"></canvas><span class="pc-txt"><b>실시간 대결</b><small>내 스킬 공으로 지금 접속한 사람과 대결</small></span><span class="pc-go">${ic('play', 22)}</span></button>
-      <div class="hm-tiles"><button class="tile" id="hm-sk">${ic('flask', 24)}<b>공 스킬 제작</b><small>${eq.length ? eq.map(s => esc(s.name)).join(' · ') : '장착한 스킬 없음'}</small></button>
-        <button class="tile" id="hm-sh">${ic('users', 24)}<b>다른 사람 스킬 보기</b><small>공개된 스킬 ${shared}개</small></button></div>
-      ${recs.length ? `<div class="hm-sec"><b>최근 대결</b><button data-more>전체 보기</button></div><div class="hm-recs">${recs.map(r => { const o = D.users[r.opp]; return `<button class="hm-rec" data-rec="${r.id}"><img src="${r.thumb}" alt=""><span class="wl ${r.win ? 'w' : 'l'}">${r.win ? '승' : '패'}</span><small>${r.practice ? 'AI 연습' : 'vs ' + esc(o ? o.nick : '?')}</small></button>`; }).join('')}</div>` : ''}
-    </div>`;
-  mountBanner($('.ph', page), u);
-  const stopAnim = boxAnim($('.pc-cv', page));
-  const onLive = () => { const b = $('.hm-on b', page); if (b) b.textContent = LIVE.online(); };
+  const games = (u.wins || 0) + (u.losses || 0), rate = games ? Math.round(u.wins / games * 100) + '%' : '-';
+  page.innerHTML = `<div class="hm2">
+    <div class="hm2-top"><button class="hm2-me" data-prof>${avImg(u, 'hm2-av')}<span class="hm2-who"><b>${nameHTML(u)}</b><small>@${esc(u.handle)}</small></span></button>
+      <span class="bf-pill" title="코인">${COIN}<b>${coinText(u)}</b></span>
+      ${isDev(u) ? `<button class="hm2-ic" data-mail aria-label="메일">${ic('mail', 24)}${unreadMail() ? '<em class="hm2-dot"></em>' : ''}</button>` : ''}
+      <button class="hm2-ic" data-set aria-label="설정">${ic('sliders', 24)}</button></div>
+    <h1 class="hm2-logo">${[...T].map((c, i) => `<span style="--d:${i * .08}s">${esc(c)}</span>`).join('')}</h1>
+    <div class="hm2-arena"><canvas class="hm2-cv"></canvas><span class="hm2-mode">메인</span><span class="hm2-on"><i></i><b>${LIVE.online()}</b>명 접속 중</span></div>
+    <div class="hm2-btns"><button class="bf-start" id="hm-fight">볼파이트 ${ic('play', 18)}</button><button class="bf-gray" id="hm-play">실시간 대결</button></div>
+    <div class="bf-sec">내 전적</div>
+    <div class="bf-grid4"><div><b>${games}</b><small>판</small></div><div><b>${u.wins || 0}</b><small>승</small></div><div><b>${u.losses || 0}</b><small>패</small></div><div><b>${rate}</b><small>승률</small></div></div>
+    <div class="bf-rows"><div class="bf-row"><span>볼파이트</span><b>${u.fights || 0}판</b></div></div>
+    <div class="bf-sec">공 스킬</div>
+    <div class="hm2-two"><button class="bf-box" id="hm-sk">${ic('flask', 22)}<b>공 스킬 제작</b><small>${eq.length ? eq.map(s => esc(s.name)).join(' · ') : '장착한 스킬 없음'}</small></button>
+      <button class="bf-box" id="hm-sh">${ic('users', 22)}<b>다른 사람 스킬</b><small>공개된 스킬 ${shared}개</small></button></div>
+    ${recs.length ? `<div class="bf-sec">최근 대결 <button class="bf-mini" data-more>전체 보기</button></div><div class="hm2-recs">${recs.map(r => { const o = D.users[r.opp]; return `<button class="hm2-rec" data-rec="${r.id}"><img src="${r.thumb}" alt=""><span class="wl ${r.win ? 'w' : 'l'}">${r.win ? '승' : '패'}</span><small>${r.practice ? 'AI 연습' : 'vs ' + esc(o ? o.nick : '?')}</small></button>`; }).join('')}</div>` : ''}
+    <div class="hm2-foot"><span>내 아이디 ${esc(u.handle)}</span><span>${esc(T)}</span></div>
+  </div>`;
+  const stopAnim = arenaAnim($('.hm2-cv', page), [u, ...Object.values(D.users).filter(x => x.uid !== u.uid && !x.banned).slice(0, 3)]);
+  const onLive = () => { const b = $('.hm2-on b', page); if (b) b.textContent = LIVE.online(); };
   document.addEventListener('livechange', onLive);
   page._leave = () => { stopAnim(); document.removeEventListener('livechange', onLive); };
-  $('[data-edit]', page).onclick = () => go('edit');
+  $('[data-prof]', page).onclick = () => switchTab(page.closest('.screen'), 'profile');
+  $('[data-set]', page).onclick = () => go('settings');
   const mb = $('[data-mail]', page); if (mb) mb.onclick = () => go('mailbox');
   $('#hm-play', page).onclick = () => go('match', {}, 'zoom');
   $('#hm-fight', page).onclick = () => go('fight', {}, 'zoom');
   $('#hm-sk', page).onclick = () => go('skills');
   $('#hm-sh', page).onclick = () => go('shared');
-  const more = $('[data-more]', page); if (more) more.onclick = () => go('create');
+  const more = $('[data-more]', page); if (more) more.onclick = () => { page.closest('.screen')._p.pt = 'recs'; switchTab(page.closest('.screen'), 'profile'); };
   $$('[data-rec]', page).forEach(b => b.onclick = () => { const r = D.recs.find(z => z.id === b.dataset.rec); if (r) go('upload', { key: r.key, kind: 'video' }); });
 };
+// 메인 화면 경기장: 검은 테두리 상자 안에서 프로필 공들이 튀어요 (볼파이트 경기장처럼)
+function arenaAnim(cv, users) {
+  const x = cv.getContext('2d'), DPR = Math.min(2, window.devicePixelRatio || 1); let W = 0, raf = 0, last = performance.now();
+  const cols = ['#3b82f6', '#ef4444', '#22a447', '#f59e0b'];
+  const balls = users.slice(0, 4).map((u, i) => {
+    const im = new Image(); im.src = avatarSrc(u);
+    return { im, c: cols[i], x: .25 + .5 * (i % 2), y: .3 + .4 * (i >> 1), vx: (i % 2 ? -1 : 1) * (.32 + i * .04), vy: (i >> 1 ? -1 : 1) * (.27 + i * .03), s: 1 };
+  });
+  if (balls.length < 2) balls.push({ im: null, c: cols[1], x: .7, y: .65, vx: -.3, vy: -.36, s: 1 });
+  const f = now => {
+    const dt = Math.min(.033, (now - last) / 1000); last = now;
+    const w = cv.clientWidth; if (w && w !== W) { W = w; cv.width = cv.height = Math.round(w * DPR); }
+    if (!W) { raf = requestAnimationFrame(f); return; }
+    const S = cv.width, r = .085; x.clearRect(0, 0, S, S);
+    for (const b of balls) {
+      b.x += b.vx * dt; b.y += b.vy * dt;
+      if (b.x < r) { b.x = r; b.vx = Math.abs(b.vx); b.s = .8; } else if (b.x > 1 - r) { b.x = 1 - r; b.vx = -Math.abs(b.vx); b.s = .8; }
+      if (b.y < r) { b.y = r; b.vy = Math.abs(b.vy); b.s = .8; } else if (b.y > 1 - r) { b.y = 1 - r; b.vy = -Math.abs(b.vy); b.s = .8; }
+      b.s += (1 - b.s) * .2;
+    }
+    for (let i = 0; i < balls.length; i++) for (let j = i + 1; j < balls.length; j++) {
+      const a = balls[i], c = balls[j], dx = c.x - a.x, dy = c.y - a.y, d = Math.hypot(dx, dy);
+      if (d < r * 2 && d > 0) { const nx = dx / d, ny = dy / d, va = a.vx * nx + a.vy * ny, vc = c.vx * nx + c.vy * ny; if (va - vc > 0) { a.vx += (vc - va) * nx; a.vy += (vc - va) * ny; c.vx += (va - vc) * nx; c.vy += (va - vc) * ny; a.s = c.s = .85; } }
+    }
+    for (const b of balls) {
+      const R = r * S * b.s; x.save(); x.translate(b.x * S, b.y * S);
+      x.beginPath(); x.arc(0, 0, R, 0, 7); x.fillStyle = '#fff'; x.fill(); x.save(); x.clip();
+      if (b.im && b.im.complete && b.im.naturalWidth) x.drawImage(b.im, -R, -R, R * 2, R * 2);
+      x.restore(); x.lineWidth = Math.max(2, S * .012); x.strokeStyle = b.c; x.stroke(); x.restore();
+    }
+    raf = requestAnimationFrame(f);
+  };
+  raf = requestAnimationFrame(f);
+  return () => cancelAnimationFrame(raf);
+}
 
 // 랭킹: 빈 자리는 '없음'
 TAB_R.rank = page => {
@@ -237,15 +278,16 @@ TAB_R.feed = page => renderFeedTab(page);
 function profileView(root, x, self) {
   const u = me(), posts = D.posts.filter(p => p.uid === x.uid), subbed = x.subs.includes(u.uid), hideF = !self && x.hideFollow, locked = !self && x.private;
   const tabs = self ? [['posts', 'grid'], ['recs', 'lock'], ['saved', 'bookmark'], ['liked', 'heart']] : [['posts', 'grid']];
-  root.innerHTML = `<div class="ph tk"><div class="banner"><div class="banner-media"></div></div>
-    ${self ? `<button class="glass pen" data-edit>${ic('pencil', 20)}</button><button class="glass menu-btn" data-menu>${ic('menu', 22)}</button>` : `<button class="glass pen" data-back>${ic('back', 22)}</button><button class="glass menu-btn" data-more>${ic('dots', 22)}</button>`}
-    <div class="tk-info"><div class="tk-left"><h1>${nameHTML(x)}</h1><div class="tk-id">@${esc(x.handle)}</div>
-      <div class="tk-stats"><div><b>${hideF ? '-' : fmtN(x.following.length)}</b><small>구독중</small></div><div><b>${hideF ? '-' : fmtN(x.subs.length)}</b><small>구독자</small></div><div><b>${fmtN(userLikes(x))}</b><small>좋아요</small></div></div></div>
-      ${avImg(x, 'tk-av')}</div>
-    <div class="tk-bio">${esc(x.bio || '').replace(/\n/g, '<br>')}</div>
-    ${self ? '' : `<div class="tk-acts"><button class="btn-sub ${subbed ? 'on' : ''}" data-sub>${subbed ? '구독중' : '구독'}</button><button class="btn-ghost dark" data-rep>${ic('flag', 16)} 신고</button>${isDev(u) ? `<button class="btn-ghost dark" data-verify>${ic('check', 16)} ${x.verified ? '인증 빼기' : '인증 주기'}</button><button class="btn-ghost dark" data-ban>${ic('ban', 16)} 밴</button>` : ''}</div>`}</div>
-    <div class="ptabs">${tabs.map(([k, i]) => `<button data-pt="${k}" class="pt-${k}">${ic(i, 24)}</button>`).join('')}<i class="pt-ind" style="width:${100 / tabs.length}%"></i></div><div class="pgrid"></div>`;
-  mountBanner($('.ph', root), x);
+  const games = (x.wins || 0) + (x.losses || 0);
+  root.innerHTML = `<div class="pf2">
+    <div class="pf2-bar">${self ? `<button class="bf-sq" data-edit aria-label="프로필 편집">${ic('pencil', 20)}</button>` : `<button class="bf-sq" data-back aria-label="뒤로">${ic('back', 20)}</button>`}<b>프로필</b>${self ? `<button class="bf-sq" data-menu aria-label="메뉴">${ic('menu', 20)}</button>` : `<button class="bf-sq" data-more aria-label="더 보기">${ic('dots', 20)}</button>`}</div>
+    <div class="pf2-card"><div class="pf2-ban"><div class="banner"><div class="banner-media"></div></div></div>
+      <div class="pf2-head">${avImg(x, 'pf2-av')}<div class="pf2-nm"><div class="pf2-name">${nameHTML(x)}</div><div class="pf2-id">@${esc(x.handle)} <button class="bf-mini" data-copy>복사</button></div></div></div>
+      <div class="pf2-bio">${esc(x.bio || (self ? '자기소개를 적어 보세요' : '')).replace(/\n/g, '<br>')}</div>
+      <div class="bf-grid4 pf2-st"><div><b>${hideF ? '-' : fmtN(x.following.length)}</b><small>구독중</small></div><div><b>${hideF ? '-' : fmtN(x.subs.length)}</b><small>구독자</small></div><div><b>${fmtN(userLikes(x))}</b><small>좋아요</small></div><div><b>${x.wins || 0}</b><small>승 / ${games}판</small></div></div>
+      ${self ? `<div class="pf2-acts"><button class="bf-gray" data-edit>프로필 편집</button><button class="bf-wbtn" data-copy>틱톡 링크 복사</button></div>` : `<div class="pf2-acts"><button class="${subbed ? 'bf-wbtn' : 'bf-start'} sm" data-sub>${subbed ? '구독중' : '구독'}</button><button class="bf-wbtn" data-rep>${ic('flag', 16)} 신고</button>${isDev(u) ? `<button class="bf-wbtn" data-verify>${ic('check', 16)} ${x.verified ? '인증 빼기' : '인증 주기'}</button><button class="bf-red" data-ban>${ic('ban', 16)} 밴</button>` : ''}</div>`}</div>
+    <div class="ptabs pf2-tabs">${tabs.map(([k, i]) => `<button data-pt="${k}" class="pt-${k}">${ic(i, 22)}</button>`).join('')}<i class="pt-ind" style="width:${100 / tabs.length}%"></i></div><div class="pgrid"></div></div>`;
+  mountBanner($('.pf2-ban', root), x);
   const grid = $('.pgrid', root);
   const setPT = k => {
     root._pt = k; const i = tabs.findIndex(t => t[0] === k);
@@ -263,6 +305,7 @@ function profileView(root, x, self) {
     const g = e.target.closest('[data-p]'); if (g) return go('viewer', { ids: grid._ids, start: g.dataset.p });
     const r = e.target.closest('[data-rec]'); if (r) { const rc = D.recs.find(z => z.id === r.dataset.rec); return go('upload', { key: rc.key, kind: 'video' }); }
     if (e.target.closest('[data-edit]')) return go('edit');
+    if (e.target.closest('[data-copy]')) return navigator.clipboard.writeText(`tiktok.com/@${x.handle}`).then(() => toast('링크를 복사했어요'), () => toast('복사하지 못했어요'));
     if (e.target.closest('[data-menu]')) return sheet('', [{ label: '설정', fn: () => go('settings') }, { label: '로그아웃', danger: true, fn: logout }]);
     if (e.target.closest('[data-verify]')) return verifyModal(x.handle, () => profileView(root, x, self));
     if (e.target.closest('[data-sub]')) { toggleSub(x); return profileView(root, x, self); }
@@ -271,7 +314,7 @@ function profileView(root, x, self) {
   };
   setPT(root._pt || 'posts');
 }
-TAB_R.profile = page => { page.classList.add('light-page'); profileView(page, me(), true); };
+TAB_R.profile = page => { page.classList.add('light-page'); const sc = page.closest('.screen'); if (sc && sc._p.pt) { page._pt = sc._p.pt; delete sc._p.pt; } profileView(page, me(), true); };
 screen('user', (el, p) => { const x = D.users[p.uid]; el.classList.add('light-page'); el.innerHTML = '<div class="scroll"></div>'; if (!x) return back(); if (x.uid === me().uid) return profileView($('.scroll', el), x, true); profileView($('.scroll', el), x, false); });
 async function logout() { if (await ask('로그아웃 할까요?', '로그아웃', true)) { setSession(null); LIVE.hello(null); toast('로그아웃했어요'); reset('auth', {}, 'fade'); } }
 
@@ -329,7 +372,7 @@ screen('field', (el, p) => {
 
 // 볼파이트: 캐릭터 공 대전 (fight/ 폴더의 게임을 화면 안에 띄워요)
 screen('fight', el => {
-  el.innerHTML = `<div class="fight"><div class="fight-bar"><button class="icon-btn" data-back>${ic('back')}</button><b class="fight-t">볼파이트</b><span></span></div>
+  el.innerHTML = `<div class="fight"><div class="fight-bar"><button class="bf-sq" data-back aria-label="메인으로">${ic("back", 20)}</button><b class="fight-t">볼파이트</b><span></span></div>
     <iframe class="fight-fr" src="fight/index.html" title="볼파이트" allow="autoplay; fullscreen; camera; microphone; clipboard-write"></iframe></div>`;
   const onMsg = e => {
     if (e.source !== $('.fight-fr', el).contentWindow || !e.data || e.data.tpb !== 'over') return;
