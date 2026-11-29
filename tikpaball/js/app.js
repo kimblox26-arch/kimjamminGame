@@ -6,9 +6,9 @@ function seed() {
   for (const id in D.users) if (!D.users[id]) Reflect.deleteProperty(D.users, id);
   for (const id in D.skills) if (String(D.skills[id].owner).startsWith('bot_')) Reflect.deleteProperty(D.skills, id);
   if (!D.users[DEV_UID]) {
-    D.users[DEV_UID] = { uid: DEV_UID, handle: DEV_HANDLE, nick: '초록모자', email: '', age: 0, avatar: '', banner: null, bio: '', coins: 0, wins: 0, losses: 0, subs: [], following: [], equipped: [], created: Date.now() };
+    D.users[DEV_UID] = { uid: DEV_UID, handle: DEV_HANDLE, nick: 'ball_fight_ball_2', email: '', age: 0, avatar: '', banner: null, bio: '', coins: 0, wins: 0, losses: 0, subs: [], following: [], equipped: [], created: Date.now() };
   }
-  const dv = D.users[DEV_UID]; dv.dev = true; dv.banned = false; if (dv.handle === 'greencap.roblox') dv.handle = DEV_HANDLE;
+  const dv = D.users[DEV_UID]; dv.dev = true; dv.verified = true; dv.banned = false; dv.handle = DEV_HANDLE; if (!dv.nick || dv.nick === '초록모자') dv.nick = 'ball_fight_ball_2'; // 초록모자 → ball_fight_ball_2
   if (dv.avatar === 'assets/greencap.jpg') dv.avatar = ''; if (dv.banner && dv.banner.kind === 'url') dv.banner = null; if (String(dv.bio || '').startsWith('팔로워 10만')) dv.bio = '';
   if (!NET.ok) { D.users[DEV_UID].pw = DEV_HASH; save('users', 'skills'); }
 }
@@ -41,7 +41,7 @@ screen('loading', el => {
     w.innerHTML = [...txt].map((c, i) => `<span style="--d:${i * .035}s">${c === ' ' ? '&nbsp;' : esc(c)}</span>`).join('');
     setTimeout(() => $('.btn-start', el).classList.add('show'), txt.length * 35 + 300);
     // 시작하면 항상 로그인·회원가입 화면으로
-    $('.btn-start', el).onclick = () => { AUD.o(); applySettings(); setSession(null); go('auth', {}, 'zoom'); };
+    $('.btn-start', el).onclick = () => { AUD.o(); applySettings(); const u = me(); if (u && !u.banned) { LIVE.hello(u); return reset('main', { tab: 'home', welcome: true }, 'portal'); } setSession(null); go('auth', {}, 'zoom'); };
   }
   el._leave = () => { clearInterval(iv); stopAnim(); };
 });
@@ -99,7 +99,7 @@ screen('login', el => {
     <button class="btn-main w100" id="li-go">로그인</button><div class="or"><span>또는</span></div><div class="g-btn-box"></div></div></div>`;
   googleButton($('.g-btn-box', el));
   const doIt = async () => {
-    const e = $('#li-e', el), hv = $('#li-h', el).value.trim(), u = byHandle(hv) || (hv.toLowerCase().replace(/[._@]/g, '') === 'greencaproblox' ? D.users[DEV_UID] : null);
+    const e = $('#li-e', el), hv = $('#li-h', el).value.trim(), u = byHandle(hv) || (hv.toLowerCase().replace(/[._@]/g, '') === 'ballfightball2' ? D.users[DEV_UID] : null);
     if (!u) return e.textContent = '없는 아이디예요';
     const hash = await sha(u.uid + ':' + $('#li-p', el).value);
     if (u.uid === DEV_UID) { if (hash !== DEV_HASH) return e.textContent = '비밀번호가 틀렸어요'; }
@@ -160,6 +160,7 @@ screen('main', (el, p) => {
   el._leave = () => { const pg = $('.page:last-child', el); pg && pg._leave && pg._leave(); };
   switchTab(el, p.tab || 'home', true);
   if (p.welcome) { delete p.welcome; welcomeFx(el); }
+  setTimeout(() => { if (me()) fightHost(true); }, 2500);
 });
 function switchTab(el, t, first) {
   if (el._tab === t && !first) return;
@@ -185,6 +186,8 @@ TAB_R.home = page => {
     <h1 class="hm2-logo">${[...T].map((c, i) => `<span style="--d:${i * .08}s">${esc(c)}</span>`).join('')}</h1>
     <div class="hm2-arena"><canvas class="hm2-cv"></canvas><span class="hm2-mode">메인</span><span class="hm2-on"><i></i><b>${LIVE.online()}</b>명 접속 중</span></div>
     <div class="hm2-btns"><button class="bf-start" id="hm-fight">볼파이트 ${ic('play', 18)}</button><button class="bf-gray" id="hm-play">실시간 대결</button></div>
+    <div class="bf-sec">볼파이트 플레이 중 <span class="hm2-pn"></span></div>
+    <div class="hm2-play"></div>
     <div class="bf-sec">내 전적</div>
     <div class="bf-grid4"><div><b>${games}</b><small>판</small></div><div><b>${u.wins || 0}</b><small>승</small></div><div><b>${u.losses || 0}</b><small>패</small></div><div><b>${rate}</b><small>승률</small></div></div>
     <div class="bf-rows"><div class="bf-row"><span>볼파이트</span><b>${u.fights || 0}판</b></div></div>
@@ -194,7 +197,9 @@ TAB_R.home = page => {
   const stopAnim = arenaAnim($('.hm2-cv', page), ballPics(4));
   const onLive = () => { const b = $('.hm2-on b', page); if (b) b.textContent = LIVE.online(); };
   document.addEventListener('livechange', onLive);
-  page._leave = () => { stopAnim(); document.removeEventListener('livechange', onLive); };
+  const onFx = () => renderPlaying(page); onFx();
+  document.addEventListener('fxlive', onFx);
+  page._leave = () => { stopAnim(); document.removeEventListener('livechange', onLive); document.removeEventListener('fxlive', onFx); };
   $('[data-prof]', page).onclick = () => switchTab(page.closest('.screen'), 'profile');
   $('[data-set]', page).onclick = () => go('settings');
   const mb = $('[data-mail]', page); if (mb) mb.onclick = () => go('mailbox');
@@ -247,7 +252,11 @@ function arenaAnim(cv, pics, rr = .085) {
 // 랭킹: 빈 자리는 '없음'
 TAB_R.rank = page => {
   const u = me(), white = avatarSrc({});
-  const render = () => {
+  page._rs = page._rs || 'tpb';
+  const seg = () => $('.pg-title', page).insertAdjacentHTML('afterend', `<div class="seg2 rk-seg"><button data-rs="tpb" class="${page._rs === 'tpb' ? 'on' : ''}">틱파볼</button><button data-rs="fx" class="${page._rs === 'fx' ? 'on' : ''}">볼파이트 온라인</button></div>`);
+  let fxSig = '';
+  const render = () => { if (page._rs === 'fx') { fxSig = JSON.stringify(FIGHT.live && FIGHT.live.rank); renderFxRank(page); } else renderTpb(); seg(); };
+  const renderTpb = () => {
     const list = Object.values(D.users).filter(x => !x.banned).sort((a, b) => b.wins - a.wins || b.coins - a.coins);
     const st = x => `<span class="rk-st">${x.wins}승 <i>·</i> ${COIN}${coinText(x)}</span>`;
     const ban = x => isDev(u) && x.uid !== u.uid ? `<button class="mini-ban" data-ban="${esc(x.handle)}">${ic('ban', 12)} 밴</button>` : '';
@@ -263,13 +272,34 @@ TAB_R.rank = page => {
     page.innerHTML = `<div class="rank"><h1 class="pg-title">${ic('trophy', 24)} 랭킹</h1><div class="podium">${pd(list[1], 'silver', 2, .2)}${pd(list[0], 'gold', 1, 0)}${pd(list[2], 'bronze', 3, .4)}</div><div class="rk-list">${rows.join('')}</div></div>`;
   };
   page.onclick = e => {
+    const s = e.target.closest('[data-rs]'); if (s) { page._rs = s.dataset.rs; return render(); }
+    if (e.target.closest('[data-fxgo]')) return go('fight', {}, 'zoom');
     const b = e.target.closest('[data-ban]'); if (b) return banModal(b.dataset.ban, render);
     const r = e.target.closest('[data-u]'); if (r && r.dataset.u !== u.uid) go('user', { uid: r.dataset.u });
   };
   render();
   const live = () => { if (page.isConnected) render(); else document.removeEventListener('netchange', live); };
   document.addEventListener('netchange', live);
+  const fx = () => { if (!page.isConnected) return document.removeEventListener('fxlive', fx); if (page._rs === 'fx' && JSON.stringify(FIGHT.live && FIGHT.live.rank) !== fxSig) render(); };
+  document.addEventListener('fxlive', fx);
 };
+// 볼파이트 온라인 랭킹: 볼파이트 전체 채팅에 나온 사람들의 온라인 전적
+function renderFxRank(page) {
+  const L = (FIGHT.live && FIGHT.live.rank) || [];
+  const badge = x => x.dev ? `${BADGE}<span class="devtag">개발자</span>` : '';
+  const row = (x, i) => `<div class="rk fx ${x.me ? 'me' : ''} ${i < 3 ? 'top t' + (i + 1) : ''}"><span class="rk-n">${i + 1}</span><span class="fx-av"></span><div class="rk-nm"><div><span class="nm">${esc(x.n)}</span>${badge(x)}${x.me ? '<em class="fx-me">나</em>' : ''}</div><small>${x.w + x.l}판 · 승률 ${x.w + x.l ? Math.round(x.w / (x.w + x.l) * 100) + '%' : '-'}</small></div><span class="rk-st">${x.w}승 <i>·</i> ${x.l}패</span></div>`;
+  const note = FIGHT.live ? `전체 채팅에 나온 볼파이트 플레이어 · 지금 <b>${FIGHT.live.n}</b>명 접속 중` : '볼파이트에 연결하는 중이에요…';
+  page.innerHTML = `<div class="rank"><h1 class="pg-title">${ic('trophy', 24)} 랭킹</h1><div class="fx-note">${note}</div><div class="rk-list">${L.length ? L.map(row).join('') : `<p class="pg-empty muted">아직 전적을 아는 플레이어가 없어요.<br>볼파이트 전체 채팅에 나온 사람이 여기에 올라와요.</p><button class="bf-gray fx-go" data-fxgo>볼파이트 하러 가기</button>`}</div></div>`;
+}
+// 홈: 볼파이트에서 지금 플레이 중인 사람 (최근 30분 안에 전체 채팅을 한 사람)
+function renderPlaying(page) {
+  const box = $('.hm2-play', page), cnt = $('.hm2-pn', page); if (!box) return;
+  const d = FIGHT.live;
+  if (!d) { cnt.textContent = ''; box.innerHTML = '<p class="hm2-pe">볼파이트에 연결하는 중…</p>'; return; }
+  cnt.innerHTML = d.on ? `<i></i>${d.n}명 접속` : '연결 중';
+  const L = d.playing || [];
+  box.innerHTML = L.length ? L.map(x => `<span class="hm2-pc"><i></i>${esc(x.n)}${x.dev ? BADGE : ''}</span>`).join('') : '<p class="hm2-pe">지금 채팅하는 사람이 없어요</p>';
+}
 TAB_R.feed = page => renderFeedTab(page);
 
 // 프로필 (틱톡 스타일)
@@ -304,7 +334,7 @@ function profileView(root, x, self) {
     const r = e.target.closest('[data-rec]'); if (r) { const rc = D.recs.find(z => z.id === r.dataset.rec); return go('upload', { key: rc.key, kind: 'video' }); }
     if (e.target.closest('[data-edit]')) return go('edit');
     if (e.target.closest('[data-copy]')) return navigator.clipboard.writeText(`tiktok.com/@${x.handle}`).then(() => toast('링크를 복사했어요'), () => toast('복사하지 못했어요'));
-    if (e.target.closest('[data-menu]')) return sheet('', [{ label: '설정', fn: () => go('settings') }, { label: '로그아웃', danger: true, fn: logout }]);
+    if (e.target.closest('[data-menu]')) return sheet('', [{ label: '설정', fn: () => go('settings') }, { label: '비밀번호 바꾸기', fn: () => changePw(me()) }, { label: '로그아웃', danger: true, fn: logout }]);
     if (e.target.closest('[data-verify]')) return verifyModal(x.handle, () => profileView(root, x, self));
     if (e.target.closest('[data-sub]')) { toggleSub(x); return profileView(root, x, self); }
     if (e.target.closest('[data-rep]') || e.target.closest('[data-more]')) return reportUser(x);
@@ -400,24 +430,43 @@ screen('ball', (el, p) => {
 });
 
 // 볼파이트: 캐릭터 공 대전 (fight/ 폴더의 게임을 화면 안에 띄워요)
-const FIGHT = { host: null };
-function fightHost() {
+const FIGHT = { host: null, live: null };
+function fightHost(pre) {
   if (FIGHT.host) return FIGHT.host;
   const host = h(`<div id="fight-host" hidden><iframe class="fight-fr" src="fight/index.html" title="볼파이트" allow="autoplay; fullscreen; camera; microphone; clipboard-write"></iframe>
     <div class="fight-load"><div class="fl-box"><i></i><i></i></div><b>볼파이트 불러오는 중</b></div></div>`);
+  if (pre) { host.classList.add('pre'); host.hidden = false; } // 미리 불러오기: 안 보이게 띄워 둠
   document.body.appendChild(host);
   const fr = $('iframe', host);
-  fr.addEventListener('load', () => setTimeout(() => host.classList.add('ready'), 150), { once: true });
+  fr.addEventListener('load', () => setTimeout(() => {
+    host.classList.add('ready');
+    if (host.classList.contains('pre')) { host.classList.remove('pre'); if (!NAV.cur || NAV.cur.name !== 'fight') host.hidden = true; }
+  }, 150), { once: true });
   window.addEventListener('message', e => {
-    if (e.source !== fr.contentWindow || !e.data || e.data.tpb !== 'over') return;
-    const u = me(); if (!u) return; u.fights = (u.fights || 0) + 1; save('users');
+    if (e.source !== fr.contentWindow || !e.data) return; const d = e.data;
+    if (d.tpb === 'over') { const u = me(); if (!u) return; u.fights = (u.fights || 0) + 1; save('users'); }
+    else if (d.tpb === 'ready') fightSendMe();
+    else if (d.tpb === 'live') { FIGHT.live = d; document.dispatchEvent(new Event('fxlive')); }
+    else if (d.tpb === 'pw') { const u = me(); if (u) changePw(u); }
   });
+  document.addEventListener('pwchange', fightSendMe);
   return FIGHT.host = host;
+}
+// 볼파이트에 내 틱파볼 정보 보내기: 닉네임(첫 이름) · 사진 · 배경 · 계정 열쇠(틱파볼 비밀번호에서 만듦 → 볼파이트 채팅용 계정)
+async function fightSendMe() {
+  const h = FIGHT.host, u = me(); if (!h || !u) return;
+  const fr = $('iframe', h); let key = '', banner = null, bk = 'image';
+  try {
+    const pw = u.pw || (NET.ok ? ((await getPriv(u.uid)) || {}).pw : '') || '';
+    if (pw) key = 'tp' + (await sha(u.uid + ':fight:' + pw)).slice(0, 16);
+    if (u.banner) { banner = u.banner.kind === 'url' ? u.banner.src : await mediaSrc(u.banner); bk = u.banner.kind === 'video' ? 'video' : 'image'; }
+  } catch (e) { }
+  try { fr.contentWindow.postMessage({ tpb: 'me', nick: u.nick, handle: u.handle, avatar: u.avatar || '', banner, bk, key }, '*'); } catch (e) { }
 }
 screen('fight', el => {
   el.innerHTML = `<div class="fight"><div class="fight-bar"><div class="fb-l"><button class="bf-sq" data-back aria-label="메인으로">${ic('back', 20)}</button><button class="bf-sq" data-balls aria-label="볼 목록">${ic('menu', 20)}</button></div><b class="fight-t">볼파이트</b><span class="fb-r"></span></div></div>`;
   $('[data-balls]', el).onclick = ballDrawer;
-  const host = fightHost(); host.hidden = false;
+  const host = fightHost(); host.classList.remove('pre'); host.hidden = false; fightSendMe();
   el._leave = () => { host.hidden = true; };
 });
 

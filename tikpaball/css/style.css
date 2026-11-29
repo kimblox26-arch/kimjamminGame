@@ -1095,3 +1095,23 @@ body{font-family:"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif
 .fb-l{display:flex;gap:6px}
 .fb-r{width:78px}
 .fight-t{position:absolute;left:50%;transform:translateX(-50%)}
+
+/* ===== 볼파이트 미리 불러오기 · 플레이 중 · 볼파이트 랭킹 ===== */
+#fight-host.pre{visibility:hidden;pointer-events:none}
+.hm2-pn{display:inline-flex;align-items:center;gap:5px;font:700 12px/1 "Noto Sans KR",sans-serif;color:#555}
+.hm2-pn i{width:8px;height:8px;border-radius:50%;background:var(--bar);box-shadow:0 0 0 3px rgba(47,196,85,.25);animation:pulse 1.4s infinite}
+.hm2-play{display:flex;flex-wrap:wrap;gap:6px;min-height:30px}
+.hm2-pc{display:inline-flex;align-items:center;gap:5px;height:30px;padding:0 10px;border:2px solid var(--ink);background:#fff;font:700 13px/1 "Noto Sans KR",sans-serif;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.hm2-pc i{flex:none;width:7px;height:7px;border-radius:50%;background:var(--bar)}
+.hm2-pc .badge,.hm2-pc svg{width:14px;height:14px}
+.hm2-pe{font-size:13px;color:#888;padding:4px 0}
+.rk-seg{margin:0 16px 12px}
+.rk-seg button{font-weight:700}
+.fx-note{margin:-4px 16px 10px;font-size:12.5px;color:#555;text-align:center}
+.rk.fx .fx-av{flex:none;width:34px;height:34px;border-radius:50%;border:2px solid var(--ink);background:#fff}
+.rk.fx.t1 .fx-av{border-color:#d4a017;box-shadow:0 0 0 2px #ffe08a}
+.rk.fx.t2 .fx-av{border-color:#8a9099;box-shadow:0 0 0 2px #dde2e8}
+.rk.fx.t3 .fx-av{border-color:#b86b2a;box-shadow:0 0 0 2px #f2c9a3}
+.rk.fx.top .rk-n{font-weight:900}
+.fx-me{font-style:normal;margin-left:6px;padding:1px 5px;background:#111;color:#fff;font-size:11px;font-weight:700}
+.fx-go{margin:14px auto 0;width:70%}

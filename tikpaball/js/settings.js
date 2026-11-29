@@ -87,7 +87,7 @@ function changePw(u) {
     if (b !== $('#pw2', m).value) return e.textContent = '새 비밀번호가 서로 달라요';
     u.pw = await sha(u.uid + ':' + b);
     if (NET.ok) setPriv(u.uid, { pw: u.pw, email: u.email || '', age: u.age || 0 }); else save('users');
-    m.close(); toast('비밀번호를 바꿨어요');
+    m.close(); toast('비밀번호를 바꿨어요'); document.dispatchEvent(new Event('pwchange'));
   };
 }
 function verifyModal(handle = '', onDone) {

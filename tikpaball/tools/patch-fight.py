@@ -4,6 +4,7 @@
 #  - 카카오톡 오픈채팅 링크·버튼·안내 문구 없애기
 #  - 회원가입 없애기 (회원가입은 틱파볼 첫 화면에서만): 가입 버튼·가입 안내 창·빨간 점
 #  - 경기가 끝나면 틱파볼(바깥 화면)에 알리기
+import os
 import re
 import sys
 
@@ -53,6 +54,23 @@ s = s[:i] + css + s[i:]
 # 5) 경기가 끝나면 틱파볼에 알림
 old = "function gameOver(){                 // 한 명이 죽으면 게임 종료\n  if(over)return;\n  over=true;"
 rep(old, old + "try{if(window.parent!==window)window.parent.postMessage({tpb:'over',mode:MODE},'*')}catch(_){}")
+
+# 5-1) 만든 사람 표시: 원작 표시는 남기고 틱파볼 만든 사람을 함께
+rep('<div class="credit">created by ball_fight_tiktok</div>', '<div class="credit">created by ball_fight_tiktok · 틱파볼 @ball_fight_ball_2</div>')
+
+# 5-2) 틱파볼 연결: 프로필 사진·배경, 자동 이름·계정(채팅), 접속 인원·랭킹 보내기 (tools/fight-bridge.js)
+bridge = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fight-bridge.js'), encoding='utf-8').read()
+m0 = max(re.finditer(r'<script>([\s\S]*?)</script>', s), key=lambda x: len(x.group(1)))
+s = s[:m0.end(1)] + '\n' + bridge + s[m0.end(1):]
+css2 = ('.tpbhd{position:relative;flex:none;margin:8px 0 2px}'
+        '.tpbbn{height:84px;border:3px solid var(--ink);background:#fff;overflow:hidden}'
+        '.tpbbn img,.tpbbn video{width:100%;height:100%;object-fit:cover;display:block}'
+        '.tpbav{position:relative;width:78px;height:78px;margin:-42px auto 0;border-radius:50%;border:3px solid var(--ink);background:#fff;overflow:hidden}'
+        '.tpbav img{width:100%;height:100%;object-fit:cover;display:block}'
+        '.tpbid{text-align:center;font:700 13px/1 "Noto Sans KR",sans-serif;color:#555;margin-top:6px}'
+        '.upbox .tpbhd{margin-top:12px}')
+i = s.index('</style>')
+s = s[:i] + css2 + s[i:]
 
 # 6) 버벅임 줄이기 ①: 아래쪽 줄 맞춤(footLay)을 0.5초 → 2초마다 (크기·버튼 바뀔 때는 바로 맞춰요)
 rep('setInterval(lay,500)', 'setInterval(lay,2000)')
