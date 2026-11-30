@@ -10391,6 +10391,7 @@ netPaintOnl();netDots();
   // 5-1) 개발자만 채팅에 링크: 링크가 든 말은 관리자 도장을 찍은 '공지'로 보내요.
   //      (보통 채팅은 볼파틱 1 폰들이 링크를 ***로 가려요. 도장 찍힌 공지는 볼파틱 1·2 모두 그대로 보여요 · 80글자까지)
   const ws0 = wcSend;
+  const DEVMARK = '✅ ';
   wcSend = function () {
     try {
       const inp = wcEl && wcEl.querySelector('.wcin'), t = inp ? String(inp.value || '').replace(/\s+/g, ' ').trim() : '';
@@ -10401,14 +10402,18 @@ netPaintOnl();netDots();
         if (!PRES.hub && !(PRES.conn && PRES.conn.open)) { netToast('아직 서버에 연결 중이에요'); return; }
         inp.value = ''; annSend(t); netToast('링크를 공지로 보냈어요'); return;
       }
+      // 개발자 표시: 볼파틱 1은 인증 마크를 못 그려서, 개발자 말 앞에 ✅를 붙여 보내요 (볼파틱 2에서는 ✅ 대신 원래 인증 마크)
+      if (ME && ME.dev && inp && t && !t.startsWith(DEVMARK.trim()) && !(mc && (mc.pi || mc.bad))) inp.value = DEVMARK + t;
     } catch (_) { }
     return ws0.apply(this, arguments);
   };
+  const DEVMARK_RE = /^✅\s?/;
   // 공지 속 링크는 눌러서 열 수 있게 (볼파틱 2 화면에서)
   const URL_RE = /((?:https?:\/\/)?(?:[a-z0-9-]+\.)+(?:com|net|io|kr|me|gg|app|org|dev|link|ly|gd)(?:\/[^\s<]*)?)/gi;
   const linkText = m => { let o = '', i = 0; String(m).replace(URL_RE, (u, _g, at) => { o += E(String(m).slice(i, at)) + '<a class="tpblk" href="' + E(/^https?:/i.test(u) ? u : 'https://' + u) + '" target="_blank" rel="noopener">' + E(u) + '</a>'; i = at + u.length; return u; }); return o + E(String(m).slice(i)); };
   const wl0 = wcLine;
   wcLine = function (x) {
+    if (x && x.k === 'u' && x.dev && typeof x.m === 'string' && DEVMARK_RE.test(x.m)) x = Object.assign({}, x, { m: x.m.replace(DEVMARK_RE, '') });   // 볼파틱 2: ✅는 숨기고 인증 마크로
     if (x && x.k === 'ann') { const tf = new Date(x.t).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }); return '<div class="wcl wcsys"><b>공지</b> ' + linkText(x.m) + '<i>' + tf + '</i></div>'; }
     return wl0(x);
   };
