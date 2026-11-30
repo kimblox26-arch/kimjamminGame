@@ -75,6 +75,7 @@ css2 = ('.tpbhd{position:relative;flex:none;margin:8px 0 2px}'
         # 아래쪽 도움말(캐릭터·상태효과 설명)은 틱파볼의 볼 목록·상태효과 목록으로 옮겨서 숨겨요 · 채팅 버튼은 틱파볼 위쪽 줄로
         '.guide,#guide,.more{display:none!important}.wcbtn{display:none!important}'
         '.tpbvf{width:15px;height:15px;vertical-align:-2px;margin:0 2px 0 3px;flex:none}'
+        '.tpblk{color:#1d5cff;text-decoration:underline;word-break:break-all}.ann .tpblk{color:#7fd1ff}'
         # 볼파틱 2 안: 맨 위 아이콘 줄 숨기고 게임 화면을 위로 (메뉴는 볼파틱 위쪽 줄의 버튼으로)
         'html.tpb-in #prbtn,html.tpb-in #acbtn,html.tpb-in #mlbtn,html.tpb-in #cabtn,html.tpb-in #tvbtn,html.tpb-in #blpill,html.tpb-in #shbtn,html.tpb-in #pnbtn,html.tpb-in .frbtn{display:none!important}'
         'html.tpb-in .stage{align-items:flex-start!important}'

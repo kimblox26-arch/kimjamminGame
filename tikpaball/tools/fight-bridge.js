@@ -122,6 +122,33 @@
   }
   const needSg = () => sgHave() ? '' : '이 폰에 관리자 도장이 없어요';
 
+  // 5-1) 개발자만 채팅에 링크: 링크가 든 말은 관리자 도장을 찍은 '공지'로 보내요.
+  //      (보통 채팅은 볼파틱 1 폰들이 링크를 ***로 가려요. 도장 찍힌 공지는 볼파틱 1·2 모두 그대로 보여요 · 80글자까지)
+  const ws0 = wcSend;
+  wcSend = function () {
+    try {
+      const inp = wcEl && wcEl.querySelector('.wcin'), t = inp ? String(inp.value || '').replace(/\s+/g, ' ').trim() : '';
+      const mc = t ? modCheck(t) : null;
+      if (ME && ME.dev && mc && mc.pi && !mc.bad) {
+        if (!sgHave()) { netToast('링크는 관리자 도장이 있어야 보낼 수 있어요 (개발자 우편함에서 도장 넣기)'); return; }
+        if ([...t].length > 80) { netToast('링크가 든 말은 80글자까지 보낼 수 있어요 (지금 ' + [...t].length + '글자)'); return; }
+        if (!PRES.hub && !(PRES.conn && PRES.conn.open)) { netToast('아직 서버에 연결 중이에요'); return; }
+        inp.value = ''; annSend(t); netToast('링크를 공지로 보냈어요'); return;
+      }
+    } catch (_) { }
+    return ws0.apply(this, arguments);
+  };
+  // 공지 속 링크는 눌러서 열 수 있게 (볼파틱 2 화면에서)
+  const URL_RE = /((?:https?:\/\/)?(?:[a-z0-9-]+\.)+(?:com|net|io|kr|me|gg|app|org|dev|link|ly|gd)(?:\/[^\s<]*)?)/gi;
+  const linkText = m => { let o = '', i = 0; String(m).replace(URL_RE, (u, _g, at) => { o += E(String(m).slice(i, at)) + '<a class="tpblk" href="' + E(/^https?:/i.test(u) ? u : 'https://' + u) + '" target="_blank" rel="noopener">' + E(u) + '</a>'; i = at + u.length; return u; }); return o + E(String(m).slice(i)); };
+  const wl0 = wcLine;
+  wcLine = function (x) {
+    if (x && x.k === 'ann') { const tf = new Date(x.t).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }); return '<div class="wcl wcsys"><b>공지</b> ' + linkText(x.m) + '<i>' + tf + '</i></div>'; }
+    return wl0(x);
+  };
+  const as0 = annShow;
+  annShow = function (m) { as0(m); try { const el = [...document.querySelectorAll('.ann')].pop(); if (el && URL_RE.test(String(m))) { URL_RE.lastIndex = 0; el.innerHTML = '<b>공지</b>' + linkText(String(m).slice(0, 80)); el.style.pointerEvents = 'auto'; } URL_RE.lastIndex = 0; } catch (_) { } };
+
   // 6) 바깥으로 보내기: 접속 인원 · 최근 채팅한 사람(= 플레이 중) · 랭킹 · 안 읽은 채팅/편지
   // 메뉴(맨 위 아이콘 줄) 상태: 빨간 점 · 안 읽은 편지 · 내 볼
   const UI_IDS = ['prbtn', 'frbtn', 'acbtn', 'mlbtn', 'cabtn', 'tvbtn', 'shbtn', 'pnbtn'];
