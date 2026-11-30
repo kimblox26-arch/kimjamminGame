@@ -530,15 +530,39 @@ async function fightSendMe() {
 function fightDots() {
   const b = $('.fb-chat'), d = FIGHT.live; if (!b || !d) return;
   b.classList.toggle('on', !!d.chatOpen); $('em', b).hidden = !d.chatNew;
+  const ui = d.ui || {}, any = FM_ITEMS.some(([id]) => id === 'mlbtn' ? ui.mail > 0 : ui[id]);
+  const mb = $('.fb-menu em'); if (mb) mb.hidden = !any;
+  $$('#fm-panel [data-ui]').forEach(x => {
+    const id = x.dataset.ui, em = $('em', x);
+    if (id === 'mlbtn') { em.hidden = !(ui.mail > 0); em.textContent = ui.mail > 9 ? '9+' : (ui.mail || ''); em.classList.toggle('n', true); }
+    else em.hidden = !ui[id];
+    if (id === 'shbtn' && ui.bl) $('b', x).textContent = `상점 · 볼 ${ui.bl}`;
+  });
 }
 screen('fight', el => {
-  el.innerHTML = `<div class="fight"><div class="fight-bar"><div class="fb-l"><button class="bf-sq" data-back aria-label="메인으로">${ic('back', 20)}</button><button class="bf-sq" data-balls aria-label="볼 목록">${ic('menu', 20)}</button></div><b class="fight-t">볼파이트</b><div class="fb-r"><button class="bf-sq fb-chat" data-chat aria-label="전체 채팅">${ic('comment', 20)}<em hidden></em></button></div></div></div>`;
+  el.innerHTML = `<div class="fight"><div class="fight-bar"><div class="fb-l"><button class="bf-sq" data-back aria-label="메인으로">${ic('back', 20)}</button><button class="bf-sq" data-balls aria-label="볼 목록">${ic('menu', 20)}</button><button class="bf-sq fb-menu" data-fmenu aria-label="메뉴">${ic('apps', 20)}<em hidden></em></button></div><b class="fight-t">볼파이트</b><div class="fb-r"><button class="bf-sq fb-chat" data-chat aria-label="전체 채팅">${ic('comment', 20)}<em hidden></em></button></div></div></div>`;
   $('[data-balls]', el).onclick = ballDrawer;
   $('[data-chat]', el).onclick = () => fightPost({ tpb: 'chat' });
+  $('[data-fmenu]', el).onclick = () => fightMenu();
   fightDots();
   const host = fightHost(); host.classList.remove('pre'); host.hidden = false; fightSendMe();
-  el._leave = () => { host.hidden = true; };
+  el._leave = () => { host.hidden = true; fightMenu(false); };
 });
+// 볼파이트 메뉴: 원래 게임 맨 위 아이콘 줄의 버튼들 (프로필 · 친구 · 업적 · 우편함 · 출석 · 관전 · 상점 · 패치노트)
+const FM_ITEMS = [['prbtn', '프로필', 'user'], ['frbtn', '친구', 'users'], ['acbtn', '업적', 'trophy'], ['mlbtn', '우편함', 'mail'], ['cabtn', '출석', 'check'], ['tvbtn', '관전', 'eye'], ['shbtn', '상점', 'diamond'], ['pnbtn', '패치노트', 'text']];
+function fightMenu(open) {
+  let pn = $('#fm-panel');
+  if (open === undefined) open = !pn;
+  if (!open) { if (pn) { pn.classList.add('out'); pn.id = ''; setTimeout(() => pn.remove(), 200); } $$('.fb-menu').forEach(b => b.classList.remove('on')); return; }
+  if (pn) return;
+  pn = h(`<div id="fm-panel" class="fm-panel">${FM_ITEMS.map(([id, l, i]) => `<button class="fm-it" data-ui="${id}">${ic(i, 22)}<b>${l}</b><em hidden></em></button>`).join('')}</div>`);
+  document.body.appendChild(pn); $$('.fb-menu').forEach(b => b.classList.add('on'));
+  pn.onclick = e => { const b = e.target.closest('[data-ui]'); if (!b) return; fightPost({ tpb: 'ui', id: b.dataset.ui }); fightMenu(false); };
+  fightDots();
+}
+// 메뉴를 연 채로 게임(아래 화면)을 누르면 닫기
+window.addEventListener('blur', () => { if ($('#fm-panel')) setTimeout(() => { if (document.activeElement && document.activeElement.tagName === 'IFRAME') fightMenu(false); }, 0); });
+document.addEventListener('pointerdown', e => { if ($('#fm-panel') && !e.target.closest('#fm-panel,.fb-menu')) fightMenu(false); });
 
 // --- 시작 ---
 window.addEventListener('load', () => {

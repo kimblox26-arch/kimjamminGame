@@ -9,6 +9,7 @@
    - 개발자 편지: 볼파이트 우편함(d.ml)에 관리자 도장을 찍어 보냄 */
 (function () {
   if (window.parent === window) return;
+  document.documentElement.classList.add('tpb-in');   // 볼파틱 2 안: 맨 위 아이콘 줄은 볼파틱 위쪽 줄의 메뉴 버튼으로 (게임 화면이 위로 올라감)
   let ME = null, REC = {}, TB = [], busy = false;
   let SEEN = {}; try { SEEN = JSON.parse(localStorage.getItem('tpbSeen') || '{}') || {}; } catch (_) { }
   let PAID = []; try { PAID = JSON.parse(localStorage.getItem('tpbPaid') || '[]') || []; } catch (_) { }
@@ -98,6 +99,15 @@
   const needSg = () => sgHave() ? '' : '이 폰에 관리자 도장이 없어요';
 
   // 6) 바깥으로 보내기: 접속 인원 · 최근 채팅한 사람(= 플레이 중) · 랭킹 · 안 읽은 채팅/편지
+  // 메뉴(맨 위 아이콘 줄) 상태: 빨간 점 · 안 읽은 편지 · 내 볼
+  const UI_IDS = ['prbtn', 'frbtn', 'acbtn', 'mlbtn', 'cabtn', 'tvbtn', 'shbtn', 'pnbtn'];
+  function uiState() {
+    const o = {};
+    for (const id of UI_IDS) { const e = document.getElementById(id) || document.querySelector('.' + id); o[id] = !!(e && (e.classList.contains('new') || e.classList.contains('noacc'))); }
+    try { o.mail = mlUnread(); } catch (_) { o.mail = 0; }
+    try { o.bl = ((document.querySelector('#blpill .bln') || {}).textContent || '').trim(); } catch (_) { o.bl = ''; }
+    return o;
+  }
   function tick() {
     const now = Date.now(), recent = {};
     let ch = false;
@@ -117,7 +127,7 @@
       tpb: 'live', on: !!(PRES.hub || (PRES.conn && PRES.conn.open)), n: PRES.n | 0,
       playing: Object.values(recent).sort((a, b) => b.t - a.t).slice(0, 20),
       rank: rank.slice(0, 100), me: { id: PID, n: NET.me.name || '', acc: !!ACC },
-      chatNew: !!(wcBtn && wcBtn.classList.contains('new')), chatOpen: wcOpen(), mail, sg: sgHave(),
+      chatNew: !!(wcBtn && wcBtn.classList.contains('new')), chatOpen: wcOpen(), mail, sg: sgHave(), ui: uiState(),
     });
   }
   setInterval(tick, 3000);
@@ -133,6 +143,12 @@
     if (d.tpb === 'me') { ME = d; acct(); try { prRender(); } catch (_) { } tick(); return; }
     if (d.tpb === 'chat') { try { if (wcOpen()) wcHide(); else wcShow(); } catch (_) { } tick(); return; }
     if (d.tpb === 'mail') { try { mlShow(); } catch (_) { } return; }
+    if (d.tpb === 'ui') {   // 볼파틱 메뉴에서 누른 버튼 열기
+      const id = String(d.id || '');
+      if (id === 'pnbtn') { const b = document.getElementById('pnbtn'); if (b) b.click(); }
+      else if (UI_IDS.includes(id)) { uiOpenT = 0; uiOpen(id); }
+      setTimeout(tick, 300); return;
+    }
     if (d.tpb === 'sync') { try { cldSync(false); } catch (_) { } return; }
     // 볼파틱 1 기록 가져오기: 아이디 + 옮기기 코드(= 그 계정 비밀번호)로 로그인 → 이 폰이 그 아이디가 됨
     if (d.tpb === 'v1in') {
