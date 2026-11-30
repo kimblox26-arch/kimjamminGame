@@ -6,6 +6,9 @@ cd "$(dirname "$0")"
 ANDROID_JAR=${ANDROID_JAR:-/usr/lib/android-sdk/platforms/android-23/android.jar}
 B=build
 
+# index.html 파일 주소에 버전 붙이기 (캐시 방지)
+python3 "$(dirname "$0")/../tools/stamp-version.py"
+
 rm -rf ./build
 mkdir -p "$B/assets/www" "$B/classes" "$B/gen"
 
