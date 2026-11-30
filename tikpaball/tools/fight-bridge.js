@@ -201,6 +201,14 @@
     if (d.tpb === 'me') { ME = d; acct(); try { prRender(); } catch (_) { } tick(); return; }
     if (d.tpb === 'chat') { try { if (wcOpen()) wcHide(); else wcShow(); } catch (_) { } tick(); return; }
     if (d.tpb === 'mail') { try { mlShow(); } catch (_) { } return; }
+    // 어드민 패널: 볼파틱 2 개발자 우편함 버튼으로만 열어요 (개발자 계정 + 도장 있는 폰)
+    if (d.tpb === 'admin') {
+      if (!ME || !ME.dev) return;
+      if (!sgHave()) { netToast('이 폰에 관리자 도장이 없어요'); return; }
+      ADM_OK = true; const w = document.querySelector('.adm');
+      if (w && w._expand && w.classList.contains('min')) w._expand(true); else openAdmin();
+      return;
+    }
     if (d.tpb === 'ui') {   // 볼파틱 메뉴에서 누른 버튼 열기
       const id = String(d.id || '');
       if (id === 'pnbtn') { const b = document.getElementById('pnbtn'); if (b) b.click(); }

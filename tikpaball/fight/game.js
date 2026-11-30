@@ -5730,7 +5730,7 @@ document.querySelector('.more').addEventListener('click',()=>{const g=document.g
 /* ---------- 관리자 패널 ---------- */
 (function(){                           // 관리자 패널: 위쪽 'created by ball_fight_tiktok' 글자를 0.4초 안에 두 번 톡톡 누르면 열림
   let lt=0,arm=false;
-  document.addEventListener('pointerdown',e=>{const ic=e.target.closest('.credit');if(!ic)return;
+  document.addEventListener('pointerdown',e=>{if(document.documentElement.classList.contains('tpb-in'))return;const ic=e.target.closest('.credit');if(!ic)return;
     const t=performance.now();
     if(t-lt<=400){lt=0;if(e.pointerType==='touch'){arm=true;setTimeout(()=>{if(arm){arm=false;admGate()}},700)}else admGate()}else lt=t});
   document.addEventListener('touchend',e=>{if(!arm)return;arm=false;if(e.cancelable)e.preventDefault();admGate()},{passive:false,capture:true});   // 폰: 두 번째 터치에서 손을 뗄 때 열고, 뒤따르는 마우스 이벤트를 막아서 키패드가 바로 닫히지 않게
@@ -10181,7 +10181,7 @@ setInterval(()=>{if(wcOpen())wcRender()},1000);
 setInterval(()=>{const top=document.body.classList.contains('in-net')||!!document.querySelector('.rmodal:not([hidden]),.frmodal:not([hidden]),.mmodal:not([hidden]),.modal:not([hidden]),.pnmodal:not([hidden])');if(document.body.classList.contains('wc-top')!==top){document.body.classList.toggle('wc-top',top);if(wcBtn)wcBtnFit()}},300);   // 경기 중이나 창이 떠 있으면 버튼을 오른쪽 위로 비켜 둠
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',wcBuild);else wcBuild();
 /* 관리자 도장이 있는 폰: 들어오면 관리자 패널이 기본으로 떠 있음 (비밀번호 없이 · 접으면 네모 아이콘) */
-(()=>{let done=false;const go=()=>{if(done)return;done=true;setTimeout(()=>{try{if(!sgHave()||document.querySelector('.adm'))return;
+(()=>{let done=false;const go=()=>{if(done)return;done=true;setTimeout(()=>{try{if(!sgHave()||document.querySelector('.adm')||document.documentElement.classList.contains('tpb-in'))return;
   if(document.querySelector('.pwmodal'))return;ADM_OK=true;openAdmin()}catch(e){}},900)};
   if(document.readyState==='complete')go();else addEventListener('load',go)})();
 function srvWcRender(force){                         // 어드민 서버 탭: 접속자 · 전체 채팅 기록 (펼치고 접기)
@@ -10467,6 +10467,14 @@ netPaintOnl();netDots();
     if (d.tpb === 'me') { ME = d; acct(); try { prRender(); } catch (_) { } tick(); return; }
     if (d.tpb === 'chat') { try { if (wcOpen()) wcHide(); else wcShow(); } catch (_) { } tick(); return; }
     if (d.tpb === 'mail') { try { mlShow(); } catch (_) { } return; }
+    // 어드민 패널: 볼파틱 2 개발자 우편함 버튼으로만 열어요 (개발자 계정 + 도장 있는 폰)
+    if (d.tpb === 'admin') {
+      if (!ME || !ME.dev) return;
+      if (!sgHave()) { netToast('이 폰에 관리자 도장이 없어요'); return; }
+      ADM_OK = true; const w = document.querySelector('.adm');
+      if (w && w._expand && w.classList.contains('min')) w._expand(true); else openAdmin();
+      return;
+    }
     if (d.tpb === 'ui') {   // 볼파틱 메뉴에서 누른 버튼 열기
       const id = String(d.id || '');
       if (id === 'pnbtn') { const b = document.getElementById('pnbtn'); if (b) b.click(); }

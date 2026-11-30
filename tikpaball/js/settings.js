@@ -157,7 +157,7 @@ screen('mailbox', (el, p) => {
     } else {
       body = reps.map(r => { const t = D.users[r.to]; return `<div class="ml" data-rid="${r.id}"><div class="ml-top">${who(r.from)}<small class="muted">${ago(r.t)}</small></div><p class="ml-text"><b>@${esc(t ? t.handle : '?')}</b> 신고 · ${esc(r.reason)}${r.detail ? '<br>' + esc(r.detail) : ''}</p><div class="ml-acts">${t ? `<button class="sa" data-ban="${esc(t.handle)}">${ic('ban', 14)} 밴</button>` : ''}<button class="sa" data-rdel>지우기</button></div></div>`; }).join('') || `<div class="empty">${ic('mail', 44)}<p>신고가 없어요</p></div>`;
     }
-    el.innerHTML = `<div class="hdr light"><button class="icon-btn" data-back>${ic('back')}</button><h2>개발자 우편함</h2><span></span></div>
+    el.innerHTML = `<div class="hdr light"><button class="icon-btn" data-back>${ic('back')}</button><h2>개발자 우편함</h2>${seal() ? `<button class="ml-adm" data-adm>${ic('sliders', 16)} 어드민</button>` : '<span></span>'}</div>
       <div class="seg2 ml-tabs">${[['bugs', `버그 제보${unreadMail() ? ` <em class="ml-n">${unreadMail()}</em>` : ''}`], ['letter', '편지 쓰기'], ['reports', `신고 ${reps.length}`]].map(([k, l]) => `<button data-t="${k}" class="${p.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
       <div class="scroll ml-list">${p.tab !== 'reports' ? sealBox() : ''}${body}${seal() && p.tab === 'letter' ? `<button class="ml-new ml-new2" data-newseal>${ic('plus', 14)} 새 도장 만들기</button>` : ''}</div>`;
   };
@@ -165,6 +165,7 @@ screen('mailbox', (el, p) => {
     const t = e.target.closest('[data-t]'); if (t) { p.tab = t.dataset.t; return render(); }
     const to = e.target.closest('[data-to]'); if (to) { p.to = to.dataset.to; return render(); }
     if (e.target.closest('[data-newseal]')) return makeSeal();
+    if (e.target.closest('[data-adm]')) { go('fight', {}, 'zoom'); setTimeout(() => fightPost({ tpb: 'admin' }), 500); return; }
     if (e.target.closest('#sg-ok')) {
       const r = await fightAsk({ tpb: 'sgset', code: $('#sg-c', el).value }, 'sgres');
       if (r && r.ok) { if (FIGHT.live) FIGHT.live.sg = true; toast('관리자 도장을 이 폰에 넣었어요'); render(); } else $('#sg-e', el).textContent = '도장 코드가 맞지 않아요';

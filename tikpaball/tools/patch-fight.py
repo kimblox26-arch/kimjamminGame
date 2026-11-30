@@ -96,6 +96,12 @@ if _extra:
     add = ''.join(",['%s','%s']" % (k['x'], k['y']) for k in _extra)
     rex(r"(const PUB=\[\['[0-9a-f]{64}','[0-9a-f]{64}'\](?:,\['[0-9a-f]{64}','[0-9a-f]{64}'\])*)\];", lambda m: m.group(1) + add + '];')
 
+# 5-5) 어드민 패널은 볼파틱 2 개발자 우편함의 버튼으로만 (글자 두 번 누르기 · 도장 있는 폰에서 저절로 뜨기 끄기)
+rep("document.addEventListener('pointerdown',e=>{const ic=e.target.closest('.credit');if(!ic)return;",
+    "document.addEventListener('pointerdown',e=>{if(document.documentElement.classList.contains('tpb-in'))return;const ic=e.target.closest('.credit');if(!ic)return;")
+rep("setTimeout(()=>{try{if(!sgHave()||document.querySelector('.adm'))return;",
+    "setTimeout(()=>{try{if(!sgHave()||document.querySelector('.adm')||document.documentElement.classList.contains('tpb-in'))return;")
+
 # 6) 버벅임 줄이기 ①: 아래쪽 줄 맞춤(footLay)을 0.5초 → 2초마다 (크기·버튼 바뀔 때는 바로 맞춰요)
 rep('setInterval(lay,500)', 'setInterval(lay,2000)')
 
