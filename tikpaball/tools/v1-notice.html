@@ -1,0 +1,32 @@
+<!-- 볼파틱 2 안내 (원래 게임 ball_fight_tiktok 의 index.html 맨 끝 </body> 바로 앞에 넣어요)
+     이 게임(볼파틱 1)은 오래된 버전이라 볼파틱 2를 써 달라고 알려 줘요. 볼파틱 2 화면 안(iframe)에서는 안 보여요. -->
+<style>
+.v2n{position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px;font-family:"Noto Sans KR","Apple SD Gothic Neo",sans-serif}
+.v2b{width:100%;max-width:380px;background:#fff;border:3px solid #000;padding:24px 18px 14px;text-align:center;color:#111;box-shadow:6px 6px 0 rgba(0,0,0,.25)}
+.v2l{display:flex;justify-content:center;align-items:center;gap:8px;font:400 42px/1 "Jua",sans-serif}
+.v2l i{font-style:normal;display:inline-grid;place-items:center;width:46px;height:46px;background:#2fc455;color:#fff;border:3px solid #000;border-radius:7px;transform:rotate(8deg);box-shadow:3px 3px 0 #000;font-size:34px}
+.v2t{font-weight:900;font-size:20px;margin:18px 0 8px}
+.v2s{font-size:14px;color:#444;line-height:1.6;margin:0 0 16px}
+.v2a{display:flex;align-items:center;justify-content:center;height:46px;margin-top:8px;border:2px solid #000;font-weight:700;font-size:17px;text-decoration:none;color:#fff}
+.v2g{background:#2fc455;border-radius:5px;box-shadow:0 4px 0 #1f8a3a}.v2w{background:#505558}
+.v2x{margin-top:14px;background:none;border:0;color:#888;font-size:13px;text-decoration:underline;cursor:pointer;font-family:inherit}
+</style>
+<script>
+(function(){
+  try{if(window.top!==window.self)return}catch(e){return}   // 볼파틱 2 안에서는 안 보임
+  var APK='https://github.com/kimblox26-arch/kimjamminGame/raw/ccr-8e360cbd-jt1hxl/tikpaball/apk/tikpaball.apk';
+  var WEB='https://raw.githack.com/kimblox26-arch/kimjamminGame/ccr-8e360cbd-jt1hxl/tikpaball/index.html';
+  function show(){
+    if(document.querySelector('.v2n'))return;
+    var el=document.createElement('div');el.className='v2n';
+    el.innerHTML='<div class="v2b" role="dialog" aria-modal="true"><div class="v2l">볼파틱<i>2</i></div>'
+      +'<div class="v2t">이 게임은 오래된 버전이에요</div>'
+      +'<p class="v2s">볼파틱 2가 나왔어요!<br>이제부터는 <b>볼파틱 2</b>를 사용해 주세요.<br>볼파이트 아이디는 볼파틱 2의 볼파이트 프로필에서<br>로그인하면 이어서 쓸 수 있어요.</p>'
+      +'<a class="v2a v2g" href="'+APK+'">안드로이드 앱 받기</a>'
+      +'<a class="v2a v2w" href="'+WEB+'" target="_blank" rel="noopener">웹에서 하기</a>'
+      +'<button type="button" class="v2x">그래도 이 버전으로 하기</button></div>';
+    el.querySelector('.v2x').onclick=function(){el.remove()};
+    document.body.appendChild(el)}
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',show);else show();
+})();
+</script>
