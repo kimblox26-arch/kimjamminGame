@@ -10426,6 +10426,8 @@ netPaintOnl();netDots();
     return o;
   }
   function tick() {
+    // 개발자는 채팅 칸에 80글자까지 (링크 공지는 80글자까지라서 · 원래 칸은 70글자에서 잘려 링크가 깨졌어요)
+    try { const inp = wcEl && wcEl.querySelector('.wcin'); if (inp) { const mx = ME && ME.dev ? 80 : 70; if (inp.maxLength !== mx) inp.maxLength = mx; } } catch (_) { }
     const now = Date.now(), recent = {};
     let ch = false;
     for (const x of (WC && WC.L) || []) {
