@@ -59,7 +59,7 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 const rint = (a, b) => Math.floor(rnd(a, b + 1));
 const pick = a => a[Math.floor(Math.random() * a.length)];
 
-const DEV_UID = 'u_dev', DEV_HANDLE = 'ball_fight_ball_2';
+const DEV_UID = 'u_dev', DEV_HANDLE = 'ball_fight_tiktok_2';
 const isDev = u => !!u && (u.uid === DEV_UID || u.handle === DEV_HANDLE);
 const DEV_HASH = '4c0fa6aba3a43d5a1790aa957fb80293c7bdf55b97249284d6a10328faaa7a40'; // 비밀번호는 해시로만 저장
 const D = {

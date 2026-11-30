@@ -85,7 +85,7 @@ function changePw(u) {
     if (await sha(u.uid + ':' + a) !== cur) return e.textContent = '지금 비밀번호가 틀렸어요';
     if (b.length < 6) return e.textContent = '새 비밀번호는 6자 이상이어야 해요';
     if (b !== $('#pw2', m).value) return e.textContent = '새 비밀번호가 서로 달라요';
-    u.pw = await sha(u.uid + ':' + b);
+    u.pw = await sha(u.uid + ':' + b); await setFightKey(u.uid, b);
     if (NET.ok) setPriv(u.uid, { pw: u.pw, email: u.email || '', age: u.age || 0 }); else save('users');
     m.close(); toast('비밀번호를 바꿨어요'); document.dispatchEvent(new Event('pwchange'));
   };

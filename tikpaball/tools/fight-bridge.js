@@ -10,7 +10,7 @@
 (function () {
   if (window.parent === window) return;
   document.documentElement.classList.add('tpb-in');   // 볼파틱 2 안: 맨 위 아이콘 줄은 볼파틱 위쪽 줄의 메뉴 버튼으로 (게임 화면이 위로 올라감)
-  let ME = null, REC = {}, TB = [], busy = false;
+  let ME = null, REC = {}, ALL = {}, TB = [], busy = false;
   let SEEN = {}; try { SEEN = JSON.parse(localStorage.getItem('tpbSeen') || '{}') || {}; } catch (_) { }
   let PAID = []; try { PAID = JSON.parse(localStorage.getItem('tpbPaid') || '[]') || []; } catch (_) { }
   const post = m => { try { window.parent.postMessage(m, '*'); } catch (_) { } };
@@ -44,22 +44,46 @@
     if (!n || !/[0-9A-Za-z가-힣ㄱ-ㅎㅏ-ㅣ]/.test(n)) return '';
     const mc = modCheck(n); return mc.bad || mc.pi ? '' : n;
   }
+  const LSg = k => { try { return localStorage.getItem(k); } catch (_) { return null; } }, LSs = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (_) { } };
   async function acct() {
     if (!ME || busy) return; busy = true;
     try {
       const dev = !!ME.dev || (NET.me.dev && sgHave());
       const n = cleanNick(ME.nick, dev ? 20 : 10);
       if (n && (n !== NET.me.name || dev !== !!NET.me.dev)) { nameSync(n, dev, false); try { prRender(); } catch (_) { } }
-      let mine = null; try { mine = localStorage.getItem('tpbK'); } catch (_) { }
-      const k = ME.key;
-      // 저장소를 한 번 받아 본 뒤에만 (이 아이디에 이미 다른 비밀번호 계정이 있으면 건드리지 않음)
-      if (k && accPwOk(k) && typeof CLD !== 'undefined' && CLD.last > 0) {
-        const make = (!ACC && !ACX[PID]) || (ACC && mine && mine !== k);
-        if (make) { await accMake(k); try { localStorage.setItem('tpbK', k); } catch (_) { } try { prRender(); } catch (_) { } }
-      }
-    } catch (_) { }
-    busy = false;
+      const k = ME.key, ready = typeof CLD !== 'undefined' && CLD.last > 0;
+      if (!k || !accPwOk(k) || !ready) return;
+      // 다시 깔았을 때: 같은 볼파틱 계정이 쓰던 볼파이트 아이디가 있으면 그 아이디로 돌아감 (채팅 색·전적·친구 그대로)
+      if (ME.tag && LSg('tpbClaim') !== ME.tag) { await reclaim(); return; }
+      // 예전 열쇠로 되찾은 계정은 새 열쇠로 바꿔 둠
+      if (ACC && LSg('tpbRekey')) { await accMake(k); LSs('tpbK', k); LSs('tpbRekey', null); return; }
+      const mine = LSg('tpbK');
+      // 이 아이디에 이미 다른 비밀번호 계정이 있으면 건드리지 않음
+      const make = (!ACC && !ACX[PID]) || (ACC && mine && mine !== k);
+      if (make) { await accMake(k); LSs('tpbK', k); try { prRender(); } catch (_) { } }
+    } catch (_) { } finally { busy = false; }
   }
+  // 저장소에서 내 표시(tk: 볼파틱 열쇠에서 만든 표시, 열쇠 자체는 아님)가 붙은 계정을 찾아 로그인
+  async function reclaim() {
+    const mark = () => LSs('tpbClaim', ME.tag);
+    if (NET.match || NET.room || NET.state !== 'idle') return;
+    const me0 = ALL[PID]; if (me0 && me0.tk === ME.tag) return mark();
+    const old1 = (a, b) => ALL[a].c - ALL[b].c;   // 가장 먼저 만든 계정(원래 아이디)부터
+    // 표시가 붙은 계정(원래 아이디)을 먼저: 새 열쇠 → (아직 안 바뀌었으면) 예전 열쇠
+    const tagged = Object.keys(ALL).filter(id => id !== PID && ALL[id].tk === ME.tag).sort(old1), C = [];
+    for (const id of tagged) { C.push([id, ME.key]); if (ME.legacy) C.push([id, ME.legacy]); }
+    if (!tagged.length && ME.legacy && Array.isArray(ME.names)) {   // 표시 붙은 계정이 아직 없을 때만: 개발자 예전 계정을 이름으로 찾기
+      const nm = new Set(ME.names);
+      Object.keys(ALL).filter(id => id !== PID && !ALL[id].tk && nm.has(ALL[id].n)).sort(old1).slice(0, 2).forEach(id => C.push([id, ME.legacy]));
+    }
+    for (const [id, pw] of C.slice(0, 3)) {
+      if (await accLogin(id, pw) === '') { if (pw !== ME.key) LSs('tpbRekey', '1'); LSs('tpbK', ME.key); mark(); setTimeout(() => location.reload(), 300); return; }
+    }
+    mark();
+  }
+  // 내 계정 프로필에 표시를 붙여 저장소에 올림
+  const apf0 = accProf;
+  accProf = function () { const p = apf0(); try { if (ME && ME.tag && ACC) p.tk = ME.tag; } catch (_) { } return p; };
   setInterval(acct, 3000);
 
   // 4) 저장소를 받을 때마다: 전적 기억 · 버그 제보 목록 · 승인된 내 제보 보상
@@ -68,7 +92,7 @@
   accPull = function (d) {
     ap0(d);
     try {   // 저장소의 모든 계정: [승, 패, 이름, 개발자] → 볼파이트 온라인 랭킹 (볼파틱 1 기록 그대로)
-      const m = {}; if (d.ac && typeof d.ac === 'object') for (const id in d.ac) { const p = d.ac[id] && d.ac[id].p; if (p && typeof p === 'object' && FRID.test(id)) m[id] = [p.w | 0, p.l | 0, String(p.n || p.pn || '').slice(0, NMX), p.dv || p.pdv ? 1 : 0]; } REC = m;
+      const m = {}, a = {}; if (d.ac && typeof d.ac === 'object') for (const id in d.ac) { const p = d.ac[id] && d.ac[id].p; if (p && typeof p === 'object' && FRID.test(id)) { m[id] = [p.w | 0, p.l | 0, String(p.n || p.pn || '').slice(0, NMX), p.dv || p.pdv ? 1 : 0]; a[id] = { tk: typeof p.tk === 'string' ? p.tk : '', n: String(p.n || p.pn || ''), c: +d.ac[id].c || +d.ac[id].u || 0 }; } } REC = m; ALL = a;
     } catch (_) { }
     try {
       TB = Array.isArray(d.tb) ? d.tb.filter(x => x && typeof x.i === 'string' && FRID.test(x.p)) : [];

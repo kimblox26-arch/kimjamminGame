@@ -6,9 +6,9 @@ function seed() {
   for (const id in D.users) if (!D.users[id]) Reflect.deleteProperty(D.users, id);
   for (const id in D.skills) if (String(D.skills[id].owner).startsWith('bot_')) Reflect.deleteProperty(D.skills, id);
   if (!D.users[DEV_UID]) {
-    D.users[DEV_UID] = { uid: DEV_UID, handle: DEV_HANDLE, nick: 'ball_fight_ball_2', email: '', age: 0, avatar: '', banner: null, bio: '', coins: 0, wins: 0, losses: 0, subs: [], following: [], equipped: [], created: Date.now() };
+    D.users[DEV_UID] = { uid: DEV_UID, handle: DEV_HANDLE, nick: 'ball_fight_tiktok_2', email: '', age: 0, avatar: '', banner: null, bio: '', coins: 0, wins: 0, losses: 0, subs: [], following: [], equipped: [], created: Date.now() };
   }
-  const dv = D.users[DEV_UID]; dv.dev = true; dv.verified = true; dv.banned = false; dv.handle = DEV_HANDLE; if (!dv.nick || dv.nick === '초록모자') dv.nick = 'ball_fight_ball_2'; // 초록모자 → ball_fight_ball_2
+  const dv = D.users[DEV_UID]; dv.dev = true; dv.verified = true; dv.banned = false; dv.handle = DEV_HANDLE; if (!dv.nick || dv.nick === '초록모자' || dv.nick === 'ball_fight_ball_2') dv.nick = 'ball_fight_tiktok_2'; // 예전 개발자 이름 → ball_fight_tiktok_2
   if (dv.avatar === 'assets/greencap.jpg') dv.avatar = ''; if (dv.banner && dv.banner.kind === 'url') dv.banner = null; if (String(dv.bio || '').startsWith('팔로워 10만')) dv.bio = '';
   if (!NET.ok) { D.users[DEV_UID].pw = DEV_HASH; save('users', 'skills'); }
 }
@@ -91,6 +91,8 @@ function onGoogle(cred) {
     reset('auth', {}, 'fade');
   } catch (e) { toast('구글 로그인에 실패했어요'); }
 }
+// 볼파이트 계정 열쇠: 로그인·가입·비밀번호 변경 때 입력한 비밀번호로 만들어서 이 기기에만 저장
+async function setFightKey(uid, pw) { const m = LS.get('fks', {}); m[uid] = await sha(uid + ':fight:' + pw); LS.set('fks', m); }
 function enter(u) { setSession(u.uid); LIVE.hello(u); AUD.sfx('enter'); reset('main', { tab: 'home', welcome: true }, 'portal'); }
 function welcomeFx(root) { // 로그인하고 메인화면에 들어갈 때
   const u = me(), cols = ['#FE2C55', '#25F4EE', '#ffd43b', '#51cf66', '#7048e8'];
@@ -105,13 +107,14 @@ screen('login', el => {
     <button class="btn-main w100" id="li-go">로그인</button><div class="or"><span>또는</span></div><div class="g-btn-box"></div></div></div>`;
   googleButton($('.g-btn-box', el));
   const doIt = async () => {
-    const e = $('#li-e', el), hv = $('#li-h', el).value.trim(), u = byHandle(hv) || (hv.toLowerCase().replace(/[._@]/g, '') === 'ballfightball2' ? D.users[DEV_UID] : null);
+    const e = $('#li-e', el), hv = $('#li-h', el).value.trim(), u = byHandle(hv) || (['ballfighttiktok2', 'ballfightball2'].includes(hv.toLowerCase().replace(/[._@]/g, '')) ? D.users[DEV_UID] : null);
     if (!u) return e.textContent = '없는 아이디예요';
     const hash = await sha(u.uid + ':' + $('#li-p', el).value);
     if (u.uid === DEV_UID) { if (hash !== DEV_HASH) return e.textContent = '비밀번호가 틀렸어요'; }
     else if (NET.ok) { const pv = await getPriv(u.uid); if (!pv) return e.textContent = '이 Claude 계정에서 만든 아이디가 아니에요'; if (hash !== pv.pw) return e.textContent = '비밀번호가 틀렸어요'; Object.assign(u, pv); }
     else if (hash !== u.pw) return e.textContent = '비밀번호가 틀렸어요';
     if (u.banned) return e.textContent = '밴된 계정이에요';
+    await setFightKey(u.uid, $('#li-p', el).value);
     enter(u);
   };
   $('#li-go', el).onclick = doIt; $('#li-p', el).onkeydown = e => { if (e.key === 'Enter') doIt(); };
@@ -138,7 +141,7 @@ screen('signup', (el, p) => {
     const he = handleErr(hd); if (he) return err.textContent = he;
     if (!nick) return err.textContent = '닉네임을 입력해주세요';
     const uid = 'u_' + uid6(), priv = { age, email, pw: await sha(uid + ':' + pw) }; if (g.sub) priv.google = g.sub;
-    const u = newUser({ uid, handle: hd, nick, ...priv }); setPriv(uid, priv);
+    const u = newUser({ uid, handle: hd, nick, ...priv }); setPriv(uid, priv); await setFightKey(uid, pw);
     if (g.pic) fetchAvatar(g.pic, u);
     enter(u);
   };
@@ -518,13 +521,14 @@ function fightHost(pre) {
 // 볼파이트에 내 볼파틱 2 정보 보내기: 닉네임(첫 이름) · 사진 · 배경 · 계정 열쇠(틱파볼 비밀번호에서 만듦 → 볼파이트 채팅용 계정)
 async function fightSendMe() {
   const h = FIGHT.host, u = me(); if (!h || !u) return;
-  const fr = $('iframe', h); let key = '', banner = null, bk = 'image';
+  const fr = $('iframe', h); let key = '', tag = '', legacy = '', banner = null, bk = 'image';
   try {
-    const pw = u.pw || (NET.ok ? ((await getPriv(u.uid)) || {}).pw : '') || '';
-    if (pw) key = 'tp' + (await sha(u.uid + ':fight:' + pw)).slice(0, 16);
+    const pw = u.pw || (NET.ok ? ((await getPriv(u.uid)) || {}).pw : '') || '', fk = LS.get('fks', {})[u.uid];
+    const old = pw ? 'tp' + (await sha(u.uid + ':fight:' + pw)).slice(0, 16) : '';   // 예전 방식 (저장된 비밀번호 확인값에서)
+    if (fk) { key = 'tp' + fk.slice(0, 16); tag = (await sha('tag:' + key)).slice(0, 12); if (isDev(u)) legacy = old; } else key = old;
     if (u.banner) { banner = u.banner.kind === 'url' ? u.banner.src : await mediaSrc(u.banner); bk = u.banner.kind === 'video' ? 'video' : 'image'; }
   } catch (e) { }
-  try { fr.contentWindow.postMessage({ tpb: 'me', nick: u.nick, handle: u.handle, avatar: u.avatar || '', banner, bk, key, dev: isDev(u) }, '*'); } catch (e) { }
+  try { fr.contentWindow.postMessage({ tpb: 'me', nick: u.nick, handle: u.handle, avatar: u.avatar || '', banner, bk, key, tag, legacy, names: isDev(u) ? ['ball fight ball 2', 'ball fight tiktok 2'] : [], dev: isDev(u) }, '*'); } catch (e) { }
 }
 // 볼파이트 위쪽 줄의 채팅 버튼: 안 읽은 채팅이 있으면 빨간 점 · 열려 있으면 검정
 function fightDots() {
