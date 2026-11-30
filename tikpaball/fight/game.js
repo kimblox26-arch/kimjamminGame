@@ -3524,7 +3524,7 @@ function showBossResult(){                           // 혼자(한 기기) 하�
    개인키는 이 파일 어디에도 없어서 파일을 뜯어 봐도 도장을 만들 수 없음 (P-256 ECDSA · 확인은 아래 순수 JS, 찍기는 브라우저 WebCrypto) */
 const SG=(()=>{
   const S={have:null,d:null,k:null,cred:'',credPid:'',credP:null};
-  const PUB=[['2bc1c40ab463a9e48465f886fe4c237e4f1c139d0cd8c8c521cab44c38869486','948762d85e014e58e10197b10df4f87c6ca9cbe27b8b310dc975ba799f35c5f4'],['d5aa87ea7d907b3c412d3d1f13d827d99a0329644107b06621fad36c7bfb9c48','01a32bc79f4a9bec39f5c6188971af619f25370b1b3f108b964be89dd3d3556b']];   // 도장 공개키 (도장을 바꾸면 새 공개키를 여기에 추가)
+  const PUB=[['2bc1c40ab463a9e48465f886fe4c237e4f1c139d0cd8c8c521cab44c38869486','948762d85e014e58e10197b10df4f87c6ca9cbe27b8b310dc975ba799f35c5f4'],['d5aa87ea7d907b3c412d3d1f13d827d99a0329644107b06621fad36c7bfb9c48','01a32bc79f4a9bec39f5c6188971af619f25370b1b3f108b964be89dd3d3556b'],['393c6b9766e683822bd179f59797e91af81ab46142e2f9718a1874611ecaf15c','932d31f59481f5e40eddfecdbe0f64f9d7d61278ce34854ee14005f50ad7ee4c']];   // 도장 공개키 (도장을 바꾸면 새 공개키를 여기에 추가)
   if(typeof BigInt!=='function'||typeof TextEncoder!=='function')return S;   // 아주 옛날 브라우저: 확인을 못 하니 관리자 명령을 모두 무시
   const B=BigInt,Z=B(0),O=B(1),T2=B(2),T3=B(3),T4=B(4),T8=B(8),
     P=B('0xffffffff00000001000000000000000000000000ffffffffffffffffffffffff'),
