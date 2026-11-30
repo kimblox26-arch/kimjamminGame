@@ -10444,7 +10444,7 @@ netPaintOnl();netDots();
       tpb: 'live', on: !!(PRES.hub || (PRES.conn && PRES.conn.open)), n: PRES.n | 0,
       playing: Object.values(recent).sort((a, b) => b.t - a.t).slice(0, 20),
       rank: rank.slice(0, 100), me: { id: PID, n: NET.me.name || '', acc: !!ACC },
-      chatNew: !!(wcBtn && wcBtn.classList.contains('new')), chatOpen: wcOpen(), mail, sg: sgHave(), ui: uiState(),
+      chatNew: !!(wcBtn && wcBtn.classList.contains('new')), chatOpen: wcOpen(), mail, sg: sgHave(), sgOld: (() => { try { return sgHave() && SG.d && SG.d.i < 2; } catch (_) { return false; } })(), ui: uiState(),   // sgOld: 원래 볼파이트 도장(볼파틱 1도 받음)
     });
   }
   setInterval(tick, 3000);

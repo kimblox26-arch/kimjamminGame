@@ -153,7 +153,7 @@ screen('mailbox', (el, p) => {
         <label class="lbl">내용</label><textarea class="inp" id="lt-b" maxlength="300" rows="5" placeholder="플레이어들에게 보낼 말"></textarea>
         <div class="ml-two"><div><label class="lbl">볼 선물 <small class="muted">없으면 0</small></label><input class="inp" id="lt-v" type="number" min="0" value="0" inputmode="numeric"></div><div><label class="lbl">보관 기간(일)</label><input class="inp" id="lt-d" type="number" min="1" max="365" value="30" inputmode="numeric"></div></div>
         <div class="err" id="lt-e"></div><button class="btn-main w100" id="lt-go">${ic('send', 18)} 우편함으로 보내기</button>
-        <p class="muted sm">편지는 볼파이트 우편함(✉)으로 가요. 볼파이트를 하는 모든 사람(원래 볼파이트 앱 포함)이 받아요.</p></div>`;
+        <p class="muted sm">편지는 볼파이트 우편함(✉)으로 가요. ${FIGHT.live && FIGHT.live.sgOld ? '지금 도장은 원래 볼파이트 도장이라 <b>볼파틱 1·2 모두</b> 받아요.' : '지금 도장은 새 도장이라 <b>볼파틱 2에서만</b> 받아요 (볼파틱 1은 원래 도장으로 보낸 편지만 보여요).'}</p></div>`;
     } else {
       body = reps.map(r => { const t = D.users[r.to]; return `<div class="ml" data-rid="${r.id}"><div class="ml-top">${who(r.from)}<small class="muted">${ago(r.t)}</small></div><p class="ml-text"><b>@${esc(t ? t.handle : '?')}</b> 신고 · ${esc(r.reason)}${r.detail ? '<br>' + esc(r.detail) : ''}</p><div class="ml-acts">${t ? `<button class="sa" data-ban="${esc(t.handle)}">${ic('ban', 14)} 밴</button>` : ''}<button class="sa" data-rdel>지우기</button></div></div>`; }).join('') || `<div class="empty">${ic('mail', 44)}<p>신고가 없어요</p></div>`;
     }
