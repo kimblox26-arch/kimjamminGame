@@ -66,7 +66,9 @@
   const ap0 = accPull;
   accPull = function (d) {
     ap0(d);
-    try { const m = {}; if (d.ac && typeof d.ac === 'object') for (const id in d.ac) { const p = d.ac[id] && d.ac[id].p; if (p && typeof p === 'object') m[id] = [p.w | 0, p.l | 0]; } REC = m; } catch (_) { }
+    try {   // 저장소의 모든 계정: [승, 패, 이름, 개발자] → 볼파이트 온라인 랭킹 (볼파틱 1 기록 그대로)
+      const m = {}; if (d.ac && typeof d.ac === 'object') for (const id in d.ac) { const p = d.ac[id] && d.ac[id].p; if (p && typeof p === 'object' && FRID.test(id)) m[id] = [p.w | 0, p.l | 0, String(p.n || p.pn || '').slice(0, NMX), p.dv || p.pdv ? 1 : 0]; } REC = m;
+    } catch (_) { }
     try {
       TB = Array.isArray(d.tb) ? d.tb.filter(x => x && typeof x.i === 'string' && FRID.test(x.p)) : [];
       for (const x of TB) if (x.p === PID && tbOk(x) && !PAID.includes(x.i)) {
@@ -106,7 +108,8 @@
     }
     if (ch) { const ks = Object.keys(SEEN); if (ks.length > 300) ks.sort((a, b) => SEEN[a].t - SEEN[b].t).slice(0, ks.length - 300).forEach(k => delete SEEN[k]); try { localStorage.setItem('tpbSeen', JSON.stringify(SEEN)); } catch (_) { } }
     const rec = id => REC[id] || (FRX && FRX.rc && FRX.rc[id] ? [FRX.rc[id][0] | 0, FRX.rc[id][1] | 0] : null);
-    const rank = Object.keys(SEEN).filter(id => id !== PID).map(id => { const r = rec(id); return r ? { id, n: SEEN[id].n, dev: !!SEEN[id].dev, w: r[0], l: r[1] } : null; }).filter(Boolean);
+    const ids = new Set([...Object.keys(REC), ...Object.keys(SEEN)]); ids.delete(PID);
+    const rank = [...ids].map(id => { const r = rec(id), n = (REC[id] && REC[id][2]) || (SEEN[id] && SEEN[id].n) || ''; return r && n && r[0] + r[1] > 0 ? { id, n, dev: !!((REC[id] && REC[id][3]) || (SEEN[id] && SEEN[id].dev)), w: r[0], l: r[1] } : null; }).filter(Boolean);
     if (NET.me.name) rank.push({ id: PID, n: NET.me.name, dev: !!NET.me.dev, w: PROF.w | 0, l: PROF.l | 0, me: 1 });
     rank.sort((a, b) => b.w - a.w || a.l - b.l);
     let mail = 0; try { mail = mlUnread(); } catch (_) { }
@@ -120,13 +123,31 @@
   setInterval(tick, 3000);
 
   // 7) 볼파틱에서 오는 요청
-  window.addEventListener('message', async e => {
+  const REPLY = { bug: 'bugsent', bugok: 'bugdone', bugdel: 'bugdone', letter: 'lettersent', sgset: 'sgres', v1in: 'v1res' };
+  window.addEventListener('message', e => {
     if (e.source !== window.parent || !e.data || typeof e.data.tpb !== 'string') return;
-    const d = e.data;
+    // 무슨 일이 있어도 답을 보내요 (답이 없으면 바깥 화면이 계속 기다림)
+    handle(e.data).catch(err => { try { console.error('[볼파틱 연결]', err); } catch (_) { } const r = REPLY[e.data.tpb]; if (r) post({ tpb: r, ok: false, why: '문제가 생겼어요: ' + ((err && err.message) || err) }); });
+  });
+  async function handle(d) {
     if (d.tpb === 'me') { ME = d; acct(); try { prRender(); } catch (_) { } tick(); return; }
     if (d.tpb === 'chat') { try { if (wcOpen()) wcHide(); else wcShow(); } catch (_) { } tick(); return; }
     if (d.tpb === 'mail') { try { mlShow(); } catch (_) { } return; }
     if (d.tpb === 'sync') { try { cldSync(false); } catch (_) { } return; }
+    // 볼파틱 1 기록 가져오기: 아이디 + 옮기기 코드(= 그 계정 비밀번호)로 로그인 → 이 폰이 그 아이디가 됨
+    if (d.tpb === 'v1in') {
+      const id = String(d.id || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), raw = String(d.code || '').trim(), code = raw.toUpperCase().replace(/[\s-]/g, '');
+      const pw = /^[A-Z2-9]{10}$/.test(code) ? code : raw;   // 옮기기 코드(10자리)는 대소문자·띄어쓰기 상관없이, 원래 비밀번호는 그대로
+      let why = '';
+      if (!FRID.test(id)) why = '아이디 6자리를 넣어 주세요';
+      else if (!pw) why = '옮기기 코드를 넣어 주세요';
+      else if (NET.match || NET.room || NET.state !== 'idle') why = '경기·방·매칭 중에는 가져올 수 없어요';
+      if (!why) { why = await accLogin(id, pw); if (why && pw !== raw && /틀렸/.test(why)) why = await accLogin(id, raw); }
+      let name = ''; if (!why) try { name = localStorage.getItem('bftNick') || ''; } catch (_) { }
+      post({ tpb: 'v1res', ok: !why, why, name, id });
+      if (!why && id !== PID) setTimeout(() => location.reload(), 400);
+      return;
+    }
     // 버그 제보 올리기 (누구나): 30일 보관 · 저장소에는 60개까지
     if (d.tpb === 'bug') {
       const x = { i: 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), p: PID, h: String(d.h || '').slice(0, 24), n: String(d.n || '').slice(0, 30), m: String(d.m || '').slice(0, 300), t: Date.now(), x: Date.now() + 30 * 864e5 };
@@ -165,6 +186,6 @@
       let ok = false; try { ok = !!(SG.set && SG.set(String(d.code || '').trim()) && await SG.test()); if (!ok) SG.clear(); } catch (_) { ok = false; }
       post({ tpb: 'sgres', ok }); tick(); return;
     }
-  });
+  }
   post({ tpb: 'ready' });
 })();

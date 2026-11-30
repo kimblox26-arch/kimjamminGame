@@ -1,32 +1,77 @@
 <!-- 볼파틱 2 안내 (원래 게임 ball_fight_tiktok 의 index.html 맨 끝 </body> 바로 앞에 넣어요)
-     이 게임(볼파틱 1)은 오래된 버전이라 볼파틱 2를 써 달라고 알려 줘요. 볼파틱 2 화면 안(iframe)에서는 안 보여요. -->
+     - 볼파틱 1은 오래된 버전이라 볼파틱 2를 꼭 쓰도록 알려 줘요 (닫을 수 없어요)
+     - 기록 옮기기: 이 폰의 볼파이트 아이디로 '옮기기 코드'(= 계정 비밀번호)를 만들어 저장소에 올려요.
+       볼파틱 2에서 아이디 + 옮기기 코드를 넣으면 이름·전적·볼·상점·업적·해금·친구·랭킹 기록이 그대로 와요.
+     - 볼파틱 2 화면 안(iframe)에서는 안 보여요. -->
 <style>
-.v2n{position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px;font-family:"Noto Sans KR","Apple SD Gothic Neo",sans-serif}
-.v2b{width:100%;max-width:380px;background:#fff;border:3px solid #000;padding:24px 18px 14px;text-align:center;color:#111;box-shadow:6px 6px 0 rgba(0,0,0,.25)}
+.v2n{position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:14px;font-family:"Noto Sans KR","Apple SD Gothic Neo",sans-serif;overflow-y:auto}
+.v2b{width:100%;max-width:380px;margin:auto;background:#fff;border:3px solid #000;padding:22px 18px 18px;text-align:center;color:#111;box-shadow:6px 6px 0 rgba(0,0,0,.25)}
 .v2l{display:flex;justify-content:center;align-items:center;gap:8px;font:400 42px/1 "Jua",sans-serif}
 .v2l i{font-style:normal;display:inline-grid;place-items:center;width:46px;height:46px;background:#2fc455;color:#fff;border:3px solid #000;border-radius:7px;transform:rotate(8deg);box-shadow:3px 3px 0 #000;font-size:34px}
-.v2t{font-weight:900;font-size:20px;margin:18px 0 8px}
-.v2s{font-size:14px;color:#444;line-height:1.6;margin:0 0 16px}
-.v2a{display:flex;align-items:center;justify-content:center;height:46px;margin-top:8px;border:2px solid #000;font-weight:700;font-size:17px;text-decoration:none;color:#fff}
-.v2g{background:#2fc455;border-radius:5px;box-shadow:0 4px 0 #1f8a3a}.v2w{background:#505558}
-.v2x{margin-top:14px;background:none;border:0;color:#888;font-size:13px;text-decoration:underline;cursor:pointer;font-family:inherit}
+.v2t{font-weight:900;font-size:20px;margin:16px 0 6px}
+.v2s{font-size:14px;color:#444;line-height:1.6;margin:0 0 12px}
+.v2k{border:2px solid #000;background:#f8f9fa;padding:10px 12px;margin:0 0 12px;text-align:left}
+.v2k h4{margin:0 0 8px;font-size:14px}
+.v2r{display:flex;align-items:center;gap:8px;margin-top:6px}
+.v2r span{flex:none;width:76px;font-size:13px;color:#555;font-weight:700}
+.v2r b{flex:1;font:700 21px/1.2 ui-monospace,Menlo,Consolas,monospace;letter-spacing:2px;color:#111;word-break:break-all}
+.v2r button{flex:none;height:28px;padding:0 9px;border:2px solid #000;background:#fff;font:700 12px/1 inherit;cursor:pointer}
+.v2m{font-size:13px;color:#666;padding:6px 0}.v2m.bad{color:#d32f2f}
+.v2a{display:flex;align-items:center;justify-content:center;height:46px;margin-top:8px;border:2px solid #000;font-weight:700;font-size:17px;text-decoration:none;color:#fff;cursor:pointer;width:100%;font-family:inherit}
+.v2g{background:#2fc455;border-radius:5px;box-shadow:0 4px 0 #1f8a3a}.v2w{background:#505558}.v2y{background:#fff;color:#111;font-size:14px;height:38px}
+.v2h{font-size:12px;color:#777;line-height:1.5;margin-top:12px;text-align:left}
 </style>
 <script>
 (function(){
   try{if(window.top!==window.self)return}catch(e){return}   // 볼파틱 2 안에서는 안 보임
   var APK='https://github.com/kimblox26-arch/kimjamminGame/raw/ccr-8e360cbd-jt1hxl/tikpaball/apk/tikpaball.apk';
   var WEB='https://raw.githack.com/kimblox26-arch/kimjamminGame/ccr-8e360cbd-jt1hxl/tikpaball/index.html';
+  var A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  function newCode(){var s='';var r=new Uint32Array(10);try{crypto.getRandomValues(r)}catch(e){for(var i=0;i<10;i++)r[i]=Math.floor(Math.random()*1e9)}for(var j=0;j<10;j++)s+=A[r[j]%A.length];return /[A-Z]/.test(s)?s:'K'+s.slice(1)}
+  function getCode(){try{return localStorage.getItem('v2code')||''}catch(e){return ''}}
+  function setCode(c){try{localStorage.setItem('v2code',c)}catch(e){}}
+  var el,st={busy:false};
+  function esc(t){return String(t).replace(/[&<>"]/g,function(m){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]})}
+  function copy(t,b){try{navigator.clipboard.writeText(t).then(function(){b.textContent='복사됨'},function(){b.textContent='길게 눌러 복사'})}catch(e){b.textContent='길게 눌러 복사'}}
+  function render(){
+    var code=getCode(),ready=!!(code&&typeof ACC!=='undefined'&&ACC&&st.done);
+    var key;
+    if(ready)key='<div class="v2k"><h4>볼파틱 2로 기록 옮기기</h4><div class="v2r"><span>아이디</span><b>'+esc(PID)+'</b><button type="button" data-c="'+esc(PID)+'">복사</button></div>'
+      +'<div class="v2r"><span>옮기기 코드</span><b>'+esc(code)+'</b><button type="button" data-c="'+esc(code)+'">복사</button></div>'
+      +'<div class="v2h">볼파틱 2에서 <b>볼파틱 1 기록 가져오기</b>를 누르고 이 아이디와 코드를 넣으면, 이름·전적·볼·상점·업적·친구·랭킹 기록이 그대로 옮겨져요. 사진을 찍어 두거나 적어 두세요.</div></div>';
+    else if(st.err)key='<div class="v2k"><div class="v2m bad">'+esc(st.err)+'</div><button type="button" class="v2a v2y" data-k="retry">다시 해 보기</button></div>';
+    else if(st.ask)key='<div class="v2k"><h4>볼파틱 2로 기록 옮기기</h4><div class="v2h" style="margin-top:0">이 폰은 이미 볼파이트 계정(아이디 <b>'+esc(PID)+'</b>)이 있어요. 볼파틱 2에서 원래 비밀번호로 가져와도 되고, 아래 버튼으로 옮기기 코드를 만들어도 돼요. (코드를 만들면 비밀번호가 그 코드로 바뀌어요)</div><button type="button" class="v2a v2y" data-k="make">옮기기 코드 만들기</button></div>';
+    else key='<div class="v2k"><div class="v2m">기록을 옮길 준비를 하는 중이에요…</div></div>';
+    var web=WEB+(ready?'#v1='+PID+'-'+code:'');
+    el.innerHTML='<div class="v2b" role="dialog" aria-modal="true"><div class="v2l">볼파틱<i>2</i></div>'
+      +'<div class="v2t">이 게임은 이제 쓸 수 없어요</div>'
+      +'<p class="v2s">볼파틱 2가 나왔어요!<br>이제부터는 꼭 <b>볼파틱 2</b>에서 해 주세요.</p>'+key
+      +'<a class="v2a v2g" href="'+APK+'">안드로이드 앱 받기</a>'
+      +'<a class="v2a v2w" href="'+esc(web)+'" target="_blank" rel="noopener">웹에서 하기</a></div>'}
+  async function prep(force){
+    if(st.busy)return;st.busy=true;st.err='';
+    try{
+      for(var i=0;i<80&&!(typeof CLD!=='undefined'&&CLD.last>0);i++)await new Promise(function(r){setTimeout(r,250)});   // 저장소를 한 번 받을 때까지
+      if(!(typeof CLD!=='undefined'&&CLD.last>0))throw new Error('저장소에 연결하지 못했어요. 인터넷을 확인하고 다시 해 주세요');
+      var code=getCode();
+      if(ACC&&code&&!force){st.done=true}                                           // 이미 만든 코드
+      else if(ACC&&!code&&!force){st.ask=true}                                      // 원래 비밀번호가 있는 계정: 물어보기
+      else{
+        code=newCode();await accMake(code);setCode(code);
+        var up=false;   // 저장소에 이 아이디의 새 코드가 올라갈 때까지 확인
+        for(var k=0;k<20&&!up;k++){if(!CLD.busy)await cldSync(true);try{var d=await cldFetch();up=!!(d.ac&&d.ac[PID]&&d.ac[PID].h===ACC.h)}catch(e){}if(!up)await new Promise(function(r){setTimeout(r,800)})}
+        if(!up)throw new Error('기록을 올리지 못했어요. 인터넷을 확인하고 다시 해 주세요');
+        st.ask=false;st.done=true}
+    }catch(e){st.err=(e&&e.message)||'문제가 생겼어요'}
+    st.busy=false;render()}
   function show(){
     if(document.querySelector('.v2n'))return;
-    var el=document.createElement('div');el.className='v2n';
-    el.innerHTML='<div class="v2b" role="dialog" aria-modal="true"><div class="v2l">볼파틱<i>2</i></div>'
-      +'<div class="v2t">이 게임은 오래된 버전이에요</div>'
-      +'<p class="v2s">볼파틱 2가 나왔어요!<br>이제부터는 <b>볼파틱 2</b>를 사용해 주세요.<br>볼파이트 아이디는 볼파틱 2의 볼파이트 프로필에서<br>로그인하면 이어서 쓸 수 있어요.</p>'
-      +'<a class="v2a v2g" href="'+APK+'">안드로이드 앱 받기</a>'
-      +'<a class="v2a v2w" href="'+WEB+'" target="_blank" rel="noopener">웹에서 하기</a>'
-      +'<button type="button" class="v2x">그래도 이 버전으로 하기</button></div>';
-    el.querySelector('.v2x').onclick=function(){el.remove()};
-    document.body.appendChild(el)}
+    el=document.createElement('div');el.className='v2n';document.body.appendChild(el);
+    el.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;
+      if(b.dataset.c)copy(b.dataset.c,b);else if(b.dataset.k==='retry')prep(false);else if(b.dataset.k==='make')prep(true)});
+    ['keydown','keyup','keypress'].forEach(function(t){document.addEventListener(t,function(e){if(!e.target.closest||!e.target.closest('.v2n'))e.stopPropagation()},true)});   // 뒤에 있는 게임은 못 씀
+    render();prep(false);
+    setInterval(function(){if(!document.body.contains(el))document.body.appendChild(el)},1000)}   // 지워져도 다시
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',show);else show();
 })();
 </script>

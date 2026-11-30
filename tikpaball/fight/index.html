@@ -959,7 +959,7 @@ body.scr-2v2.bn2 .p3,body.scr-2v2.bn2 .p4,body.scr-2v2.bn1 .p2,body.scr-2v2.bn1 
     </div>
   </div>
 </div>
-<script src="game.js?v=5afbdfda18"></script>
+<script src="game.js?v=629b663a7f"></script>
 <script>
 /* 아래쪽: 시작하기(경기 중엔 나가기, 온라인 화면은 빠른 매칭) 밑에 점 → created by → 녹화 경고 → 도움말을 가운데에 같은 간격으로 쭉 (화면이 낮으면 간격을 줄임) */
 (function(){const Q=s=>document.querySelector(s),items=()=>['.pgdots','.credit','.recwarn','.more'].map(Q).filter(Boolean);
@@ -986,7 +986,7 @@ document.addEventListener('contextmenu',e=>{if(e.target.closest('img,canvas,.bal
 
 /* 옛 버전(캐시) 자동 갱신: 접속할 때 최신 파일을 받아 보고, 버전이 다르거나 버전은 같아도 코드가 바뀌었으면 한 번만 새로고침 */
 (function(){try{
-  if(location.protocol==='file:')return;
+  return;   // 볼파틱 2: 업데이트는 앱이 함
   fetch(location.pathname+'?_='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{
     const m=/const PATCH_VERSION='([^']+)'/.exec(t);if(!m)return;
     if(m[1]===PATCH_VERSION){                                     // 버전이 같으면 코드(스크립트·스타일)를 비교: 최신 파일의 것이 지금 화면에 다 그대로 있으면 최신

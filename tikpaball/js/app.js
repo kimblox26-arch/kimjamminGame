@@ -167,7 +167,33 @@ screen('main', (el, p) => {
   switchTab(el, p.tab || 'home', true);
   if (p.welcome) { delete p.welcome; welcomeFx(el); }
   setTimeout(() => { if (me()) fightHost(true); }, 2500);
+  const pv = LS.get('v1pending', null); if (pv && me() && !me().v1) setTimeout(() => v1Import(pv), 900);
 });
+// 볼파틱 1 기록 가져오기: 볼파틱 1 안내 창에 나온 아이디 + 옮기기 코드
+function v1Import(pre = {}) {
+  const u = me(); if (!u) return;
+  const m = modal(`<h3 class="m-title">${ic('upload')} 볼파틱 1 기록 가져오기</h3>
+    <p class="m-sub">볼파틱 1을 열면 나오는 안내 창의 <b>아이디</b>와 <b>옮기기 코드</b>를 넣어 주세요. 볼파틱 1에서 쓰던 비밀번호를 넣어도 돼요.</p>
+    <label class="lbl">아이디 (6자리)</label><input class="inp" id="v1-id" maxlength="6" autocapitalize="characters" autocomplete="off" value="${esc(pre.id || '')}" placeholder="예: HT424P">
+    <label class="lbl">옮기기 코드</label><input class="inp" id="v1-c" maxlength="24" autocapitalize="characters" autocomplete="off" value="${esc(pre.code || '')}" placeholder="10자리 코드">
+    <div class="err" id="v1-e"></div>
+    <div class="row2"><button class="btn-ghost" data-c>취소</button><button class="btn-main" id="v1-go">가져오기</button></div>
+    <p class="muted sm">이름·전적·많이 쓴 캐릭터·볼·상점·업적·해금·친구·랭킹 기록이 옮겨져요. (1대1 대화 기록은 안 옮겨져요)</p>`);
+  $('[data-c]', m).onclick = () => { LS.set('v1pending', null); m.close(); };
+  $('#v1-go', m).onclick = async () => {
+    const e = $('#v1-e', m), b = $('#v1-go', m), id = $('#v1-id', m).value.trim(), code = $('#v1-c', m).value.trim();
+    if (!/^[A-Za-z2-9]{6}$/.test(id)) return e.textContent = '아이디 6자리를 넣어 주세요';
+    if (!code) return e.textContent = '옮기기 코드를 넣어 주세요';
+    b.disabled = true; b.textContent = '가져오는 중...'; e.textContent = '';
+    const r = await fightAsk({ tpb: 'v1in', id, code }, 'v1res', 30000);
+    b.disabled = false; b.textContent = '가져오기';
+    if (!r || !r.ok) return e.textContent = (r && r.why) || '볼파이트 서버에 연결하지 못했어요. 잠시 뒤 다시 해 주세요';
+    const nm = String(r.name || '').trim();
+    u.v1 = r.id; if (nm) u.nick = nm.slice(0, 30);   // 볼파틱 1 이름을 그대로 (채팅·랭킹 이름)
+    save('users'); LS.set('v1pending', null); FIGHT.ready = false; m.close();
+    AUD.sfx('tada'); toast('볼파틱 1 기록을 가져왔어요!'); refresh();
+  };
+}
 function switchTab(el, t, first) {
   if (el._tab === t && !first) return;
   const pi = TABS.findIndex(x => x[0] === el._tab), ni = TABS.findIndex(x => x[0] === t), tc = $('.tab-content', el), old = tc.lastElementChild;
@@ -198,6 +224,7 @@ TAB_R.home = page => {
     <div class="bf-sec">내 전적</div>
     <div class="bf-grid4"><div><b>${games}</b><small>판</small></div><div><b>${u.wins || 0}</b><small>승</small></div><div><b>${u.losses || 0}</b><small>패</small></div><div><b>${rate}</b><small>승률</small></div></div>
     <div class="bf-rows"><div class="bf-row"><span>볼파이트</span><b>${u.fights || 0}판</b></div></div>
+    ${u.v1 ? `<div class="v1-ok">${ic('check', 16)} 볼파틱 1 기록을 가져왔어요 <small>아이디 ${esc(u.v1)}</small></div>` : `<button class="bf-box v1-btn" data-v1>${ic('upload', 22)}<b>볼파틱 1 기록 가져오기</b><small>아이디와 옮기기 코드를 넣으면 전적·볼·랭킹이 그대로 와요</small></button>`}
     ${recs.length ? `<div class="bf-sec">최근 대결 <button class="bf-mini" data-more>전체 보기</button></div><div class="hm2-recs">${recs.map(r => { const o = D.users[r.opp]; return `<button class="hm2-rec" data-rec="${r.id}"><img src="${r.thumb}" alt=""><span class="wl ${r.win ? 'w' : 'l'}">${r.win ? '승' : '패'}</span><small>${r.practice ? 'AI 연습' : 'vs ' + esc(o ? o.nick : '?')}</small></button>`; }).join('')}</div>` : ''}
     <div class="hm2-foot"><span>내 아이디 ${esc(u.handle)}</span><span>${esc(T)}</span></div>
   </div>`;
@@ -209,6 +236,7 @@ TAB_R.home = page => {
   $('[data-set]', page).onclick = () => go('settings');
   const mb = $('[data-mail]', page); if (mb) mb.onclick = () => go('mailbox');
   $('[data-fxmail]', page).onclick = () => { go('fight', {}, 'zoom'); setTimeout(() => fightPost({ tpb: 'mail' }), 400); };
+  const v1b = $('[data-v1]', page); if (v1b) v1b.onclick = () => v1Import();
   $('#hm-play', page).onclick = () => go('match', {}, 'zoom');
   $('#hm-fight', page).onclick = () => go('fight', {}, 'zoom');
   const more = $('[data-more]', page); if (more) more.onclick = () => { page.closest('.screen')._p.pt = 'recs'; switchTab(page.closest('.screen'), 'profile'); };
@@ -294,8 +322,8 @@ function renderFxRank(page) {
   const L = (FIGHT.live && FIGHT.live.rank) || [];
   const badge = x => x.dev ? `${BADGE}<span class="devtag">개발자</span>` : '';
   const row = (x, i) => `<div class="rk fx ${x.me ? 'me' : ''} ${i < 3 ? 'top t' + (i + 1) : ''}"><span class="rk-n">${i + 1}</span><span class="fx-av"></span><div class="rk-nm"><div><span class="nm">${esc(x.n)}</span>${badge(x)}${x.me ? '<em class="fx-me">나</em>' : ''}</div><small>${x.w + x.l}판 · 승률 ${x.w + x.l ? Math.round(x.w / (x.w + x.l) * 100) + '%' : '-'}</small></div><span class="rk-st">${x.w}승 <i>·</i> ${x.l}패</span></div>`;
-  const note = FIGHT.live ? `전체 채팅에 나온 볼파이트 플레이어 · 지금 <b>${FIGHT.live.n}</b>명 접속 중` : '볼파이트에 연결하는 중이에요…';
-  page.innerHTML = `<div class="rank"><h1 class="pg-title">${ic('trophy', 24)} 랭킹</h1><div class="fx-note">${note}</div><div class="rk-list">${L.length ? L.map(row).join('') : `<p class="pg-empty muted">아직 전적을 아는 플레이어가 없어요.<br>볼파이트 전체 채팅에 나온 사람이 여기에 올라와요.</p><button class="bf-gray fx-go" data-fxgo>볼파이트 하러 가기</button>`}</div></div>`;
+  const note = FIGHT.live ? `볼파이트 계정이 있는 모든 플레이어 (볼파틱 1 기록 그대로) · 지금 <b>${FIGHT.live.n}</b>명 접속 중` : '볼파이트에 연결하는 중이에요…';
+  page.innerHTML = `<div class="rank"><h1 class="pg-title">${ic('trophy', 24)} 랭킹</h1><div class="fx-note">${note}</div><div class="rk-list">${L.length ? L.map(row).join('') : `<p class="pg-empty muted">아직 랭킹 정보를 받는 중이에요.<br>볼파이트 서버에 연결되면 모든 플레이어 순위가 보여요.</p><button class="bf-gray fx-go" data-fxgo>볼파이트 하러 가기</button>`}</div></div>`;
 }
 // 홈: 볼파이트에서 지금 플레이 중인 사람 (최근 30분 안에 전체 채팅을 한 사람)
 function renderPlaying(page) {
@@ -515,6 +543,8 @@ screen('fight', el => {
 // --- 시작 ---
 window.addEventListener('load', () => {
   show('loading', {}, 'none');
+  const v1 = location.hash.match(/^#v1=([A-Za-z2-9]{6})-([A-Za-z0-9]{6,20})$/);
+  if (v1) { LS.set('v1pending', { id: v1[1].toUpperCase(), code: v1[2] }); history.replaceState(null, '', location.pathname + location.search); }
   const hv = location.hash.match(/^#v=(.+)/);
   if (hv) window._openPost = hv[1];
 });

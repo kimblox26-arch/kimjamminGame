@@ -31,7 +31,7 @@ function bindSettings(el, onNav, onUser) {
 screen('settings', el => {
   const u = me(), recs = D.recs.filter(r => r.uid === u.uid);
   el.innerHTML = `<div class="hdr light"><button class="icon-btn" data-back>${ic('back')}</button><h2>설정</h2><span></span></div><div class="scroll st">
-    ${stGroup('계정', [stNav('edit', '프로필 편집', 'pencil'), stNav('pw', '비밀번호 변경', 'lock'), stNav('privacy', '개인정보', 'eye')])}
+    ${stGroup('계정', [stNav('edit', '프로필 편집', 'pencil'), stNav('pw', '비밀번호 변경', 'lock'), stNav('privacy', '개인정보', 'eye'), stNav('v1', '볼파틱 1 기록 가져오기', 'upload', u.v1 ? '완료' : '')])}
     ${stGroup('소리', [stSw('sfx', '효과음'), stRng('vol', '효과음 크기'), stSw('skillSnd', '스킬 소리'), stSw('countSnd', '카운트다운 소리')])}
     ${stGroup('게임', [stSw('dmgNum', '피해 숫자 보이기'), stSw('shake', '화면 흔들림'), stSw('trail', '공 꼬리 효과'), stSw('autoRec', '플레이 자동 녹화'), stSeg('recQ', '녹화 화질', [['low', '낮음'], ['mid', '보통'], ['high', '높음']])])}
     ${stGroup('화면', [stSw('reduceMotion', '애니메이션 줄이기'), stSeg('fontSize', '글자 크기', [['sm', '작게'], ['mid', '보통'], ['lg', '크게']])])}
@@ -43,7 +43,7 @@ screen('settings', el => {
     <button class="st-logout">${ic('logout', 18)} 로그아웃</button></div>`;
   bindSettings(el, id => {
     if (id === 'edit') go('edit'); if (id === 'privacy') go('privacy'); if (id === 'pw') changePw(u);
-    if (id === 'mailbox') go('mailbox'); if (id === 'bug') bugReport(u); if (id === 'ban') banModal(''); if (id === 'verify') verifyModal('');
+    if (id === 'v1') return v1Import(); if (id === 'mailbox') go('mailbox'); if (id === 'bug') bugReport(u); if (id === 'ban') banModal(''); if (id === 'verify') verifyModal('');
   });
   $('[data-clear]', el).onclick = async () => {
     if (!recs.length) return toast('지울 영상이 없어요');

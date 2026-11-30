@@ -78,6 +78,10 @@ css2 = ('.tpbhd{position:relative;flex:none;margin:8px 0 2px}'
 i = s.index('</style>')
 s = s[:i] + css2 + s[i:]
 
+# 5-3) 원래 게임의 '옛 버전 자동 새로 고침' 끄기: 볼파틱 2는 앱이 업데이트를 해요.
+#      (게임 코드를 game.js 로 옮기면 이 검사가 버전을 잘못 읽어서 볼파이트가 한 번 더 새로 고쳐짐 → 버벅임 · 보낸 메시지가 사라짐)
+rep("if(location.protocol==='file:')return;", "return;   // 볼파틱 2: 업데이트는 앱이 함")
+
 # 6) 버벅임 줄이기 ①: 아래쪽 줄 맞춤(footLay)을 0.5초 → 2초마다 (크기·버튼 바뀔 때는 바로 맞춰요)
 rep('setInterval(lay,500)', 'setInterval(lay,2000)')
 
