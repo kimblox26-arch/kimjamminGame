@@ -10467,6 +10467,24 @@ netPaintOnl();netDots();
     if (d.tpb === 'me') { ME = d; acct(); try { prRender(); } catch (_) { } tick(); return; }
     if (d.tpb === 'chat') { try { if (wcOpen()) wcHide(); else wcShow(); } catch (_) { } tick(); return; }
     if (d.tpb === 'mail') { try { mlShow(); } catch (_) { } return; }
+    // 밴 풀기: 개발자 + 도장 있는 폰. 내 아이디(또는 적은 아이디)의 추방을 해제해요
+    if (d.tpb === 'unban') {
+      if (!ME || !ME.dev) { post({ tpb: 'unbanres', ok: false, why: '개발자만 할 수 있어요' }); return; }
+      if (!sgHave()) { post({ tpb: 'unbanres', ok: false, why: '이 폰에 관리자 도장이 없어요' }); return; }
+      const id = /^[A-Z2-9]{6}$/.test(String(d.id || '').toUpperCase()) ? String(d.id).toUpperCase() : PID;
+      try {
+        const now = Date.now();
+        if (id === PID) {   // 내 폰: regKick 은 자기 자신을 막아서, 직접 도장을 찍어 풀어요
+          const sig = await SG.sign(sgMsg('k', PID, 0, now, ''));
+          if (!sig) { post({ tpb: 'unbanres', ok: false, why: '도장을 찍지 못했어요' }); return; }
+          PEN.kb = 0; PEN.ku = now; PEN.kr = ''; PEN.ks = sig; penSave();
+          REG[PID] = regSelf(); regChg.add(PID); regSave(); regFlush(); cldSoon();
+          kickCheck(); const ov = document.querySelector('.kickov'); if (ov) ov.remove();
+        } else { regKick(id, 0); }   // 다른 아이디: 원래 기능
+        post({ tpb: 'unbanres', ok: true, id });
+      } catch (e) { post({ tpb: 'unbanres', ok: false, why: '문제가 생겼어요' }); }
+      return;
+    }
     // 어드민 패널: 볼파틱 2 개발자 우편함 버튼으로만 열어요 (개발자 계정 + 도장 있는 폰)
     if (d.tpb === 'admin') {
       if (!ME || !ME.dev) return;

@@ -159,13 +159,14 @@ screen('mailbox', (el, p) => {
     }
     el.innerHTML = `<div class="hdr light"><button class="icon-btn" data-back>${ic('back')}</button><h2>개발자 우편함</h2>${seal() ? `<button class="ml-adm" data-adm>${ic('sliders', 16)} 어드민</button>` : '<span></span>'}</div>
       <div class="seg2 ml-tabs">${[['bugs', `버그 제보${unreadMail() ? ` <em class="ml-n">${unreadMail()}</em>` : ''}`], ['letter', '편지 쓰기'], ['reports', `신고 ${reps.length}`]].map(([k, l]) => `<button data-t="${k}" class="${p.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-      <div class="scroll ml-list">${p.tab !== 'reports' ? sealBox() : ''}${body}${seal() && p.tab === 'letter' ? `<button class="ml-new ml-new2" data-newseal>${ic('plus', 14)} 새 도장 만들기</button>` : ''}</div>`;
+      <div class="scroll ml-list">${p.tab !== 'reports' ? sealBox() : ''}${body}${seal() && p.tab === 'letter' ? `<button class="ml-new ml-new2" data-newseal>${ic('plus', 14)} 새 도장 만들기</button><button class="ml-new ml-new2" data-unban>${ic('ban', 14)} 추방(밴) 풀기</button>` : ''}</div>`;
   };
   el.onclick = async e => {
     const t = e.target.closest('[data-t]'); if (t) { p.tab = t.dataset.t; return render(); }
     const to = e.target.closest('[data-to]'); if (to) { p.to = to.dataset.to; return render(); }
     if (e.target.closest('[data-newseal]')) return makeSeal();
     if (e.target.closest('[data-adm]')) { go('fight', {}, 'zoom'); setTimeout(() => fightPost({ tpb: 'admin' }), 500); return; }
+    if (e.target.closest('[data-unban]')) return unbanModal();
     if (e.target.closest('#sg-ok')) {
       const r = await fightAsk({ tpb: 'sgset', code: $('#sg-c', el).value }, 'sgres');
       if (r && r.ok) { if (FIGHT.live) FIGHT.live.sg = true; toast('관리자 도장을 이 폰에 넣었어요'); render(); } else $('#sg-e', el).textContent = '도장 코드가 맞지 않아요';
@@ -225,4 +226,23 @@ function showSeal(sp) {
     <button class="btn-main w100" data-c>확인</button>`);
   $('[data-c]', m).onclick = () => m.close();
   $$('[data-cp]', m).forEach(b => b.onclick = () => navigator.clipboard.writeText(sp[b.dataset.cp]).then(() => toast('복사했어요'), () => toast('길게 눌러서 복사해 주세요')));
+}
+
+// 추방(밴) 풀기: 내 폰 또는 적은 볼파이트 아이디의 추방을 해제 (관리자 도장 필요)
+function unbanModal() {
+  const m = modal(`<h3 class="m-title">${ic('ban')} 추방(밴) 풀기</h3>
+    <p class="m-sub">볼파이트 아이디를 넣으면 그 사람의 추방이 풀려요. 비워 두면 <b>이 폰</b>의 추방이 풀려요.</p>
+    <input class="inp" id="ub-id" maxlength="6" autocapitalize="characters" autocomplete="off" placeholder="아이디 6자리 (비우면 내 폰)">
+    <div class="err" id="ub-e"></div>
+    <div class="row2"><button class="btn-ghost" data-c>취소</button><button class="btn-main" id="ub-go">풀기</button></div>`);
+  $('[data-c]', m).onclick = () => m.close();
+  $('#ub-go', m).onclick = async () => {
+    const e = $('#ub-e', m), b = $('#ub-go', m), id = $('#ub-id', m).value.trim().toUpperCase();
+    if (id && !/^[A-Z2-9]{6}$/.test(id)) return e.textContent = '아이디는 6자리예요 (영어 대문자·숫자)';
+    b.disabled = true; b.textContent = '푸는 중...'; e.textContent = '';
+    fightHost(true); const r = await fightAsk({ tpb: 'unban', id }, 'unbanres', 20000);
+    b.disabled = false; b.textContent = '풀기';
+    if (r && r.ok) { m.close(); toast(`추방을 풀었어요 (${esc(r.id)})`); }
+    else e.textContent = (r && r.why) || '볼파이트 서버에 연결하지 못했어요';
+  };
 }
