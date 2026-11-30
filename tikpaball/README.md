@@ -19,6 +19,10 @@ cd tikpaball && python3 -m http.server 8080   →  http://localhost:8080
 - 소리도 볼파이트 것을 써요: 승리 팡파르, 타격음, 알림음은 `js/sfxe.js`(볼파이트 효과음 엔진을 그대로 옮긴 것)에서 나와요. 볼파이트처럼 버튼을 누를 때는 소리가 나지 않아요.
 - 메인(홈)과 프로필은 새 디자인이에요: 경기장 상자 안에서 프로필 공이 튀는 메인, 전적 표, 테두리 카드형 프로필.
 
+## 다운로드 페이지
+- `download.html`: 앱 다운로드 버튼 · 웹에서 바로 하기 · 설치하는 법 · 볼파틱 1 기록 옮기기 안내. 버전·크기·날짜는 `apk/version.json`(APK를 만들 때 같이 만들어져요)에서 읽어요.
+- 링크: https://raw.githack.com/kimblox26-arch/kimjamminGame/ccr-8e360cbd-jt1hxl/tikpaball/download.html
+
 ## 안드로이드 앱 (APK)
 - 만든 파일: `apk/tikpaball.apk` — 게임 파일이 앱 안에 들어 있어서 인터넷 없이도 열려요(온라인 대전·글꼴은 인터넷 필요).
 - 다시 만들기(Ubuntu): `sudo apt-get install aapt zipalign apksigner dalvik-exchange android-sdk-platform-23` 후 `android/build-apk.sh`

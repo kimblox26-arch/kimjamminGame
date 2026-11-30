@@ -28,4 +28,8 @@ mkdir -p ../apk
 apksigner sign --v4-signing-enabled false --ks tikpaball.keystore --ks-pass pass:tikpaball --key-pass pass:tikpaball \
   --out ../apk/tikpaball.apk "$B/aligned.apk"
 apksigner verify ../apk/tikpaball.apk
+# 다운로드 페이지(download.html)가 보여 줄 버전 · 크기 · 날짜
+VER=$(grep -o 'android:versionName="[^"]*"' AndroidManifest.xml | cut -d'"' -f2)
+MB=$(python3 -c "import os;print(round(os.path.getsize('../apk/tikpaball.apk')/1048576,1))")
+printf '{"version":"%s","mb":%s,"date":"%s"}\n' "$VER" "$MB" "$(date +%Y-%m-%d)" > ../apk/version.json
 echo "완료: $(cd .. && pwd)/apk/tikpaball.apk"
