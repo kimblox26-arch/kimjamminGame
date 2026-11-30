@@ -1177,3 +1177,12 @@ body{font-family:"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif
 .fm-it:active{transform:scale(.95);background:#f1f3f5}
 .fm-it em{position:absolute;right:4px;top:4px;width:9px;height:9px;border-radius:50%;background:#e5231b}
 .fm-it em.n{width:auto;height:16px;min-width:16px;padding:0 4px;border-radius:8px;color:#fff;font:700 10px/16px "Noto Sans KR",sans-serif;font-style:normal}
+
+/* 새 도장 만들기 */
+.ml-new{display:inline-flex;align-items:center;gap:4px;margin-top:8px;padding:6px 0;background:none;border:0;color:#1d5cff;font:700 12.5px/1.3 "Noto Sans KR",sans-serif;text-decoration:underline;text-align:left}
+.ml-new2{display:flex;margin:6px 16px 24px}
+.seal-box{display:flex;flex-direction:column;gap:6px;margin:10px 0;padding:12px;border:2px solid var(--ink);background:#fff}
+.seal-box.warn{background:#fff3f3}
+.seal-box small{font-size:12px;color:#555;line-height:1.5}
+.seal-box code{display:block;padding:8px;background:#f1f3f5;border:1.5px solid var(--ink);font:600 12.5px/1.45 ui-monospace,Menlo,Consolas,monospace;word-break:break-all;user-select:all;-webkit-user-select:all}
+.seal-box .sa{align-self:flex-start}

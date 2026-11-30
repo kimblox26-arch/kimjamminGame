@@ -135,7 +135,8 @@ screen('mailbox', (el, p) => {
   fightHost(true); fightPost({ tpb: 'sync' });
   const seal = () => FIGHT.live && FIGHT.live.sg;
   const sealBox = () => seal() ? '' : `<div class="ml-seal">${ic('lock', 18)}<div><b>이 폰에 관리자 도장이 없어요</b><small>승인과 편지에는 볼파이트 관리자 도장이 필요해요. 도장 코드를 한 번 넣어 주세요.</small>
-    <div class="ml-sealrow"><input class="inp" id="sg-c" type="password" placeholder="도장 코드" autocomplete="off"><button class="btn-main" id="sg-ok">넣기</button></div><div class="err" id="sg-e"></div></div></div>`;
+    <div class="ml-sealrow"><input class="inp" id="sg-c" type="password" placeholder="도장 코드" autocomplete="off"><button class="btn-main" id="sg-ok">넣기</button></div><div class="err" id="sg-e"></div>
+    <button class="ml-new" data-newseal>${ic('plus', 14)} 도장 코드를 못 찾겠으면: 새 도장 만들기</button></div></div>`;
   const render = () => {
     const bugs = FIGHT.bugs, reps = D.reports;
     const who = id => { const x = D.users[id]; return x ? `${avImg(x, 'av-xs')}<div class="ml-who"><span>${nameHTML(x)}</span><small>@${esc(x.handle)}</small></div>` : `<img class="av-xs" src="${avatarSrc({})}" alt=""><div class="ml-who"><span class="muted">탈퇴한 사용자</span></div>`; };
@@ -158,11 +159,12 @@ screen('mailbox', (el, p) => {
     }
     el.innerHTML = `<div class="hdr light"><button class="icon-btn" data-back>${ic('back')}</button><h2>개발자 우편함</h2><span></span></div>
       <div class="seg2 ml-tabs">${[['bugs', `버그 제보${unreadMail() ? ` <em class="ml-n">${unreadMail()}</em>` : ''}`], ['letter', '편지 쓰기'], ['reports', `신고 ${reps.length}`]].map(([k, l]) => `<button data-t="${k}" class="${p.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-      <div class="scroll ml-list">${p.tab !== 'reports' ? sealBox() : ''}${body}</div>`;
+      <div class="scroll ml-list">${p.tab !== 'reports' ? sealBox() : ''}${body}${seal() && p.tab === 'letter' ? `<button class="ml-new ml-new2" data-newseal>${ic('plus', 14)} 새 도장 만들기</button>` : ''}</div>`;
   };
   el.onclick = async e => {
     const t = e.target.closest('[data-t]'); if (t) { p.tab = t.dataset.t; return render(); }
     const to = e.target.closest('[data-to]'); if (to) { p.to = to.dataset.to; return render(); }
+    if (e.target.closest('[data-newseal]')) return makeSeal();
     if (e.target.closest('#sg-ok')) {
       const r = await fightAsk({ tpb: 'sgset', code: $('#sg-c', el).value }, 'sgres');
       if (r && r.ok) { if (FIGHT.live) FIGHT.live.sg = true; toast('관리자 도장을 이 폰에 넣었어요'); render(); } else $('#sg-e', el).textContent = '도장 코드가 맞지 않아요';
@@ -190,8 +192,36 @@ screen('mailbox', (el, p) => {
     const bn = e.target.closest('[data-ban]'); if (bn) return banModal(bn.dataset.ban, render);
   };
   render();
+  const pend = LS.get('sealPending', null);
+  if (pend && !seal()) fightAsk({ tpb: 'sgset', code: pend.code }, 'sgres').then(r => { if (r && r.ok) { LS.set('sealPending', null); if (FIGHT.live) FIGHT.live.sg = true; toast('새 도장을 이 폰에 넣었어요!'); render(); } });
   const live = () => { if (!el.isConnected) return document.removeEventListener('fxbugs', live); if (p.tab === 'bugs') render(); };
   document.addEventListener('fxbugs', live);
   const live2 = () => { if (!el.isConnected) return document.removeEventListener('fxlive', live2); if (p.tab !== 'reports' && !!el._sg !== !!seal()) { el._sg = seal(); render(); } };
   el._sg = seal(); document.addEventListener('fxlive', live2);
 });
+
+// ===== 새 관리자 도장 만들기 =====
+// 폰 안에서 P-256 도장(전자 서명 열쇠)을 만들어요. 도장 코드(비밀)는 이 폰에만 두고 적어 두게 하고,
+// 확인용 열쇠(공개해도 되는 것)만 개발에 넣어 달라고 보내요. 열쇠가 들어간 새 앱이 나오면 우편함을 열 때 자동으로 넣어져요.
+async function makeSeal() {
+  const old = LS.get('sealPending', null);
+  if (old && !(await ask('전에 만든 새 도장이 아직 앱에 안 들어갔어요. 새로 만들면 전에 만든 건 못 써요. 새로 만들까요?', '새로 만들기', true))) return showSeal(old);
+  if (!window.crypto || !crypto.subtle) return toast('이 화면에서는 도장을 만들 수 없어요 (앱이나 https 주소에서 해 주세요)');
+  try {
+    const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+    const j = await crypto.subtle.exportKey('jwk', kp.privateKey);
+    const hex = b => [...Uint8Array.from(atob(b.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - b.length % 4) % 4)), c => c.charCodeAt(0))].map(x => x.toString(16).padStart(2, '0')).join('');
+    if (!/^[A-Za-z0-9_-]{43}$/.test(j.d)) throw new Error('bad key');
+    const sp = { code: 'BFT-' + j.d, pub: 'PUB-' + hex(j.x) + hex(j.y), t: Date.now() };
+    LS.set('sealPending', sp); showSeal(sp);
+  } catch (e) { toast('도장을 만들지 못했어요'); }
+}
+function showSeal(sp) {
+  const m = modal(`<h3 class="m-title">${ic('lock')} 새 도장</h3>
+    <div class="seal-box warn"><b>① 도장 코드 (비밀!)</b><small>꼭 메모장 같은 곳에 적어 두세요. 아무한테도 보내지 마세요. 이 코드가 있으면 누구나 관리자 일을 할 수 있어요.</small><code>${esc(sp.code)}</code><button class="sa" data-cp="code">${ic('copy', 14)} 복사</button></div>
+    <div class="seal-box"><b>② 확인용 열쇠 (보내도 괜찮아요)</b><small>이건 Claude에게 보내 주세요. 게임에 넣어서 새 앱을 만들어 줄 거예요. 새 앱으로 업데이트한 뒤 개발자 우편함을 열면 도장이 자동으로 들어가요.</small><code>${esc(sp.pub)}</code><button class="sa" data-cp="pub">${ic('copy', 14)} 복사</button></div>
+    <p class="muted sm">예전 도장도 계속 쓸 수 있어요. 새 도장은 볼파틱 2에서만 통해요(볼파틱 1은 예전 도장만).</p>
+    <button class="btn-main w100" data-c>확인</button>`);
+  $('[data-c]', m).onclick = () => m.close();
+  $$('[data-cp]', m).forEach(b => b.onclick = () => navigator.clipboard.writeText(sp[b.dataset.cp]).then(() => toast('복사했어요'), () => toast('길게 눌러서 복사해 주세요')));
+}

@@ -87,6 +87,15 @@ s = s[:i] + css2 + s[i:]
 #      (게임 코드를 game.js 로 옮기면 이 검사가 버전을 잘못 읽어서 볼파이트가 한 번 더 새로 고쳐짐 → 버벅임 · 보낸 메시지가 사라짐)
 rep("if(location.protocol==='file:')return;", "return;   // 볼파틱 2: 업데이트는 앱이 함")
 
+# 5-4) 새 관리자 도장(확인용 열쇠) 추가: tools/extra-seals.json 의 열쇠를 원래 열쇠 뒤에 붙여요 (예전 도장도 계속 통해요)
+import json
+_extra = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'extra-seals.json'), encoding='utf-8'))
+if _extra:
+    for k in _extra:
+        assert re.fullmatch(r'[0-9a-f]{64}', k['x']) and re.fullmatch(r'[0-9a-f]{64}', k['y']), k
+    add = ''.join(",['%s','%s']" % (k['x'], k['y']) for k in _extra)
+    rex(r"(const PUB=\[\['[0-9a-f]{64}','[0-9a-f]{64}'\](?:,\['[0-9a-f]{64}','[0-9a-f]{64}'\])*)\];", lambda m: m.group(1) + add + '];')
+
 # 6) 버벅임 줄이기 ①: 아래쪽 줄 맞춤(footLay)을 0.5초 → 2초마다 (크기·버튼 바뀔 때는 바로 맞춰요)
 rep('setInterval(lay,500)', 'setInterval(lay,2000)')
 
