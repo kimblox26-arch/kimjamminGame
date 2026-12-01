@@ -3,3 +3,5 @@ dist/
 .DS_Store
 *.log
 .cache/
+wavesim/android/.cache/
+wavesim/android/.keystore.p12

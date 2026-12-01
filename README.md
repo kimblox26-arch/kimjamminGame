@@ -15,6 +15,8 @@ index.html 을 로컬 웹서버로 열면 바로 실행됩니다.
 
 > 🖐 **새 게임: HAND VR** — 웹캠으로 내 손을 인식해 게임 속 손을 그대로 움직이는 VR 스타일 게임은 [`handvr/`](handvr/README.md) 에 있습니다. (`http://localhost:8080/handvr/`)
 
+> 🌊 **새 게임: 파도 시뮬레이터** — 파도를 막거나 쓰나미로 도시를 침수시키는 물리 시뮬레이션 게임은 [`wavesim/`](wavesim/README.md) 에 있습니다. (안드로이드 APK: [`wavesim/release/wavesim.apk`](wavesim/release/wavesim.apk))
+
 ---
 
 ## 1. 무엇이 들어있나
