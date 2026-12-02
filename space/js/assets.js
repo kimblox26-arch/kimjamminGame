@@ -9,7 +9,7 @@ const BODY_MAPS = ['moon', 'mars', 'mercury', 'venus', 'jupiter', 'saturn', 'ura
 
 export const TX = { maps: {}, earth: {}, ring: null, layers: null };
 
-export function loadAssets(onProgress, renderer) {
+export function loadAssets(onProgress, renderer, opts = {}) {
   return new Promise((resolve) => {
     const mgr = new THREE.LoadingManager();
     mgr.onProgress = (_u, l, t) => onProgress?.(l / t);
@@ -24,7 +24,7 @@ export function loadAssets(onProgress, renderer) {
     TX.earth.spec = load('planets/earth_specular_2048.jpg', false);
     TX.earth.norm = load('planets/earth_normal_2048.jpg', false);
     TX.earth.clouds = load('planets/earth_clouds_1024.png', false);
-    mgr.onLoad = () => { TX.layers = buildLayers(); resolve(TX); };
+    mgr.onLoad = () => { if (opts.layers !== false) TX.layers = buildLayers(); resolve(TX); };
   });
 }
 

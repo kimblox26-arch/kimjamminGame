@@ -4,80 +4,102 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>COSMIC IMPACT</title>
-<meta name="description" content="실제 물리 법칙과 NASA 탐사선 사진으로 만든 행성 형성·충돌 샌드박스">
-<link rel="stylesheet" href="./style.css?v=3">
+<meta name="description" content="수천 개의 구슬로 된 행성을 배치하고 부딪혀 보는 충돌 실험실">
+<link rel="stylesheet" href="./style.css?v=5">
 <script type="importmap">
 { "imports": { "three": "../vendor/three/three.module.min.js", "three/addons/": "../vendor/three/addons/" } }
 </script>
 </head>
-<body>
+<body data-phase="setup">
 <canvas id="gl"></canvas>
 
 <div id="hud">
-  <div class="tl">
-    <button class="cbtn" id="bMenu" data-icon="menu" title="장면 선택" aria-label="장면 선택"></button>
-    <button class="cbtn" id="bReset" data-icon="reset" title="다시 시작" aria-label="다시 시작"></button>
-    <button class="cbtn" id="bSet" data-icon="gear" title="설정" aria-label="설정"></button>
+  <div class="hudtxt"><span id="hudFps">FPS -</span><span id="hudN">구슬 -</span><span id="hudG">중력 -</span></div>
+  <button class="chip top" id="bCam" data-icon="camera"><span>카메라: 따라가기</span></button>
+  <div class="tr">
+    <button class="tg" id="tShock" data-icon="impact"><span>충격파</span></button>
+    <button class="tg" id="tCine" data-icon="slow"><span>슬로모션</span></button>
+    <button class="tg" id="tGrid" data-icon="grid"><span>시공간 끔</span></button>
+    <button class="tg" id="tSound" data-icon="sound"><span>소리</span></button>
+    <button class="tg on" id="bHide" data-icon="hide"><span>UI 숨기기</span></button>
   </div>
+  <button class="chip left" id="bCore" data-icon="cut"><span>핵 단면: 끔</span></button>
 
-  <div class="tc">
+  <!-- 설정 단계 -->
+  <div class="only-setup howto">
+    <p data-icon="move">천체를 끌어서 위치를 정하세요</p>
+    <p data-icon="launch">빨간 화살표 끝을 끌어서 속도를 정하세요</p>
+    <button class="chip" id="bHeight" data-icon="height"><span>높이 조절: 끔</span></button>
+  </div>
+  <div class="only-setup panel2" id="editor">
+    <div class="edhead">
+      <button id="edPrev" data-icon="left" aria-label="이전 천체"></button>
+      <b id="edName">-</b>
+      <button id="edNext" data-icon="right" aria-label="다음 천체"></button>
+    </div>
+    <div class="edrow"><button class="mini" id="edAdd" data-icon="plus"><span>천체 추가</span></button><button class="mini" id="edDel" data-icon="minus"><span>삭제</span></button></div>
+    <label for="edMat">재질 (실제 사진)</label><select id="edMat"></select>
+    <label>구슬 수 <output id="edPartO"></output><input type="range" id="edPart"></label>
+    <label>지름 <output id="edSizeO"></output><input type="range" id="edSize"></label>
+    <label>밀도 <output id="edGccO"></output><input type="range" id="edGcc"></label>
+    <label>질량 배율 <output id="edMassO"></output><input type="range" id="edMass"></label>
+    <label>자전 주기 <output id="edSpinO"></output><input type="range" id="edSpin"></label>
+    <label>자전축 기울기 <output id="edTiltO"></output><input type="range" id="edTilt"></label>
+    <div class="edrow"><span id="edVel">속도 -</span></div>
+    <div class="edrow"><button class="mini" id="edStop"><span>멈추기</span></button><button class="mini" id="edOrbit" data-icon="orbit"><span>원궤도 속도</span></button></div>
+  </div>
+  <button class="only-setup ready" id="bReady" data-icon="check"><span>준비 완료</span></button>
+
+  <!-- 평형 계산 -->
+  <div class="only-calib calib"><b id="calibTxt">행성 평형 상태 계산 중</b><small>각 천체가 자기 중력으로 안정된 모양을 찾고 있어요</small></div>
+
+  <!-- 실행 단계 -->
+  <div class="only-play tc">
     <div class="pill info">
       <img class="dot empty" id="iDot" alt="">
       <div class="it"><b id="iName">-</b><small id="iSub"></small></div>
-      <div class="bar"><i id="iBar"></i></div>
+      <div class="bar" title="원래 질량 중 남은 비율"><i id="iBar"></i></div>
     </div>
     <div class="pill stats">
       <span data-icon="planet" title="천체 수"><b id="sBodies">0</b></span>
-      <span data-icon="rocks" title="작은 파편 수"><b id="sDebris">0</b></span>
-      <span data-icon="impact" title="충돌 횟수"><b id="sHits">0</b></span>
-      <span data-icon="broken" title="파괴된 행성"><b id="sKills">0</b></span>
+      <span data-icon="rocks" title="흩어진 파편 구슬"><b id="sDebris">0</b></span>
+      <span data-icon="impact" title="큰 충돌"><b id="sHits">0</b></span>
+      <span data-icon="broken" title="중력을 벗어난 질량"><b id="sKills">0%</b></span>
     </div>
   </div>
-
-  <div class="tr">
-    <button class="tg on" id="tGrid" data-icon="grid"><span>시공간 3D</span></button>
-    <button class="tg on" id="tTrail" data-icon="trail"><span>궤적</span></button>
-    <button class="tg on" id="tCine" data-icon="slow"><span>슬로모션</span></button>
-    <button class="tg on" id="tSound" data-icon="sound"><span>소리</span></button>
-  </div>
-
-  <div class="ml">
-    <div class="pill time">
-      <button id="bPause" title="일시정지" aria-label="일시정지"></button>
-      <button id="bSpeed" data-icon="ff" title="누르면 배속 변경, 꾹 누르면 빨리감기" aria-label="배속"><span id="speedTxt">×1</span></button>
-    </div>
+  <div class="only-play playctl">
+    <div class="stepper" id="stSpeed"><small>재생 속도</small><button class="dn" data-icon="left" aria-label="느리게"></button><b>-</b><button class="up" data-icon="right" aria-label="빠르게"></button></div>
+    <div class="stepper" id="stAcc"><small>정밀도</small><button class="dn" data-icon="left" aria-label="낮게"></button><b>-</b><button class="up" data-icon="right" aria-label="높게"></button></div>
     <div class="timeinfo" id="timeInfo"></div>
   </div>
 
-  <div class="mr">
-    <button class="mode" id="bClear" data-icon="broom" title="모두 지우기"><span>지우기</span></button>
-    <button class="mode on" data-mode="throw" data-icon="place" title="누르면 그 자리에 놓기, 끌면 던지기 (점선 = 예상 궤도)"><span>배치</span></button>
-    <button class="mode" data-mode="launch" data-icon="launch" title="누르면 그 지점으로 발사, 꾹 누르면 연사"><span>발사</span></button>
-    <button class="mode" data-mode="orbit" data-icon="orbit" title="누른 위치에 원궤도로 배치"><span>궤도</span></button>
-    <button class="mode" id="bFocus" data-icon="eye" title="카메라 대상 바꾸기"><span>시점</span></button>
+  <div class="bottombar">
+    <button id="bMenu" data-icon="menu"><span>메뉴</span></button>
+    <button id="bCompute" data-icon="chip"><span>계산</span></button>
+    <button id="bPlay"></button>
+    <button id="bSetup" data-icon="setup"><span>설정</span></button>
   </div>
 
-  <div class="hotbar" id="hotbar"></div>
   <div id="toast"></div>
 
   <div class="panel" id="pMenu">
-    <h3>장면</h3>
-    <div class="grid" id="sceneList"></div>
-  </div>
-
-  <div class="panel" id="pSet">
-    <h3>설정</h3>
-    <label>발사·던지기 속도 <output id="oSpeed"></output><input type="range" id="rSpeed" min="0.5" max="250" step="0.5"></label>
-    <label>천체 크기 배율 <output id="oSize"></output><input type="range" id="rSize" min="0.3" max="3" step="0.1"></label>
-    <label>중력 상수 <output id="oG"></output><input type="range" id="rG" min="0.2" max="3" step="0.1"></label>
-    <label>빛 번짐(블룸) <output id="oBloom"></output><input type="range" id="rBloom" min="0" max="2" step="0.05"></label>
-    <div class="row"><button class="tg on" id="tHQ" data-icon="quality"><span>고화질</span></button><button class="tg" id="tHelp" data-icon="help"><span>도움말</span></button></div>
+    <h3>충돌 시나리오</h3>
+    <div class="grid" id="scenarioList"></div>
+    <label>빛 번짐 <output id="oBloom"></output><input type="range" id="rBloom" min="0" max="2" step="0.05"></label>
+    <div class="row"><button class="tg on" id="tHelp" data-icon="help"><span>도움말</span></button></div>
+    <a class="classic" href="./classic.html">이전 버전 (던지기·소행성 성장)</a>
     <details class="credits">
       <summary>물리 모델과 이미지 출처</summary>
-      <p><b>물리</b> — 만유인력 N체 계산(속도 베를레 적분, 연속 충돌 검출), 운동량·각운동량 보존, 충돌 결과는 Leinhardt &amp; Stewart(2012) 스케일링 법칙(합체·스침·부분 강착·파괴·분쇄), 크레이터 크기는 Collins·Melosh·Marcus(2005) π-스케일링, 조석 붕괴는 로슈 한계. 단위는 실제 값(지구 반지름 6,371 km, 탈출속도 11.2 km/s). 블랙홀의 보이는 크기와 거리 일부는 화면에 보이도록 확대·축소했습니다.</p>
-      <p><b>사진</b> — 지구: NASA Blue Marble·Black Marble(three.js 예제 텍스처). 달: NASA LRO. 화성: NASA/JPL/USGS. 금성: NASA/JPL 마젤란 레이더. 이오·유로파·가니메데·칼리스토: NASA/JPL/USGS 보이저·갈릴레오. 세레스·베스타: NASA/JPL-Caltech/UCLA/MPS/DLR/IDA 돈(Dawn). 포보스·데이모스: USGS/NASA/JPL 바이킹. 엔켈라두스·토성 고리: NASA/JPL/우주과학연구소 카시니. 은하수: three.js 예제 큐브맵.</p>
-      <p>목성·천왕성: Nestaeric의 Sketchfab 모델 기반(CC BY 4.0). 토성: Solar System Scope(CC BY 4.0), 극지방 Nestaeric. 해왕성·태양: Solar System Scope(CC BY 4.0). 수성: Shady Tex·Solar System Scope(CC BY 4.0). 지도 정리: wakusei-planets(MIT, John Morris).</p>
+      <p><b>구슬 물리</b> — 모든 구슬 쌍의 만유인력과 접촉력(눌릴수록 단단해지는 스프링, 감쇠, 마찰, 약한 응집)을 GPU에서 계산합니다. 충돌로 잃은 운동에너지는 그 구슬의 열이 되고, 열은 온도로 바뀌어 흑체 복사 색으로 빛납니다. 행성은 철 핵·맨틀·지각 층으로 되어 있어 부서지면 속이 드러나고, 실행 전에 각 천체가 자기 중력으로 평형을 이루도록 미리 계산합니다. 단위는 실제 값(지구 반지름 6,371 km, 탈출속도 11.2 km/s)입니다.</p>
+      <p><b>사진</b> — 지구: NASA Blue Marble(구름 포함). 달: NASA LRO. 화성: NASA/JPL/USGS. 금성: NASA/JPL 마젤란 레이더. 이오·유로파·가니메데·칼리스토: NASA/JPL/USGS. 베스타·세레스: NASA/JPL-Caltech/UCLA/MPS/DLR/IDA 돈. 포보스·데이모스: USGS/NASA/JPL 바이킹. 엔켈라두스: NASA/JPL/우주과학연구소 카시니. 목성: Nestaeric(CC BY 4.0). 토성: Solar System Scope(CC BY 4.0), 극지방 Nestaeric. 해왕성: Solar System Scope(CC BY 4.0). 수성: Shady Tex·Solar System Scope(CC BY 4.0). 지도 정리: wakusei-planets(MIT). 은하수: three.js 예제 큐브맵.</p>
     </details>
+  </div>
+  <div class="panel" id="pCompute">
+    <h3>계산 설정</h3>
+    <label for="rQuality">최대 구슬 수 (많을수록 정밀하고 무거움)</label>
+    <select id="rQuality"></select>
+    <label>중력 상수 <output id="oG"></output><input type="range" id="rG" min="0.3" max="3" step="0.1"></label>
+    <p class="note">처음 실행할 때 이 기기의 성능을 재서 최대 구슬 수를 골랐어요. 화면이 끊기면 자동으로 계산 횟수를 줄여 시간이 조금 느리게 흐릅니다.</p>
   </div>
 
   <div id="loading"><div class="lcard"><p>NASA 탐사선 사진을 불러오는 중</p><div class="lbar"><i id="lprog"></i></div></div></div>
@@ -85,19 +107,19 @@
   <div id="help" class="hide">
     <div class="card">
       <h1>COSMIC IMPACT</h1>
-      <p>실제 소행성 사진을 입힌 천체를 우주에 놓아 보세요. 만유인력으로 서로 끌려가 <b>부딪히고 합쳐지며</b>, 커질수록 충돌 에너지로 녹아 <b>원시 행성 → 행성 → 항성</b>으로 자랍니다.</p>
+      <p>모든 천체는 실제 사진 색을 가진 <b>수천 개의 구슬</b>로 되어 있어요. 구슬마다 중력과 충돌을 계산하므로 부딪히면 충격파가 퍼지고, 파편이 흩어졌다가 다시 뭉쳐 위성이 되거나 고리를 이룹니다.</p>
       <ul>
-        <li><span data-icon="place"></span><b>배치</b> 누르면 그 자리에 놓기, 끌어서 놓으면 던지기 (점선은 예상 궤도)</li>
-        <li><span data-icon="launch"></span><b>발사</b> 누른 지점으로 발사, 꾹 누르면 연사</li>
-        <li><span data-icon="orbit"></span><b>궤도</b> 누른 위치에 원궤도로 배치</li>
-        <li><span data-icon="ff"></span><b>배속</b> 누르면 배속 변경, 꾹 누르면 빨리감기</li>
+        <li><span data-icon="move"></span><b>설정</b> 천체를 끌어 위치를, 빨간 화살표 끝을 끌어 속도를 정하기</li>
+        <li><span data-icon="check"></span><b>준비 완료</b> 각 행성의 평형 상태를 계산한 뒤 실행</li>
+        <li><span data-icon="cut"></span><b>핵 단면</b> 행성을 반으로 잘라 속의 철 핵과 맨틀 보기</li>
+        <li><span data-icon="menu"></span><b>메뉴</b> 테이아 충돌, 지구와 이오 등 시나리오 고르기</li>
       </ul>
-      <p class="sub">느린 충돌은 합체, 빠른 충돌은 크레이터와 파편, 아주 빠르면 분쇄됩니다. 충돌할 때마다 실제 속도(km/s)와 크레이터 크기가 표시됩니다.</p>
+      <p class="sub">화면 회전은 드래그(설정 중엔 빈 곳을 드래그), 확대는 휠이나 두 손가락. 실행 중 천체를 두 번 누르면 그 천체를 따라갑니다.</p>
       <button id="bStart">시작하기</button>
     </div>
   </div>
 </div>
 
-<script type="module" src="./js/main.js?v=3"></script>
+<script type="module" src="./js/marble.js?v=2"></script>
 </body>
 </html>
