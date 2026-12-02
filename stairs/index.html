@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>계단 버그런</title>
+<style>
+:root{--bg:#0b0f1a;--fg:#e8f0ff;--bug:#ff3df2;--acc:#39ff88}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{height:100%;background:var(--bg);color:var(--fg);font-family:system-ui,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow:hidden;touch-action:manipulation}
+canvas{display:block;width:100%;height:100%}
+#hud{position:fixed;top:0;left:0;right:0;padding:12px 16px;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none}
+#score{font-size:46px;font-weight:900;font-variant-numeric:tabular-nums;text-shadow:0 3px 0 #0009;line-height:1}
+#best{font-size:13px;opacity:.75;margin-top:4px}
+#bugBtn{pointer-events:auto;border:2px solid var(--bug);background:#0008;color:var(--bug);font-weight:800;font-size:15px;padding:10px 14px;border-radius:12px;cursor:pointer}
+body.bug #bugBtn{background:var(--bug);color:#000;animation:blink .25s steps(2) infinite}
+body.bug #score{color:var(--bug)}
+#timer{position:fixed;top:84px;left:16px;right:16px;height:10px;border-radius:6px;background:#ffffff22;overflow:hidden}
+#timer i{display:block;height:100%;width:100%;transform-origin:left;background:linear-gradient(90deg,#ff4d4d,#ffd84a,#39ff88)}
+#ctrl{position:fixed;bottom:0;left:0;right:0;display:flex;gap:12px;padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
+#ctrl button{flex:1;height:88px;border:0;border-radius:20px;font-size:20px;font-weight:900;color:#fff;box-shadow:0 6px 0 #0006;cursor:pointer;touch-action:none}
+#ctrl button:active{transform:translateY(4px);box-shadow:0 2px 0 #0006}
+#turn{background:#3b6cff}#climb{background:#ff7a2f}
+#ctrl small{display:block;font-size:12px;font-weight:600;opacity:.8}
+body.bug #ctrl{opacity:.35}
+#ov{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#000b;text-align:center;padding:16px}
+#ov h1{font-size:40px;font-weight:900;letter-spacing:-1px}
+#ov h1 b{color:var(--bug);text-shadow:2px 0 #0ff,-2px 0 #f00}
+#ov p{opacity:.85;line-height:1.6;font-size:15px}
+#ov .big{font-size:64px;font-weight:900}
+#ov button{border:0;border-radius:14px;padding:14px 26px;font-size:18px;font-weight:800;cursor:pointer;min-width:240px}
+#go{background:var(--acc);color:#000}#goBug{background:var(--bug);color:#000}
+.hidden{display:none!important}
+@keyframes blink{50%{filter:invert(1)}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">
+  <div><div id="score">0</div><div id="best"></div></div>
+  <button id="bugBtn">🐞 버그 OFF</button>
+</div>
+<div id="timer"><i id="bar"></i></div>
+<div id="ctrl">
+  <button id="turn">방향전환<small>← / F</small></button>
+  <button id="climb">오르기<small>→ / J / Space</small></button>
+</div>
+<div id="ov">
+  <h1>계단 <b>버그런</b></h1>
+  <div id="ovMsg"><p>계단 방향이 바뀌면 <b>방향전환</b>, 그대로면 <b>오르기</b>!<br>시간 게이지가 다 닳으면 끝.<br>🐞 <b>버그 모드</b>(B 키)를 켜면 캐릭터가 알아서 끝없이 올라갑니다.</p></div>
+  <button id="go">시작하기</button>
+  <button id="goBug">🐞 버그 모드로 시작</button>
+</div>
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+const cv=$('c'),ctx=cv.getContext('2d');
+let W,H,DPR;
+function resize(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*DPR|0;cv.height=H*DPR|0;ctx.setTransform(DPR,0,0,DPR,0,0)}
+addEventListener('resize',resize);resize();
+
+const SW=54,SH=30;
+const load=k=>{try{return +localStorage.getItem(k)||0}catch(e){return 0}};
+const save=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+let best=load('stairBest'),bugBest=load('stairBugBest');
+
+let S,base,p,face,score,time,alive,playing=false,bug=false,camX=0,camY=0,auto=0,hop=0,fall=null,shake=0,parts=[],trail=[],lastSnd=0,glitchT=0;
+
+// ---------- 사운드 ----------
+let ac=null;
+function beep(f,d=.06,type='square',v=.05){
+  if(!ac){try{ac=new (window.AudioContext||window.webkitAudioContext)()}catch(e){return}}
+  const t=ac.currentTime,o=ac.createOscillator(),g=ac.createGain();
+  o.type=type;o.frequency.setValueAtTime(f,t);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);
+  o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d);
+}
+
+// ---------- 계단 ----------
+const st=i=>S[i-base];
+function push(){
+  const l=S[S.length-1];let d=l.d;
+  if(Math.random()<.32)d=-d;
+  S.push({x:l.x+l.d,d});
+}
+function ensure(){while(base+S.length<p+70)push();if(p-base>120){S.splice(0,60);base+=60}}
+const need=i=>st(i).d;
+
+function reset(){
+  S=[{x:0,d:1}];base=0;p=0;face=1;score=0;time=1;alive=true;fall=null;auto=0;parts=[];trail=[];
+  ensure();camX=0;camY=0;
+}
+
+function start(withBug){
+  reset();setBug(!!withBug);playing=true;$('ov').classList.add('hidden');beep(660,.1,'triangle');
+}
+
+function setBug(on){
+  bug=on;document.body.classList.toggle('bug',bug);
+  $('bugBtn').textContent=bug?'🐞 버그 ON':'🐞 버그 OFF';
+  if(bug){beep(90,.25,'sawtooth',.08);shake=12}
+}
+
+function act(turn){
+  if(!playing||!alive)return;
+  if(turn)face=-face;
+  if(need(p)===face){
+    trail.push({i:p,f:face,a:1});if(trail.length>14)trail.shift();
+    p++;score++;hop=1;time=Math.min(1,time+(bug?1:.11));ensure();
+    if(parts.length<90)for(let k=0;k<3;k++)parts.push({x:st(p).x*SW,y:p*SH,vx:(Math.random()-.5)*90,vy:-Math.random()*80,l:.4});
+    const now=performance.now();
+    if(now-lastSnd>45){lastSnd=now;bug?beep(200+Math.random()*1400,.03,'square',.025):beep(420+(score%8)*45,.05,'square',.04)}
+  }else die();
+}
+
+function die(){
+  alive=false;fall={vy:-220,y:0,r:0};shake=14;beep(160,.35,'sawtooth',.08);
+  if(score>best){best=score;save('stairBest',best)}
+  setTimeout(()=>{
+    $('ovMsg').innerHTML=`<div class="big">${score}</div><p>최고 기록 ${best} · 버그 기록 ${bugBest}</p>`;
+    $('go').textContent='다시하기';$('ov').classList.remove('hidden');playing=false;
+  },900);
+}
+
+// ---------- 입력 ----------
+function climb(){if(!bug)act(false)}
+function turn(){if(!bug)act(true)}
+const tap=(el,fn)=>el.addEventListener('pointerdown',e=>{e.preventDefault();fn()});
+tap($('climb'),climb);tap($('turn'),turn);
+tap($('bugBtn'),()=>{if(playing&&alive)setBug(!bug)});
+$('go').onclick=()=>start(false);$('goBug').onclick=()=>start(true);
+addEventListener('keydown',e=>{
+  if(e.repeat)return;const k=e.key.toLowerCase();
+  if(['arrowright','arrowup','j',' '].includes(k)){e.preventDefault();climb()}
+  else if(['arrowleft','f'].includes(k)){e.preventDefault();turn()}
+  else if(k==='b'){if(playing&&alive)setBug(!bug);else if(!playing)start(true)}
+  else if(k==='enter'&&!playing)start(false);
+});
+
+// ---------- 그리기 ----------
+const stars=Array.from({length:120},()=>({x:Math.random(),y:Math.random(),s:Math.random()*1.6+.4}));
+function bg(){
+  const h=(p/600)%1,dark=Math.min(1,p/500);
+  const g=ctx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,`hsl(${215+h*80},${60-dark*20}%,${55-dark*48}%)`);
+  g.addColorStop(1,`hsl(${190+h*80},${55-dark*20}%,${72-dark*55}%)`);
+  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  if(dark>.3){ctx.fillStyle=`rgba(255,255,255,${dark*.8})`;
+    for(const s of stars){const y=((s.y*H+camY*.05*s.s)%H+H)%H;ctx.fillRect((s.x*W-camX*.03*s.s%W+W)%W,y,s.s,s.s)}}
+}
+const sx=x=>W/2+x-camX, sy=y=>H*.6-(y-camY);
+
+function drawStairs(){
+  for(let i=Math.max(base,p-14);i<p+34;i++){
+    const s=st(i);if(!s)continue;
+    const x=sx(s.x*SW)-SW/2,y=sy(i*SH);
+    if(y>H+40||y<-40)continue;
+    const hue=(200+Math.floor(i/100)*47)%360;
+    ctx.fillStyle=`hsl(${hue},45%,30%)`;ctx.fillRect(x,y,SW,SH*.62);
+    ctx.fillStyle=`hsl(${hue},55%,${i===p?68:55}%)`;ctx.fillRect(x,y,SW,7);
+    if(i%50===0&&i>0){ctx.fillStyle='#fff';ctx.font='bold 12px system-ui';ctx.textAlign='center';ctx.fillText(i,x+SW/2,y+20)}
+  }
+}
+
+function drawBot(x,y,f,a=1,col){
+  ctx.save();ctx.globalAlpha=a;ctx.translate(x,y);ctx.scale(f,1);
+  ctx.fillStyle=col||'#ffd84a';ctx.beginPath();ctx.ellipse(0,-17,14,16,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#0008';ctx.fillRect(-11,-2,8,4);ctx.fillRect(3,-2,8,4);
+  ctx.strokeStyle=col||'#ffd84a';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(-2,-32);ctx.lineTo(-6,-42);ctx.stroke();
+  ctx.fillStyle='#ff5a7a';ctx.beginPath();ctx.arc(-6,-43,3.5,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(5,-20,5,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#111';ctx.beginPath();ctx.arc(7,-20,2.5,0,Math.PI*2);ctx.fill();
+  ctx.restore();
+}
+
+function drawPlayer(){
+  if(bug)for(const t of trail){const s=st(t.i);if(!s)continue;
+    drawBot(sx(s.x*SW),sy(t.i*SH),t.f,t.a*.35,Math.random()<.5?'#0ff':'#f0f')}
+  const s=st(p);let x=sx(s.x*SW),y=sy(p*SH)-Math.sin(hop*Math.PI)*10;
+  if(fall){y+=fall.y;ctx.save();ctx.translate(x,y-17);ctx.rotate(fall.r);ctx.translate(-x,-y+17)}
+  drawBot(x,y,face);
+  if(fall)ctx.restore();
+}
+
+function glitch(dt){
+  glitchT+=dt;
+  const n=2+(Math.random()*6|0),amp=10+Math.min(40,score/40);
+  for(let k=0;k<n;k++){
+    const y=Math.random()*H,h=3+Math.random()*26,dx=(Math.random()-.5)*amp;
+    try{ctx.drawImage(cv,0,y*DPR,cv.width,h*DPR,dx,y,W,h)}catch(e){}
+  }
+  ctx.globalCompositeOperation='screen';
+  ctx.fillStyle=`rgba(${Math.random()<.5?'255,0,200':'0,255,255'},${.05+Math.random()*.06})`;
+  ctx.fillRect(0,Math.random()*H,W,20+Math.random()*80);
+  ctx.globalCompositeOperation='source-over';
+  if(Math.random()<.3){
+    ctx.fillStyle=Math.random()<.5?'#f0f':'#0f8';ctx.font='bold 14px monospace';ctx.textAlign='left';
+    const msgs=['ERR 0x'+(Math.random()*0xffffff|0).toString(16),'STACK_OVERFLOW','NaN 계단','AUTO_CLIMB.exe','undefined','중력 = null','∞∞∞'];
+    ctx.fillText(msgs[Math.random()*msgs.length|0],Math.random()*(W-160),Math.random()*H);
+  }
+}
+
+// ---------- 루프 ----------
+let lt=performance.now();
+function frame(now){
+  const dt=Math.min(.05,(now-lt)/1000);lt=now;
+  if(playing&&alive){
+    if(bug){
+      time=1;
+      const delay=Math.max(.018,.14-score*.00025);
+      auto+=dt;let n=0;
+      while(auto>=delay&&n<25&&alive){auto-=delay;n++;act(need(p)!==face)}
+    }else{
+      time-=dt*(.16+Math.min(score,800)*.0006);
+      if(time<=0){time=0;die()}
+    }
+    if(bug&&score>bugBest){bugBest=score;save('stairBugBest',bugBest)}
+  }
+  if(fall){fall.vy+=900*dt;fall.y+=fall.vy*dt;fall.r+=dt*6}
+  hop=Math.max(0,hop-dt*(bug?20:7));
+  for(const t of trail)t.a-=dt*2.5;trail=trail.filter(t=>t.a>0);
+  if(S){const s=st(p),k=1-Math.pow(bug?.0005:.002,dt);camX+=(s.x*SW-camX)*k;camY+=(p*SH-camY)*k}
+  shake*=Math.pow(.02,dt);
+
+  ctx.save();
+  if(shake>.5||bug){const a=shake+(bug?2:0);ctx.translate((Math.random()-.5)*a,(Math.random()-.5)*a)}
+  bg();
+  if(S){
+    drawStairs();
+    for(const q of parts){q.vy+=300*dt;q.x+=q.vx*dt;q.y-=q.vy*dt;q.l-=dt;
+      ctx.fillStyle=bug?(Math.random()<.5?'#f0f':'#0ff'):'#fff8';ctx.fillRect(sx(q.x),sy(q.y),3,3)}
+    parts=parts.filter(q=>q.l>0);
+    drawPlayer();
+  }
+  ctx.restore();
+  if(bug&&playing)glitch(dt);
+
+  let txt=String(score);
+  if(bug&&Math.random()<.18)txt=txt.split('').map(c=>Math.random()<.4?'▓#%?$&'[Math.random()*6|0]:c).join('');
+  $('score').textContent=txt;
+  $('best').textContent=`최고 ${best} · 버그 ${bugBest}`;
+  $('bar').style.transform=`scaleX(${time??1})`;
+  requestAnimationFrame(frame);
+}
+reset();
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
