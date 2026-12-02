@@ -6,7 +6,7 @@ export const MAXC = 40; // 행성당 셰이더가 기억하는 크레이터 수
 // 공용 유니폼 (모든 행성 머티리얼이 같은 객체를 참조)
 export const GU = {
   uLightPos: { value: new THREE.Vector3(2600, 700, 1500) },
-  uLightCol: { value: new THREE.Color(1.0, 0.96, 0.9).multiplyScalar(1.55) },
+  uLightCol: { value: new THREE.Color(1.0, 0.96, 0.9).multiplyScalar(1.42) },
   uFlashPos: { value: new THREE.Vector3() },
   uFlashCol: { value: new THREE.Color(0, 0, 0) },
   uNow: { value: 0 },
@@ -53,24 +53,39 @@ vec3 lavaRamp(float t){t=clamp(t,0.,1.);return mix(mix(vec3(.5,.03,0.),vec3(1.,.
 `;
 
 const PLANET_VS = /* glsl */`
-varying vec3 vDir; varying vec3 vWPos; varying vec3 vWNorm;
+varying vec3 vDir; varying vec3 vWPos; varying vec3 vWNorm; varying vec3 vEast;
 void main(){
   vDir=position;
   vec4 wp=modelMatrix*vec4(position,1.);
   vWPos=wp.xyz; vWNorm=normalize(mat3(modelMatrix)*normal);
+  vEast=mat3(modelMatrix)*(vec3(position.z,0.,-position.x)+vec3(0.,0.,1e-4));
   gl_Position=projectionMatrix*viewMatrix*wp;
 }`;
 
 const CRATER_UNIFORMS = /* glsl */`
 uniform vec4 uCraters[MAXC]; uniform float uCBirth[MAXC]; uniform int uCCount; uniform float uNow;
 `;
+// 정거원통도법(위도·경도) 지도 샘플링 — 경도 이음매에서 밉맵이 튀지 않게 기울기를 보정
+const EQ = /* glsl */`
+vec2 eqUV(vec3 p){return vec2(atan(-p.z,p.x)*.1591549+.5,.5+asin(clamp(p.y,-1.,1.))*.3183099);}
+vec4 eqTex(sampler2D t,vec3 p){
+  vec2 uv=eqUV(p);vec2 u2=vec2(fract(uv.x+.5),uv.y);
+  vec2 dx=dFdx(uv),dy=dFdy(uv),dx2=dFdx(u2),dy2=dFdy(u2);
+  if(dot(dx2,dx2)+dot(dy2,dy2)<dot(dx,dx)+dot(dy,dy)){dx=dx2;dy=dy2;}
+  return textureGrad(t,uv,dx,dy);
+}`;
 
 const PLANET_FS = /* glsl */`
-uniform int uType; uniform float uSeed,uSea,uMolten,uBoil,uTime,uBump,uAtmoK;
-uniform vec3 uLightPos,uLightCol,uFlashPos,uFlashCol,uCamPos,uAtmo,uC1,uC2,uC3;
-varying vec3 vDir; varying vec3 vWPos; varying vec3 vWNorm;
+uniform int uType; uniform float uSeed,uMolten,uBoil,uTime,uBump,uAtmoK;
+uniform vec3 uLightPos,uLightCol,uFlashPos,uFlashCol,uCamPos,uAtmo;
+uniform sampler2D uMap;
+#ifdef EARTH
+uniform sampler2D uSpec,uNight,uNorm;
+#endif
+varying vec3 vDir; varying vec3 vWPos; varying vec3 vWNorm; varying vec3 vEast;
 ${CRATER_UNIFORMS}
 ${NOISE}
+${EQ}
 vec3 bumpN(vec3 n,vec3 pos,float h,float k){
   vec3 dpx=dFdx(pos),dpy=dFdy(pos);float dhx=dFdx(h)*k,dhy=dFdy(h)*k;
   vec3 r1=cross(dpy,n),r2=cross(n,dpx);float det=dot(dpx,r1);
@@ -81,57 +96,20 @@ void main(){
   vec3 p=normalize(vDir);
   float lod=clamp(1.6-length(fwidth(p))*70.,0.,1.);
   vec3 q=p*2.+uSeed;
-  vec3 alb=vec3(.5);float h=0.;float spec=0.;vec3 emis=vec3(0.);float bk=1.;float land=0.;float ocean=0.;
-  if(uType==0){ // 지구형
-    float c=fbm(q*.9,6)+.25*fbm(q*3.1,3);h=c;
-    float lat=abs(p.y);
-    if(c<uSea){
-      float dep=clamp((uSea-c)*3.,0.,1.);
-      alb=mix(vec3(.04,.22,.34),vec3(.008,.04,.13),dep);spec=1.;bk=.05;ocean=1.;
-      if(uBoil>0.){alb=mix(alb,vec3(.22,.2,.19)*(.7+.3*snoise(q*9.)),uBoil);spec*=1.-uBoil;bk=mix(bk,1.,uBoil);}
-    }else{
-      land=1.;float e=(c-uSea)*2.4;float moist=fbm(q*1.7+5.,3);
-      vec3 grass=vec3(.16,.33,.1),forest=vec3(.05,.19,.06),desert=vec3(.7,.52,.3),rock=vec3(.36,.31,.26),sand=vec3(.74,.66,.47);
-      alb=mix(grass,forest,smoothstep(0.,.35,moist));
-      alb=mix(alb,desert,smoothstep(.05,-.25,moist)*smoothstep(.65,.15,lat));
-      alb=mix(sand,alb,smoothstep(0.,.03,e));
-      alb=mix(alb,rock,smoothstep(.3,.55,e));
-      alb=mix(alb,vec3(.95),smoothstep(.55,.75,e));
-    }
-    float ice=smoothstep(.8,.88,lat+fbm(q*2.,3)*.12);alb=mix(alb,vec3(.92,.95,1.),ice);spec*=1.-ice;
-  }else if(uType==1){ // 사막(화성형)
-    float c=fbm(q,6);h=c*.6+craterField(p*6.+uSeed)*.5*lod;
-    alb=mix(vec3(.5,.2,.1),vec3(.78,.44,.24),smoothstep(-.35,.45,c));
-    alb=mix(alb,vec3(.26,.13,.08),smoothstep(.05,.45,fbm(q*.6+3.,3))*.55);
-    float cap=smoothstep(.86,.92,abs(p.y)+fbm(q*3.,3)*.06);alb=mix(alb,vec3(.95,.93,.9),cap);
-  }else if(uType==2){ // 달형
-    float c=fbm(q*1.2,5);float maria=smoothstep(.0,.22,fbm(q*.5+7.,3));
-    h=c*.35+craterField(p*5.+uSeed)*.7;if(lod>0.)h+=craterField(p*13.+uSeed*2.)*.35*lod;
-    alb=mix(vec3(.6,.59,.56),vec3(.27,.27,.28),maria);alb*=.85+.3*c;
-  }else if(uType==3){ // 가스 거인
-    float lat=p.y;float rs=.015+.03*sin(lat*9.+uSeed);float ang=uTime*rs;
-    vec3 pr=vec3(cos(ang)*p.x-sin(ang)*p.z,p.y,sin(ang)*p.x+cos(ang)*p.z);
-    float w=fbm(pr*vec3(2.,6.,2.)+uSeed,5);
-    float b=lat*5.5+w*.85;float s=sin(b*3.1416);
-    alb=mix(uC1,uC2,smoothstep(-.7,.7,s));
-    alb=mix(alb,uC3,smoothstep(.3,.95,sin(b*1.7+1.))*.65);
-    alb*=.9+.2*fbm(pr*vec3(8.,30.,8.),3);
-    vec3 sc=normalize(vec3(.8,-.32,.5));float sd=length((pr-sc)*vec3(1.,1.9,1.))+snoise(pr*14.)*.03;
-    alb=mix(alb,uC2*vec3(1.3,.75,.6),smoothstep(.2,.1,sd)*.85);
-    bk=0.;
-  }else if(uType==4){ // 용암
-    float c=fbm(q*1.3,6);h=c;
-    float cr=pow(1.-abs(snoise(q*2.4+vec3(0.,uTime*.02,0.))),14.)+pow(1.-abs(snoise(q*6.+3.)),20.)*.6;
-    float pools=smoothstep(-.15,-.35,c);
-    alb=mix(vec3(.07,.05,.05),vec3(.2,.15,.13),smoothstep(-.3,.5,c));
-    emis=lavaRamp(.55+.45*snoise(q*7.+uTime*.15))*(cr*1.8+pools*2.4);
-    h-=cr*.3;
-  }else{ // 얼음
-    float c=fbm(q,5);float cr=pow(1.-abs(snoise(q*3.)),18.)+pow(1.-abs(snoise(q*7.+4.)),24.)*.6;
-    alb=mix(vec3(.72,.85,.94),vec3(.95,.98,1.),smoothstep(-.3,.4,c));alb=mix(alb,vec3(.2,.45,.65),clamp(cr,0.,1.)*.75);
-    spec=.35;h=c*.5-cr*.35;
-  }
-  // 크레이터
+  // 실제 지도
+  vec3 ps=p;
+  if(uType==3){float a=uTime*(.003+.004*sin(p.y*9.+uSeed));ps=vec3(cos(a)*p.x-sin(a)*p.z,p.y,sin(a)*p.x+cos(a)*p.z);}
+  vec3 alb=eqTex(uMap,ps).rgb;
+  if(uType==3)alb*=.72;
+  float h=dot(alb,vec3(.3,.5,.2))*1.5;
+  float spec=0.,ocean=0.,land=1.;
+  vec3 emis=vec3(0.);
+  float bk=uType==3?0.:1.;
+#ifdef EARTH
+  ocean=eqTex(uSpec,p).r;land=1.-ocean;spec=ocean;
+  if(uBoil>0.){alb=mix(alb,vec3(.2,.18,.17)*(.7+.3*snoise(q*9.)),uBoil*ocean);spec*=1.-uBoil;}
+#endif
+  // 크레이터 (충돌 기록)
   float heat=0.,bowl=0.,scorch=0.,rim=0.;
   for(int i=0;i<MAXC;i++){
     if(i>=uCCount)break;
@@ -148,15 +126,15 @@ void main(){
     alb=mix(alb,vec3(.1,.07,.05),scorch*.8);
     emis+=lavaRamp(heat)*heat*1.5;
   }else{
-    vec3 reg=mix(vec3(.3,.26,.23),vec3(dot(alb,vec3(.33)))*.8,.4)*(.7+.3*snoise(p*30.));
-    alb=mix(alb,alb*.3,scorch*.75);
-    alb=mix(alb,reg,bowl);
-    alb+=rim*.06*(1.-heat);
+    vec3 reg=vec3(dot(alb,vec3(.33)))*vec3(.92,.86,.8)*(.75+.3*snoise(p*30.));
+    alb=mix(alb,alb*.35,scorch*.7);
+    alb=mix(alb,reg,bowl*.85);
+    alb+=rim*.05*(1.-heat);
     spec*=1.-max(bowl,scorch);ocean*=1.-bowl;
     emis+=lavaRamp(heat*.6)*heat*(.15+1.2*crk);
     h+=(crk*.15-.1)*bowl;
   }
-  // 전 지표 용융
+  // 지표 전체 용융 (거대 충돌 후 마그마 바다)
   if(uMolten>.001){
     float m=clamp(uMolten,0.,1.5);
     float mc=pow(1.-abs(snoise(p*5.+uSeed+vec3(uTime*.03))),4.)+pow(1.-abs(snoise(p*13.-uTime*.02)),8.)*.5;
@@ -164,63 +142,62 @@ void main(){
     emis+=lavaRamp(.12+mc*.32)*min(m,1.)*(.07+.85*mc);
     spec*=1.-smoothstep(0.,.4,m);
   }
-  // 조명
   vec3 gN=normalize(vWNorm);
-  vec3 N=bk*lod>0.?bumpN(gN,vWPos,h,uBump*bk*lod):gN;
+  vec3 N=gN;
+#ifdef EARTH
+  vec3 nm=eqTex(uNorm,p).xyz*2.-1.;
+  vec3 E=normalize(vEast);vec3 No=normalize(cross(gN,E));
+  N=normalize(gN*max(nm.z,.2)+(E*nm.x+No*nm.y)*.9*land*(1.-bowl));
+#else
+  if(bk*lod>0.)N=bumpN(gN,vWPos,h,uBump*bk*lod);
+#endif
   vec3 L=normalize(uLightPos-vWPos);vec3 V=normalize(uCamPos-vWPos);
-  float ndl=dot(N,L);
-  float diff=max(ndl,0.)*smoothstep(-.12,.12,dot(gN,L));
-  vec3 col=alb*uLightCol*diff+alb*.012;
+  float diff=max(dot(N,L),0.)*smoothstep(-.12,.12,dot(gN,L));
+  vec3 col=alb*uLightCol*diff+alb*.008;
   vec3 H=normalize(L+V);
   float fres=.04+.96*pow(1.-max(dot(N,V),0.),5.);
-  col+=uLightCol*spec*(pow(max(dot(N,H),0.),120.)*.45+pow(max(dot(N,H),0.),12.)*.04+fres*.06)*diff;
-  // 대기 산란 (낮쪽 테두리)
+  col+=uLightCol*spec*(pow(max(dot(N,H),0.),120.)*.5+pow(max(dot(N,H),0.),14.)*.05+fres*.06)*diff;
   col=mix(col,uAtmo*uLightCol*diff*.55,pow(1.-max(dot(gN,V),0.),2.5)*uAtmoK*.75);
-  // 야간 도시 불빛
-  if(uType==0){
-    float night=1.-smoothstep(-.15,.05,dot(gN,L));
-    float lights=smoothstep(.62,.8,snoise(p*45.)*.5+.5)*smoothstep(.1,.5,fbm(q*3.5,2)+.25);
-    emis+=vec3(1.,.68,.32)*lights*land*night*.9*(1.-smoothstep(0.,.2,uMolten))*(1.-scorch);
-  }
-  // 충돌 섬광
+#ifdef EARTH
+  // 밤 쪽 도시 불빛 (NASA 야간 위성사진)
+  float night=1.-smoothstep(-.15,.05,dot(gN,L));
+  emis+=eqTex(uNight,p).rgb*night*1.4*(1.-smoothstep(0.,.2,uMolten))*(1.-scorch)*(1.-uBoil*.8);
+#endif
   vec3 fd=uFlashPos-vWPos;float fl=1./(1.+dot(fd,fd)*.004);
   col+=alb*uFlashCol*fl*max(dot(gN,normalize(fd))+.25,0.);
   col+=emis;
   gl_FragColor=vec4(col,1.);
 }`;
 
-export function makePlanetMaterial(pr, R) {
+// pr: 행성 설정, tx: 사진 텍스처 { map, spec, night, norm }
+export function makePlanetMaterial(pr, R, tx) {
   const craters = Array.from({ length: MAXC }, () => new THREE.Vector4(0, 1, 0, 0.001));
   const births = new Array(MAXC).fill(-1e5);
-  const c = pr.c || [[.8, .7, .5], [.6, .4, .3], [.9, .9, .85]];
-  return new THREE.ShaderMaterial({
-    uniforms: {
-      ...GU,
-      uType: { value: pr.ptype }, uSeed: { value: pr.seed ?? Math.random() * 50 }, uSea: { value: pr.sea ?? 0 },
-      uMolten: { value: 0 }, uBoil: { value: 0 }, uBump: { value: R * 0.32 },
-      uAtmo: { value: new THREE.Color(...(pr.atmo || [0, 0, 0])) }, uAtmoK: { value: pr.atmoK || 0 },
-      uC1: { value: new THREE.Color(...c[0]) }, uC2: { value: new THREE.Color(...c[1]) }, uC3: { value: new THREE.Color(...c[2]) },
-      uCraters: { value: craters }, uCBirth: { value: births }, uCCount: { value: 0 },
-    },
-    defines: { MAXC },
-    vertexShader: PLANET_VS,
-    fragmentShader: PLANET_FS,
-    extensions: { derivatives: true },
-  });
+  const u = {
+    ...GU,
+    uType: { value: pr.ptype }, uSeed: { value: Math.random() * 50 },
+    uMolten: { value: 0 }, uBoil: { value: 0 }, uBump: { value: R * (pr.bump ?? .1) },
+    uAtmo: { value: new THREE.Color(...(pr.atmo || [0, 0, 0])) }, uAtmoK: { value: pr.atmoK || 0 },
+    uCraters: { value: craters }, uCBirth: { value: births }, uCCount: { value: 0 },
+    uMap: { value: tx.map },
+  };
+  const defines = { MAXC };
+  if (pr.earth) { defines.EARTH = 1; u.uSpec = { value: tx.spec }; u.uNight = { value: tx.night }; u.uNorm = { value: tx.norm }; }
+  return new THREE.ShaderMaterial({ uniforms: u, defines, vertexShader: PLANET_VS, fragmentShader: PLANET_FS, extensions: { derivatives: true } });
 }
 
-// 구름 껍질 (지표 머티리얼의 크레이터 유니폼을 공유)
+// 구름 껍질 (지구: NASA 구름 사진) — 지표 머티리얼의 크레이터 유니폼을 공유
 const CLOUD_FS = /* glsl */`
-uniform float uTime,uSeed,uCov,uLoss;uniform vec3 uLightPos,uLightCol,uCamPos,uCloudCol;
-varying vec3 vDir; varying vec3 vWPos; varying vec3 vWNorm;
+uniform float uTime,uLoss;uniform vec3 uLightPos,uLightCol,uCamPos,uCloudCol;uniform sampler2D uCloudMap;
+varying vec3 vDir; varying vec3 vWPos; varying vec3 vWNorm; varying vec3 vEast;
 ${CRATER_UNIFORMS}
 ${NOISE}
+${EQ}
 void main(){
-  vec3 p=normalize(vDir);float a=uTime*.008;
+  vec3 p=normalize(vDir);float a=uTime*.004;
   vec3 pr=vec3(cos(a)*p.x-sin(a)*p.z,p.y,sin(a)*p.x+cos(a)*p.z);
-  vec3 q=pr*2.4+uSeed+vec3(0.,0.,uTime*.004);
-  float w=fbm(q+fbm(q*1.6,3)*.7,5)*.5+.5;
-  float c=smoothstep(uCov,uCov+.28,w);
+  float c=eqTex(uCloudMap,pr).a;
+  c=smoothstep(.03,.7,c);
   for(int i=0;i<MAXC;i++){
     if(i>=uCCount)break;
     vec4 cc=uCraters[i];float age=max(uNow-uCBirth[i],0.);
@@ -230,22 +207,41 @@ void main(){
   }
   vec3 N=normalize(vWNorm);vec3 L=normalize(uLightPos-vWPos);
   float d=max(dot(N,L),0.)*smoothstep(-.15,.15,dot(N,L));
-  vec3 col=uCloudCol*(uLightCol*d*.64+.01);
-  gl_FragColor=vec4(col,c*(1.-uLoss)*.95);
+  vec3 col=uCloudCol*(uLightCol*d*.7+.01);
+  gl_FragColor=vec4(col,c*(1.-uLoss)*.92);
 }`;
 
-export function makeCloudMaterial(pr, surfMat) {
+export function makeCloudMaterial(pr, surfMat, cloudTex) {
   const u = surfMat.uniforms;
   return new THREE.ShaderMaterial({
     uniforms: {
       uTime: GU.uTime, uLightPos: GU.uLightPos, uLightCol: GU.uLightCol, uCamPos: GU.uCamPos, uNow: GU.uNow,
-      uSeed: { value: Math.random() * 40 }, uCov: { value: pr.clouds }, uLoss: { value: 0 },
-      uCloudCol: { value: new THREE.Color(...(pr.cloudCol || [1, 1, 1])) },
+      uLoss: { value: 0 }, uCloudCol: { value: new THREE.Color(1, 1, 1) }, uCloudMap: { value: cloudTex },
       uCraters: u.uCraters, uCBirth: u.uCBirth, uCCount: u.uCCount,
     },
     defines: { MAXC },
-    vertexShader: PLANET_VS, fragmentShader: CLOUD_FS,
+    vertexShader: PLANET_VS, fragmentShader: CLOUD_FS, extensions: { derivatives: true },
     transparent: true, depthWrite: false,
+  });
+}
+
+// 토성 고리 (카시니 사진 기반 고리 단면), 행성 그림자 포함
+export function makeSaturnRingMaterial(tex, rin, rout) {
+  return new THREE.ShaderMaterial({
+    uniforms: { uMap: { value: tex }, uRin: { value: rin }, uRout: { value: rout }, uLightPos: GU.uLightPos, uLightCol: GU.uLightCol, uCenter: { value: new THREE.Vector3() }, uPR: { value: 1 } },
+    vertexShader: `varying vec3 vL;varying vec3 vW;varying vec3 vN;void main(){vL=position;vec4 wp=modelMatrix*vec4(position,1.);vW=wp.xyz;vN=normalize(mat3(modelMatrix)*vec3(0.,0.,1.));gl_Position=projectionMatrix*viewMatrix*wp;}`,
+    fragmentShader: /* glsl */`
+uniform sampler2D uMap;uniform float uRin,uRout,uPR;uniform vec3 uLightPos,uLightCol,uCenter;varying vec3 vL;varying vec3 vW;varying vec3 vN;
+void main(){
+  float t=(length(vL.xy)-uRin)/(uRout-uRin);
+  if(t<0.||t>1.)discard;
+  vec4 c=texture2D(uMap,vec2(t,.5));
+  vec3 L=normalize(uLightPos-vW);vec3 oc=vW-uCenter;float b=dot(oc,L);float cc=dot(oc,oc)-uPR*uPR;
+  float sh=(b<0.&&b*b-cc>0.)?.06:1.;
+  float lit=.35+.65*abs(dot(vN,L));
+  gl_FragColor=vec4(c.rgb*uLightCol*lit*sh*.9,c.a*.95);
+}`,
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
   });
 }
 
@@ -276,25 +272,35 @@ void main(){
   });
 }
 
-// 항성 표면
-export function makeStarMaterial(color) {
+// 항성 표면 (태양 사진 지도 + 끓어오르는 쌀알무늬)
+const STAR_EQ = /* glsl */`
+vec2 eqUV(vec3 p){return vec2(atan(-p.z,p.x)*.1591549+.5,.5+asin(clamp(p.y,-1.,1.))*.3183099);}
+vec4 eqTex(sampler2D t,vec3 p){
+  vec2 uv=eqUV(p);vec2 u2=vec2(fract(uv.x+.5),uv.y);
+  vec2 dx=dFdx(uv),dy=dFdy(uv),dx2=dFdx(u2),dy2=dFdy(u2);
+  if(dot(dx2,dx2)+dot(dy2,dy2)<dot(dx,dx)+dot(dy,dy)){dx=dx2;dy=dy2;}
+  return textureGrad(t,uv,dx,dy);
+}`;
+export function makeStarMaterial(color, map) {
   return new THREE.ShaderMaterial({
-    uniforms: { uTime: GU.uTime, uCamPos: GU.uCamPos, uColor: { value: new THREE.Color(color) }, uPulse: { value: 1 }, uSeed: { value: Math.random() * 30 } },
-    vertexShader: PLANET_VS,
+    uniforms: { uTime: GU.uTime, uCamPos: GU.uCamPos, uColor: { value: new THREE.Color(color) }, uPulse: { value: 1 }, uSeed: { value: Math.random() * 30 }, uMap: { value: map } },
+    vertexShader: `varying vec3 vDir;varying vec3 vWPos;varying vec3 vWNorm;void main(){vDir=position;vec4 wp=modelMatrix*vec4(position,1.);vWPos=wp.xyz;vWNorm=normalize(mat3(modelMatrix)*normal);gl_Position=projectionMatrix*viewMatrix*wp;}`,
     fragmentShader: /* glsl */`
-uniform float uTime,uPulse,uSeed;uniform vec3 uColor,uCamPos;
-varying vec3 vDir; varying vec3 vWPos; varying vec3 vWNorm;
+uniform float uTime,uPulse,uSeed;uniform vec3 uColor,uCamPos;uniform sampler2D uMap;
+varying vec3 vDir;varying vec3 vWPos;varying vec3 vWNorm;
 ${NOISE}
+${STAR_EQ}
 void main(){
-  vec3 p=normalize(vDir);
-  float n=fbm(p*3.5+uSeed+vec3(uTime*.04),4);
-  float g=snoise(p*28.+uTime*.25)*.5+.5;
-  float spots=smoothstep(.45,.6,fbm(p*1.6+uSeed*2.+uTime*.01,3));
-  vec3 col=uColor*(2.4+n*1.4+g*.7)*(1.-spots*.6);
+  vec3 p=normalize(vDir);float a=uTime*.01;
+  vec3 pr=vec3(cos(a)*p.x-sin(a)*p.z,p.y,sin(a)*p.x+cos(a)*p.z);
+  vec3 tex=eqTex(uMap,pr).rgb;
+  float g=snoise(p*30.+uTime*.25)*.5+.5;
+  vec3 col=tex*uColor*(2.6+g*.6);
   float mu=max(dot(normalize(vWNorm),normalize(uCamPos-vWPos)),0.);
-  col*=.45+.55*pow(mu,.45);
+  col*=.4+.6*pow(mu,.45);
   gl_FragColor=vec4(col*uPulse,1.);
 }`,
+    extensions: { derivatives: true },
   });
 }
 

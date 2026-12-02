@@ -13,7 +13,7 @@ index.html 을 로컬 웹서버로 열면 바로 실행됩니다.
 > 파일을 더블클릭(`file://`)하면 ES 모듈 보안 정책 때문에 실행되지 않습니다. 반드시 웹서버로 여세요.
 > 필요 라이브러리(three.js)는 `vendor/` 에 포함되어 있어 **인터넷 없이도 동작**합니다.
 
-> ☄️ **새 게임: COSMIC IMPACT** — 소행성·행성·블랙홀을 던져 행성을 부수는 3D 중력 샌드박스는 [`space/`](space/README.md) 에 있습니다. (`http://localhost:8080/space/`)
+> **새 게임: COSMIC IMPACT** — 실제 물리 법칙과 NASA 탐사선 사진으로 만든 행성 형성·충돌 샌드박스는 [`space/`](space/README.md) 에 있습니다. (`http://localhost:8080/space/`)
 
 > 🖐 **새 게임: HAND VR** — 웹캠으로 내 손을 인식해 게임 속 손을 그대로 움직이는 VR 스타일 게임은 [`handvr/`](handvr/README.md) 에 있습니다. (`http://localhost:8080/handvr/`)
 
