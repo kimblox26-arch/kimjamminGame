@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>배틀 아레나</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #12141c; color: #eee; font-family: system-ui, sans-serif; overflow: hidden; touch-action: none; user-select: none; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  #lobby { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: radial-gradient(#252a3a, #0d0f15); }
+  .card { width: min(360px, calc(100vw - 32px)); padding: 28px; border-radius: 16px; background: #1d2130; box-shadow: 0 10px 40px #0008; text-align: center; }
+  h1 { margin: 0 0 6px; font-size: 30px; letter-spacing: 1px; }
+  .sub { color: #9aa; font-size: 14px; margin-bottom: 20px; }
+  input, button { width: 100%; padding: 12px; margin: 6px 0; border-radius: 10px; border: 0; font-size: 16px; }
+  input { background: #0f1220; color: #fff; text-align: center; }
+  button { background: #ff4d6d; color: #fff; font-weight: 700; cursor: pointer; }
+  button.alt { background: #4dabff; }
+  .err { color: #ff7a7a; min-height: 20px; font-size: 14px; }
+  .help { color: #889; font-size: 12px; margin-top: 12px; line-height: 1.6; }
+  #hud { position: fixed; top: 10px; left: 10px; font-size: 14px; pointer-events: none; display: none; }
+  #code { background: #0009; padding: 6px 10px; border-radius: 8px; pointer-events: auto; cursor: pointer; }
+  #board { position: fixed; top: 10px; right: 10px; background: #0009; padding: 8px 12px; border-radius: 8px; font-size: 13px; min-width: 150px; display: none; }
+  #feed { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); text-align: center; font-size: 14px; pointer-events: none; }
+  #feed div { background: #0008; margin-top: 4px; padding: 3px 10px; border-radius: 6px; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="lobby"><div class="card">
+  <h1>⚔️ 배틀 아레나</h1>
+  <div class="sub">친구와 방 코드로 함께하는 실시간 대전</div>
+  <input id="name" maxlength="10" placeholder="닉네임">
+  <button id="create">새 방 만들기</button>
+  <input id="room" maxlength="4" placeholder="방 코드 (예: ABCD)" style="text-transform:uppercase">
+  <button id="joinBtn" class="alt">방 참가</button>
+  <div class="err" id="err"></div>
+  <div class="help">PC: WASD 이동 · 마우스 조준/클릭 발사 · Space 대시<br>모바일: 왼쪽 드래그 이동 · 오른쪽 드래그 조준+발사 · 두 번 탭 대시</div>
+</div></div>
+<div id="hud"><span id="code" title="클릭하면 초대 링크 복사"></span></div>
+<div id="board"></div>
+<div id="feed"></div>
+<script>
+const $ = id => document.getElementById(id);
+const cv = $('c'), ctx = cv.getContext('2d');
+let ws, me = 0, map = null, players = new Map(), bullets = [], view = { x: 800, y: 500 };
+const input = { mx: 0, my: 0, a: 0, s: false, d: false };
+const keys = {};
+
+$('name').value = localStorage.getItem('arenaName') || '';
+$('room').value = new URLSearchParams(location.search).get('room') || '';
+
+function start(room) {
+  const name = $('name').value.trim() || '플레이어';
+  try { localStorage.setItem('arenaName', name); } catch {}
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+  ws.onopen = () => ws.send(JSON.stringify({ t: 'join', name, room }));
+  ws.onclose = () => { if (map) { $('err').textContent = '서버 연결이 끊어졌어요'; showLobby(); } };
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.t === 'err') { $('err').textContent = m.msg; ws.close(); }
+    else if (m.t === 'welcome') {
+      me = m.id; map = m; $('lobby').style.display = 'none'; $('hud').style.display = $('board').style.display = 'block';
+      $('code').textContent = '방 코드: ' + m.room + ' 📋';
+      history.replaceState(null, '', '?room=' + m.room);
+    } else if (m.t === 'st') onState(m);
+  };
+}
+function showLobby() { map = null; $('lobby').style.display = 'flex'; $('hud').style.display = $('board').style.display = 'none'; }
+$('create').onclick = () => start('');
+$('joinBtn').onclick = () => { const r = $('room').value.trim(); if (r) start(r); else $('err').textContent = '방 코드를 입력하세요'; };
+$('code').onclick = () => navigator.clipboard?.writeText(location.href).then(() => { $('code').textContent = '링크 복사됨! ✅'; setTimeout(() => $('code').textContent = '방 코드: ' + map.room + ' 📋', 1500); });
+
+function onState(m) {
+  const seen = new Set();
+  for (const [id, x, y, a, hp, dead, kills, deaths, name, color, shield, resp] of m.p) {
+    seen.add(id);
+    let p = players.get(id);
+    if (!p) { p = { dx: x, dy: y }; players.set(id, p); }
+    if (dead && !p.dead) boom(p.dx, p.dy, color);
+    if (!dead && p.dead) { p.dx = x; p.dy = y; }
+    Object.assign(p, { id, x, y, a, hp, dead, kills, deaths, name, color, shield, resp });
+  }
+  for (const id of players.keys()) if (!seen.has(id)) players.delete(id);
+  bullets = m.b;
+  for (const f of m.f) { const d = document.createElement('div'); d.textContent = f; $('feed').appendChild(d); setTimeout(() => d.remove(), 4000); }
+  $('board').innerHTML = '<b>🏆 점수</b><br>' + [...players.values()].sort((a, b) => b.kills - a.kills)
+    .map(p => `<span style="color:${p.color}">${p.id === me ? '▶ ' : ''}${p.name}</span> ${p.kills} / ${p.deaths}`).join('<br>');
+}
+
+// ---- 이펙트 ----
+let parts = [];
+function boom(x, y, color) { for (let i = 0; i < 24; i++) { const a = Math.random() * 6.28, s = 60 + Math.random() * 200; parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, t: 0.6, color }); } }
+
+// ---- 입력: 키보드/마우스 ----
+addEventListener('keydown', e => { keys[e.code] = true; if (e.code === 'Space') input.d = true; });
+addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'Space') input.d = false; });
+let mouse = null;
+cv.addEventListener('mousemove', e => mouse = { x: e.clientX, y: e.clientY });
+cv.addEventListener('mousedown', () => input.s = true);
+addEventListener('mouseup', () => input.s = false);
+
+// ---- 입력: 터치 트윈스틱 ----
+const sticks = {}; let lastTap = 0;
+cv.addEventListener('touchstart', e => {
+  for (const t of e.changedTouches) {
+    const side = t.clientX < innerWidth / 2 ? 'L' : 'R';
+    sticks[t.identifier] = { side, ox: t.clientX, oy: t.clientY, x: t.clientX, y: t.clientY };
+    if (side === 'L') { const now = performance.now(); if (now - lastTap < 300) { input.d = true; setTimeout(() => input.d = false, 100); } lastTap = now; }
+  }
+  e.preventDefault();
+}, { passive: false });
+cv.addEventListener('touchmove', e => { for (const t of e.changedTouches) { const s = sticks[t.identifier]; if (s) { s.x = t.clientX; s.y = t.clientY; } } e.preventDefault(); }, { passive: false });
+const endTouch = e => { for (const t of e.changedTouches) delete sticks[t.identifier]; };
+cv.addEventListener('touchend', endTouch); cv.addEventListener('touchcancel', endTouch);
+
+let scale = 1;
+function readInput() {
+  const self = players.get(me);
+  let mx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+  let my = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
+  let touchShoot = false;
+  for (const s of Object.values(sticks)) {
+    const dx = s.x - s.ox, dy = s.y - s.oy, d = Math.hypot(dx, dy);
+    if (s.side === 'L' && d > 8) { const k = Math.min(1, d / 60) / d; mx = dx * k; my = dy * k; }
+    if (s.side === 'R' && d > 15) { input.a = Math.atan2(dy, dx); touchShoot = true; }
+  }
+  if (mouse && self) input.a = Math.atan2(mouse.y - (self.dy - view.y) * scale - innerHeight / 2, mouse.x - (self.dx - view.x) * scale - innerWidth / 2);
+  input.mx = mx; input.my = my;
+  return { ...input, s: input.s || touchShoot };
+}
+setInterval(() => { if (ws?.readyState === 1 && map) ws.send(JSON.stringify({ t: 'in', ...readInput() })); }, 33);
+
+// ---- 렌더링 ----
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const dpr = devicePixelRatio || 1;
+  if (cv.width !== innerWidth * dpr) { cv.width = innerWidth * dpr; cv.height = innerHeight * dpr; }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = '#12141c'; ctx.fillRect(0, 0, innerWidth, innerHeight);
+  if (map) {
+    for (const p of players.values()) { const k = 1 - Math.pow(0.0005, dt); p.dx += (p.x - p.dx) * k; p.dy += (p.y - p.dy) * k; }
+    const self = players.get(me);
+    scale = Math.min(innerWidth, innerHeight) / 700;
+    if (self) { view.x = self.dx; view.y = self.dy; }
+    ctx.save();
+    ctx.translate(innerWidth / 2, innerHeight / 2); ctx.scale(scale, scale); ctx.translate(-view.x, -view.y);
+    // 바닥 + 격자
+    ctx.fillStyle = '#1e2333'; ctx.fillRect(0, 0, map.W, map.H);
+    ctx.strokeStyle = '#ffffff0d'; ctx.lineWidth = 1;
+    for (let x = 0; x <= map.W; x += 50) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, map.H); ctx.stroke(); }
+    for (let y = 0; y <= map.H; y += 50) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(map.W, y); ctx.stroke(); }
+    ctx.strokeStyle = '#ff4d6d'; ctx.lineWidth = 4; ctx.strokeRect(0, 0, map.W, map.H);
+    ctx.fillStyle = '#3a4260';
+    for (const [x, y, w, h] of map.walls) { ctx.fillRect(x, y, w, h); }
+    // 총알
+    for (const [x, y, c] of bullets) { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, 5, 0, 6.28); ctx.fill(); }
+    // 파티클
+    parts = parts.filter(q => (q.t -= dt) > 0);
+    for (const q of parts) { q.x += q.vx * dt; q.y += q.vy * dt; ctx.globalAlpha = q.t / 0.6; ctx.fillStyle = q.color; ctx.fillRect(q.x - 3, q.y - 3, 6, 6); }
+    ctx.globalAlpha = 1;
+    // 플레이어
+    for (const p of players.values()) {
+      if (p.dead) continue;
+      const R = map.R;
+      ctx.save(); ctx.translate(p.dx, p.dy);
+      if (p.shield) { ctx.strokeStyle = '#ffffff99'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, R + 7, 0, 6.28); ctx.stroke(); }
+      ctx.rotate(p.a); ctx.fillStyle = '#ccd'; ctx.fillRect(R - 4, -5, 18, 10); ctx.rotate(-p.a);
+      ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(0, 0, R, 0, 6.28); ctx.fill();
+      if (p.id === me) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.stroke(); }
+      ctx.fillStyle = '#0008'; ctx.fillRect(-22, -R - 14, 44, 6);
+      ctx.fillStyle = p.hp > 40 ? '#5ee07a' : '#ff5252'; ctx.fillRect(-22, -R - 14, 44 * p.hp / 100, 6);
+      ctx.fillStyle = '#fff'; ctx.font = '12px system-ui'; ctx.textAlign = 'center'; ctx.fillText(p.name, 0, R + 16);
+      ctx.restore();
+    }
+    ctx.restore();
+    if (self?.dead) {
+      ctx.fillStyle = '#000a'; ctx.fillRect(0, 0, innerWidth, innerHeight);
+      ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = 'bold 32px system-ui';
+      ctx.fillText(`💀 ${self.resp}초 후 부활`, innerWidth / 2, innerHeight / 2);
+    }
+    // 터치 스틱 표시
+    for (const s of Object.values(sticks)) {
+      ctx.strokeStyle = '#ffffff55'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(s.ox, s.oy, 60, 0, 6.28); ctx.stroke();
+      ctx.fillStyle = '#ffffff55'; ctx.beginPath(); ctx.arc(s.x, s.y, 22, 0, 6.28); ctx.fill();
+    }
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
