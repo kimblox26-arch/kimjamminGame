@@ -301,7 +301,7 @@ function orbit(m, c, r, incl = 0, phase = Math.random() * 6.28) {
 // ───────────────────────── 장면 ─────────────────────────
 const SCENES = [
   {
-    id: 'nursery', name: '☄️ 소행성 성장', ext: 45, dist: 42, sandbox: true, g: 6.5, build() {
+    id: 'nursery', name: '☄️ 소행성 성장', ext: 45, dist: 22, sandbox: true, g: 6.5, build() {
       const a = makeBlob('rock', 1.5, 3 * 1.5 ** 3); a.pos.set(-7, .5, 1); a.vel.set(0, .1, -1.3); addBody(a);
       const b = makeBlob('rock', 1.3, 3 * 1.3 ** 3); b.pos.set(6, -.5, -1); b.vel.set(0, -.1, 1.5); addBody(b);
       const c = makeBlob('ice', 1.1, 3 * .55 * 1.1 ** 3); c.pos.set(1, 2, 10); c.vel.set(-1.1, 0, 0); addBody(c);
