@@ -11,6 +11,7 @@ import * as S from './shaders.js';
 import { SpacetimeGrid } from './grid.js';
 import { Particles, Debris, Transients, Trail, P_GRAV, P_DRAG, P_HOT, P_COLLIDE, P_GROW } from './fx.js';
 import { Sfx } from './audio.js';
+import { MATS, matFromColors, makeLobe, makeBlobMaterial, syncHot, buildBlob, relaxBlob, blobNarrow, CONTACT, mergeShape } from './blob.js';
 
 const V3 = THREE.Vector3;
 const $ = (id) => document.getElementById(id);
@@ -67,6 +68,7 @@ const composer = new EffectComposer(renderer, rt);
 composer.addPass(new RenderPass(scene, camera));
 const lensPass = new ShaderPass(S.LensShader); lensPass.enabled = false; composer.addPass(lensPass);
 const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.75, 0.5, 1.0); composer.addPass(bloom);
+const grade = new ShaderPass(S.GradeShader); composer.addPass(grade);
 composer.addPass(new OutputPass());
 
 // 효과 시스템
@@ -99,10 +101,17 @@ const sfx = new Sfx();
 
 // 예상 궤도 / 새총 화살표
 const predGeo = new THREE.BufferGeometry(); predGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(600 * 3), 3));
-const predLine = new THREE.Line(predGeo, new THREE.LineDashedMaterial({ color: 0xffc45a, dashSize: 1.2, gapSize: .8, transparent: true, opacity: .9 }));
+const predLine = new THREE.Points(predGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 4, sizeAttenuation: false, transparent: true, opacity: .85, depthWrite: false }));
 predLine.frustumCulled = false; predLine.visible = false; scene.add(predLine);
 const arrowGeo = new THREE.BufferGeometry(); arrowGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
-const arrow = new THREE.Line(arrowGeo, new THREE.LineBasicMaterial({ color: 0xff7a3c })); arrow.frustumCulled = false; arrow.visible = false; scene.add(arrow);
+const arrow = new THREE.Line(arrowGeo, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: .5 })); arrow.frustumCulled = false; arrow.visible = false; scene.add(arrow);
+const aimRing = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+  g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 4; g.beginPath(); g.arc(64, 64, 58, 0, Math.PI * 2); g.stroke();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, depthTest: false, opacity: .85 }));
+  sp.visible = false; sp.renderOrder = 10; scene.add(sp); return sp;
+})();
 
 // ───────────────────────── 데이터 ─────────────────────────
 const PT = {
@@ -130,14 +139,37 @@ const ITEMS = [
   { id: 'bh', name: '블랙홀', kind: 'bh', M: 12000, th: 'radial-gradient(circle,#000 0 34%,#ffb060 38%,#ff5a10 46%,rgba(255,80,0,.25) 60%,transparent 70%)', sz: 1 },
 ];
 
+const grad = (a, b, c) => `radial-gradient(circle at 35% 30%,${a} 0,${b} 45%,${c} 100%)`;
+const BLOB_ITEMS = [
+  { id: 'b_rock', name: '암석 소행성', kind: 'blob', mat: 'rock', R: 1.3, th: grad('#e2ddd4', '#8d877e', '#2c2925'), sz: .9 },
+  { id: 'b_ice', name: '얼음 소행성', kind: 'blob', mat: 'ice', R: 1.3, th: grad('#ffffff', '#c6dcef', '#4f6a86'), sz: .9 },
+  { id: 'b_carbon', name: '탄소질 소행성', kind: 'blob', mat: 'carbon', R: 1.4, th: grad('#6b625b', '#2e2925', '#0a0908'), sz: .9 },
+  { id: 'b_basalt', name: '현무암 소행성', kind: 'blob', mat: 'basalt', R: 1.4, th: grad('#8f97a8', '#3d4250', '#0c0e14'), sz: .9 },
+  { id: 'b_lava', name: '용암 덩어리', kind: 'blob', mat: 'lava', R: 1.3, heat: 1.3, th: 'radial-gradient(circle at 40% 40%,#fff1a0 0,#ffb22e 22%,#e0420c 48%,#3a0e05 80%,#120403 100%)', sz: .9 },
+  { id: 'b_sand', name: '규산염 소행성', kind: 'blob', mat: 'sand', R: 1.5, th: grad('#f2dcb4', '#a8885e', '#3a2b1a'), sz: .95 },
+  { id: 'b_iron', name: '금속 소행성', kind: 'blob', mat: 'iron', R: 1.1, th: 'radial-gradient(circle at 32% 28%,#fff 0,#b8bcc6 22%,#5a5e68 60%,#15171c 100%)', sz: .85 },
+  { id: 'b_comet', name: '혜성 핵', kind: 'blob', mat: 'comet', R: 1.2, comet: true, th: 'radial-gradient(circle at 40% 40%,#fff 0,#cfeaff 30%,#5c8fb8 62%,rgba(60,140,255,.25) 80%,transparent 92%)', sz: 1 },
+].map(i => ({ ...i, page: 0 }));
+{
+  const byId = Object.fromEntries(ITEMS.map(i => [i.id, i]));
+  const P1 = [{ id: 'b_big', name: '미행성', kind: 'blob', mat: 'rock', R: 3.2, th: grad('#d8d2c8', '#857e74', '#221f1b'), sz: 1 },
+    byId.moon, byId.rogue, byId.twin,
+    { id: 'icegiant', name: '얼음 거인', kind: 'planet', preset: 'icegiant', R: 12, M: 5200, th: 'repeating-linear-gradient(175deg,#9cc4f0 0 5px,#5a86c8 5px 9px,#c6e0fa 9px 13px)', sz: 1 },
+    byId.gas, byId.star, byId.bh].map(i => ({ ...i, page: 1 }));
+  const P2 = ['meteor', 'asteroid', 'iron', 'comet', 'shower', 'giant'].map(id => ({ ...byId[id], page: 2 }));
+  P2[1].name = '돌 운석';
+  ITEMS.length = 0; ITEMS.push(...BLOB_ITEMS, ...P1, ...P2);
+}
+const PAGES = ['소천체', '행성 · 항성', '충돌 무기'];
+
 // ───────────────────────── 상태 ─────────────────────────
 const st = {
   bodies: [], pending: [], queue: [], simTime: 0, gMul: 1,
   speeds: [.1, .25, .5, 1, 2, 4], speedIdx: 3, paused: false,
-  item: 1, mode: 'launch', launchSpeed: 60, sizeMul: 1,
+  item: 0, page: 0, mode: 'throw', launchSpeed: 60, sizeMul: 1, gScene: 1, sandbox: false, ffBoost: 1,
   trails: true, cine: true, cineT: 0, sceneId: 'earthMoon', hits: 0, kills: 0, hq: true,
 };
-const G = () => st.gMul;
+const G = () => st.gMul * st.gScene;
 const MAXB = 140;
 const cam = { target: new V3(), dist: 55, zoomT: 55, yaw: .7, pitch: .25, vy: 0, vp: 0, follow: null, shake: 0 };
 
@@ -178,7 +210,7 @@ function makeRock(kind, R, M, color, o = {}) {
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: kind === 'comet' ? new THREE.Color(.5, .8, 1.6) : new THREE.Color(2.4, 1.1, .4), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 }));
   glow.scale.setScalar(kind === 'comet' ? 9 : 5); obj.add(glow);
   obj.scale.setScalar(R);
-  return new Body({ kind, name: o.name || '소행성', mass: M, radius: R, obj, mesh, mat, glow, color: new THREE.Color(color), metal: o.metal, frag: o.frag });
+  return new Body({ kind, name: o.name || '소행성', mass: M, radius: R, obj, mesh, mat, glow, color: new THREE.Color(color), metal: o.metal, comet: kind === 'comet' });
 }
 function makeStar(R, M, color = 0xffd7a0) {
   const obj = new THREE.Group();
@@ -207,29 +239,40 @@ function makeBH(M) {
   b.onAbsorb = () => { b.feed = Math.min(3, b.feed + .02); };
   return b;
 }
-function makeFrag(parent, R, M, heat) {
-  const pal = parent.pr?.frag || [0x777777, 0x555555];
-  const col = new THREE.Color(pal[0]).lerp(new THREE.Color(pal[1]), Math.random());
-  const b = makeRock('frag', R, M, col, { name: (parent.name || '') + ' 파편', frag: true });
-  b.heat = heat; b.pr = parent.pr; b.spinRate = rand(.2, 1.2);
-  b.glow.material.color.setRGB(1.1, .4, .1);
+const compOf = (m) => ({ ice: m.ice, metal: m.metal, lum: (m.c1[0] + m.c1[1] + m.c1[2]) / 3, red: m.c1[0] - m.c1[2] });
+function makeBlob(mat, R, M, o = {}) {
+  const m = typeof mat === 'string' ? MATS[mat] : mat;
+  const obj = new THREE.Group(), bmat = makeBlobMaterial();
+  const mesh = new THREE.Mesh(new THREE.BufferGeometry(), bmat); obj.add(mesh);
+  const b = new Body({ kind: 'blob', name: o.name || '소행성', mass: M, radius: R, obj, mesh, mat: bmat, lobes: [makeLobe(new V3(), R, m)], hot: [], q: new THREE.Quaternion(), w: rndUnit().multiplyScalar(rand(.05, .45)), heat: o.heat || 0, comet: !!o.comet, color: new THREE.Color(...m.c1), shapeAcc: 0, comp: compOf(m) });
+  buildBlob(b);
   return b;
 }
+function fragMat(p) {
+  if (p.kind === 'blob') return p.lobes[(Math.random() * p.lobes.length) | 0].m;
+  const pal = p.pr?.frag || (p.color ? [p.color.getHex(), p.color.clone().multiplyScalar(.55).getHex()] : [0x777777, 0x555555]);
+  return matFromColors(pal[0], pal[1], p.comet || p.ptype === 5 ? .8 : 0, p.metal ? 1 : 0);
+}
+function makeFrag(parent, R, M, heat) {
+  return makeBlob(fragMat(parent), R, M, { heat, name: (parent.name || '') + ' 파편' });
+}
 function setRadius(b, r) {
-  b.radius = r; b.cr = b.kind === 'bh' ? r * 1.6 : r;
+  b.radius = r; if (b.kind === 'blob') return;
+  b.cr = b.kind === 'bh' ? r * 1.6 : r;
   if (b.kind === 'bh') b.core.scale.setScalar(r); else b.obj.scale.setScalar(r);
   if (b.mat?.uniforms?.uBump) b.mat.uniforms.uBump.value = r * .32;
 }
 
 function addBody(b) {
-  if (st.trails && b.kind !== 'frag') makeTrail(b);
+  if (st.trails && wantTrail(b)) makeTrail(b);
   scene.add(b.obj); b.obj.position.copy(b.pos);
   st.pending.push(b);
   return b;
 }
+function wantTrail(b) { return b.kind !== 'blob' || (st.sandbox && b.radius >= .9); }
 function makeTrail(b) {
   if (b.trail) return;
-  const col = b.kind === 'planet' ? (b.pr.dot || '#8af') : b.kind === 'star' ? '#ffcf70' : b.kind === 'bh' ? '#ff7a30' : b.kind === 'comet' ? '#9fd8ff' : '#ffb070';
+  const col = b.kind === 'planet' ? (b.pr.dot || '#8af') : b.kind === 'star' ? '#ffcf70' : b.kind === 'bh' ? '#ff7a30' : b.comet ? '#9fd8ff' : b.kind === 'blob' ? '#cfc6bc' : '#ffb070';
   b.trail = new Trail(scene, col, b.kind === 'planet' || b.kind === 'star' || b.kind === 'bh' ? 220 : 120);
 }
 function kill(b) {
@@ -238,6 +281,7 @@ function kill(b) {
   scene.remove(b.obj);
   if (b.trail) { b.trail.dispose(); b.trail = null; }
   if (b.ownGeo) b.surf.geometry.dispose();
+  if (b.geo) b.geo.dispose();
   b.obj.traverse(o => { if (o.material) o.material.dispose(); });
 }
 const live = () => st.bodies.filter(b => b.alive);
@@ -256,6 +300,15 @@ function orbit(m, c, r, incl = 0, phase = Math.random() * 6.28) {
 
 // ───────────────────────── 장면 ─────────────────────────
 const SCENES = [
+  {
+    id: 'nursery', name: '☄️ 소행성 성장', ext: 45, dist: 42, sandbox: true, g: 6.5, build() {
+      const a = makeBlob('rock', 1.5, 3 * 1.5 ** 3); a.pos.set(-7, .5, 1); a.vel.set(0, .1, -1.3); addBody(a);
+      const b = makeBlob('rock', 1.3, 3 * 1.3 ** 3); b.pos.set(6, -.5, -1); b.vel.set(0, -.1, 1.5); addBody(b);
+      const c = makeBlob('ice', 1.1, 3 * .55 * 1.1 ** 3); c.pos.set(1, 2, 10); c.vel.set(-1.1, 0, 0); addBody(c);
+      return null;
+    }
+  },
+  { id: 'empty', name: '🌌 빈 우주', ext: 45, dist: 26, sandbox: true, g: 6.5, build() { return null; } },
   { id: 'earthMoon', name: '🌍 지구와 달', ext: 110, dist: 55, build() { const e = addBody(makePlanet('earth')); const m = makePlanet('moon', 2.7, 37, { name: '달' }); orbit(m, e, 30, .1); addBody(m); return e; } },
   { id: 'earth', name: '🌎 지구', ext: 90, dist: 42, build() { return addBody(makePlanet('earth')); } },
   { id: 'mars', name: '🔴 화성', ext: 80, dist: 34, build() { const p = addBody(makePlanet('mars')); for (const [r, s] of [[13, .45], [21, .3]]) { const m = makeRock('rock', s, .01, 0x7a6a5c, { name: '위성' }); orbit(m, p, r, rand(-.1, .1)); addBody(m); } return p; } },
@@ -312,9 +365,12 @@ function loadScene(id) {
   sparks.clear(); dust.clear(); debris.clear(); fx.clear();
   st.simTime = 0; st.hits = 0; st.kills = 0;
   const sc = SCENES.find(s => s.id === id) || SCENES[0]; st.sceneId = sc.id;
+  st.sandbox = !!sc.sandbox; st.gScene = sc.g || 1;
   const focus = sc.build();
   flushPending();
-  cam.follow = focus; cam.target.copy(focus.pos); cam.zoomT = cam.dist = sc.dist;
+  cam.follow = focus || null; if (focus) cam.target.copy(focus.pos); else cam.target.set(0, 0, 0); cam.zoomT = cam.dist = sc.dist;
+  setMode(st.sandbox ? 'throw' : 'launch', true);
+  if (st.sandbox !== (ITEMS[st.item].page !== 2)) setPage(st.sandbox ? 0 : 2, true);
   st.ext = sc.ext;
   grid.setMode(grid.mode, sc.ext);
   document.querySelectorAll('#sceneList button').forEach(b => b.classList.toggle('on', b.dataset.id === sc.id));
@@ -349,7 +405,7 @@ function step(h) {
       const b = bs[j]; if (!b.alive) continue;
       if (a.group && a.group === b.group && (st.simTime < a.ghostUntil || st.simTime < b.ghostUntil)) continue;
       const rr = a.cr + b.cr;
-      if (a.pos.distanceToSquared(b.pos) < rr * rr) resolve(a, b);
+      if (a.pos.distanceToSquared(b.pos) < rr * rr) { CONTACT.ok = false; if ((a.kind !== 'blob' && b.kind !== 'blob') || blobNarrow(a, b)) resolve(a, b); }
     }
   }
   flushPending();
@@ -359,6 +415,10 @@ const _n = new V3(), _vr = new V3();
 function resolve(a, b) {
   if (a.kind === 'bh' || b.kind === 'bh') { const h = (a.kind === 'bh' && (b.kind !== 'bh' || a.mass >= b.mass)) ? a : b; return absorb(h, h === a ? b : a); }
   if (a.kind === 'star' || b.kind === 'star') { const s = (a.kind === 'star' && (b.kind !== 'star' || a.mass >= b.mass)) ? a : b; return absorb(s, s === a ? b : a); }
+  if (a.kind === 'blob' || b.kind === 'blob') {
+    const bl = a.kind === 'blob' ? a : b, o = bl === a ? b : a;
+    if (o.kind !== 'planet' || bl.mass >= o.mass) return blobHit(a.mass >= b.mass ? a : b, a.mass >= b.mass ? b : a);
+  }
   let big = a.mass >= b.mass ? a : b, sm = big === a ? b : a;
   if (sm.kind === 'planet' && big.kind !== 'planet') { const t = big; big = sm; sm = t; } // 행성을 표적으로
   const n = _n.subVectors(sm.pos, big.pos).normalize();
@@ -389,6 +449,7 @@ function planetHit(P, imp, KE, n, vrel) {
   if (P.breakable && (ratio > .25 || (P.damage > .6 && ratio > .003))) return shatter(P, imp, KE, U, n, false);
   const M = P.mass + imp.mass;
   P.vel.multiplyScalar(P.mass).addScaledVector(imp.vel, imp.mass).divideScalar(M); P.mass = M;
+  if (st.sandbox) setRadius(P, Math.cbrt(P.radius ** 3 + imp.radius ** 3));
   retarget(imp, P);
   kill(imp);
   const theta = clamp(1.7 * Math.pow(ratio, .3), .02, 1.25);
@@ -421,14 +482,15 @@ function giantImpact(P, ratio, contact, n, imp) {
 }
 
 // 행성 하나(또는 둘)를 파편으로 분쇄
-function fragmentBody(X, vcm, ex, blast, gid, ghost, nMax) {
+function fragmentBody(X, vcm, ex, blast, gid, ghost, nMax, heat = 1) {
   const rho = density(X);
   let N = Math.min(nMax, Math.max(2, MAXB - liveCount()));
   const w = Array.from({ length: N }, () => Math.pow(Math.random(), 2.2) + .04), sw = w.reduce((s, x) => s + x, 0);
   const out = [];
   for (let i = 0; i < N; i++) {
     const m = X.mass * w[i] / sw * .82, r = Math.cbrt(m / rho) * .95;
-    const f = makeFrag(X, r, m, 1);
+    if (r < .22) continue;
+    const f = makeFrag(X, r, m, heat);
     f.pos.copy(X.pos).addScaledVector(rndIn(_a), Math.max(0, X.radius - r) * .9);
     const dir = _b.subVectors(f.pos, blast).normalize();
     f.vel.copy(vcm).addScaledVector(dir, ex * rand(.55, 1.35)).addScaledVector(rndUnit(_c), ex * .15);
@@ -437,8 +499,8 @@ function fragmentBody(X, vcm, ex, blast, gid, ghost, nMax) {
     addBody(f); out.push(f);
   }
   // 나머지 질량은 작은 파편 + 불꽃으로
-  const col = new THREE.Color(), pal = X.pr?.frag || [0x777777, 0x444444];
-  const nd = clamp(X.radius * 45, 80, 650);
+  const col = new THREE.Color(), fm = fragMat(X), pal = [new THREE.Color(...fm.c1).getHex(), new THREE.Color(...fm.c2).getHex()];
+  const nd = clamp(X.radius * 45, 10, 650);
   for (let i = 0; i < nd; i++) {
     col.set(pal[i & 1]).multiplyScalar(rand(.7, 1.2));
     const p = _a.copy(X.pos).addScaledVector(rndIn(_c), X.radius * .9);
@@ -575,6 +637,106 @@ function crumble(b, at) {
   kill(b);
 }
 
+// ───── 덩어리 합체 / 분쇄 ─────
+function blobHit(S0, O0) {
+  const S = S0.kind === 'blob' ? S0 : O0, O = S === S0 ? O0 : S0;
+  const M = S.mass + O.mass, g = G();
+  const vrel = new V3().subVectors(O.vel, S.vel);
+  const KE = .5 * (S.mass * O.mass / M) * vrel.lengthSq(), Q = KE / M;
+  const Rm = Math.cbrt(S.radius ** 3 + O.radius ** 3);
+  const contact = CONTACT.ok ? CONTACT.p.clone() : S.pos.clone().lerp(O.pos, S.radius / (S.radius + O.radius));
+  if (st.simTime < S.noMergeUntil || st.simTime < O.noMergeUntil) {
+    const big = S.mass >= O.mass ? S : O, sm = big === S ? O : S;
+    return smallHit(big, sm, KE, new V3().subVectors(sm.pos, big.pos).normalize(), new V3().subVectors(sm.vel, big.vel));
+  }
+  const Qcrit = 260 + 1.2 * g * M / Rm;
+  if (Q > Qcrit && O.mass > S.mass * .02) return blobShatter(S, O, KE, Q, Qcrit, contact);
+  st.hits++;
+  const com = new V3().copy(S.pos).multiplyScalar(S.mass).addScaledVector(O.pos, O.mass).divideScalar(M);
+  const vcm = new V3().copy(S.vel).multiplyScalar(S.mass).addScaledVector(O.vel, O.mass).divideScalar(M);
+  // 각운동량 보존 → 합쳐진 덩어리의 자전
+  const L = new V3(); let Inew = 0;
+  for (const X of [S, O]) {
+    const r = new V3().subVectors(X.pos, com), v = new V3().subVectors(X.vel, vcm), I = .4 * X.mass * X.radius ** 2;
+    L.add(r.clone().cross(v).multiplyScalar(X.mass)); if (X.w) L.addScaledVector(X.w, I);
+    Inew += I + X.mass * r.lengthSq();
+  }
+  const oc = O.comp || compOf(fragMat(O));
+  for (const k in S.comp) S.comp[k] = (S.comp[k] * S.mass + oc[k] * O.mass) / M;
+  mergeShape(S, O, com, contact, Math.min(S.radius, O.radius) * 1.15 + .2, Math.min(1.6, .2 + Q / 12), st.simTime, fragMat);
+  S.heat = Math.min(1.6, (S.heat * S.mass + (O.heat || 0) * O.mass) / M + Math.max(0, Q - 25) / 110 + (O.kind === 'planet' ? O.molten * .5 + .5 : 0));
+  S.comet = S.comet && (!O.mass || O.comet || O.mass < S.mass * .3);
+  S.w.copy(L.divideScalar(Inew || 1));
+  S.pos.copy(com); S.vel.copy(vcm); S.mass = M; S.radius = Rm;
+  if (O.kind === 'planet') toast(`🌋 ${O.name}이(가) 삼켜져 녹아내립니다`);
+  retarget(O, S); kill(O);
+  buildBlob(S); syncHot(S);
+  S.obj.position.copy(S.pos); S.mesh.quaternion.copy(S.q);
+  mergeFx(contact, Q, KE, Math.min(S.radius, O.radius), S);
+}
+let mergeToastT = 0;
+function mergeFx(p, Q, KE, rs, S) {
+  const pw = clamp(Math.log10(KE + 1) / 6, 0, 1), vs = Math.sqrt(Q) * .8 + 1;
+  const ns = clamp(Math.round(8 + Q * 1.2 + rs * 14), 8, 700);
+  for (let i = 0; i < ns; i++) sparks.emit(p, _a.copy(S.vel).addScaledVector(rndUnit(_b), vs * rand(.2, 1.2)), rand(.4, 1.6), rand(.08, .25) * (1 + rs * .3), 1, .7, .4, .8, P_HOT | P_GRAV);
+  const out = new V3().subVectors(p, S.pos).normalize(), m = S.lobes[0].m;
+  const nd = clamp(Math.round(Q * .25 + rs * 4), 2, 90), col = new THREE.Color();
+  for (let i = 0; i < nd; i++) {
+    const d = _a.copy(out).addScaledVector(rndUnit(_b), .8).normalize();
+    col.setRGB(...(i & 1 ? m.c1 : m.c2)).multiplyScalar(rand(.8, 1.2));
+    debris.emit(_c.copy(S.pos).addScaledVector(d, S.cr * 1.04), _d.copy(S.vel).addScaledVector(d, vs * rand(.3, 1) + 1), rs * rand(.05, .16) + .03, col, rand(.2, .8) * Math.min(1, Q / 40));
+  }
+  if (Q > 6) for (let i = 0; i < clamp(Q * .6, 3, 120); i++) dust.emit(p, _a.copy(S.vel).addScaledVector(rndUnit(_b), rand(.5, 2.5) * (1 + rs * .3)), rand(2, 5), rs * rand(.4, 1) + .2, .2, .18, .17, .45, P_DRAG | P_GROW);
+  if (Q > 18) fx.flash(p, rs * 2 + 1, new THREE.Color(.8, .45, .2), .3 + pw * .4);
+  if (Q > 60) fx.ring(p, out, rs * .5, rs * 4 + 2, new THREE.Color(1, .6, .3), 1 + pw);
+  flashAt(p, pw * .6);
+  const k = near(p); sfx.impact(pw * pw * 1.2 + .05, k); shake(pw * pw * k);
+  if (Q > 120) { cine(.8); if (st.simTime - mergeToastT > 4) { mergeToastT = st.simTime; toast('🔥 충돌열로 녹아내립니다'); } }
+}
+function blobShatter(S, O, KE, Q, Qcrit, contact) {
+  st.hits++;
+  const M = S.mass + O.mass, Rm = Math.cbrt(S.radius ** 3 + O.radius ** 3);
+  const vcm = new V3().copy(S.vel).multiplyScalar(S.mass).addScaledVector(O.vel, O.mass).divideScalar(M);
+  const ex = Math.sqrt(2 * Math.max(Q - Qcrit * .5, Q * .25)) * .7, gid = bid++, heat = Math.min(1.4, .3 + Q / 150);
+  for (const X of [S, O]) fragmentBody(X, vcm, ex, contact, gid, .5, clamp(Math.round(X.radius * 2.2), 1, 12), heat);
+  for (const X of [S, O]) { retarget(X, vcm); kill(X); }
+  fx.flash(contact, Rm * 3, new THREE.Color(.9, .5, .22), .7);
+  fx.shell(contact, Rm * .5, Rm * 4, new THREE.Color(.7, .4, .18), 1.4, vcm);
+  for (let i = 0; i < 80 + Math.min(Rm, 6) * 60; i++) sparks.emit(contact, _a.copy(vcm).addScaledVector(rndUnit(_b), ex * rand(.2, 1.6)), rand(.6, 2.5), rand(.15, .45), 1, .65, .35, .6, P_HOT | P_GRAV);
+  flashAt(contact, .8); sfx.impact(.85, near(contact)); shake(near(contact) * 1.2);
+  if (Rm > 2.5) { toast('💥 충돌로 산산조각!'); cine(1); }
+}
+// 성장: 원시 행성 → 행성 → 항성
+const PLANET_M = 400, STAR_M = 25000;
+function growth() {
+  for (const b of st.bodies) {
+    if (!b.alive) continue;
+    if (b.kind === 'blob' && b.mass >= PLANET_M && b.lobes.length === 1 && b.lobes[0].c.lengthSq() < .02 && b.heat < .9) toPlanet(b);
+    else if (b.kind === 'planet' && b.mass >= STAR_M) toStar(b);
+  }
+  flushPending();
+}
+function toPlanet(b) {
+  const c = b.comp;
+  const key = c.ice >= .45 ? 'ice' : c.ice >= .12 ? 'earth' : c.lum < .3 ? 'lava' : c.red > .12 ? 'mars' : 'moon';
+  const nm = { ice: '얼음 행성', earth: '바다 행성', lava: '화산 행성', mars: '사막 행성', moon: '암석 행성' }[key];
+  const P = makePlanet(key, b.radius, b.mass, { name: '새 ' + nm });
+  P.pos.copy(b.pos); P.vel.copy(b.vel); P.molten = Math.min(1.5, b.heat * 1.4 + .35);
+  const wl = b.w.length(); if (wl > 1e-4) { P.spinAxis.copy(b.w).divideScalar(wl); P.spinRate = clamp(wl, .02, 1.2); }
+  retarget(b, P); kill(b); addBody(P);
+  fx.flash(P.pos, P.radius * 2.2, new THREE.Color(.8, .65, .45), .9);
+  fx.ring(P.pos, camera.getWorldDirection(new V3()).negate(), P.radius * 1.1, P.radius * 5, new THREE.Color(.55, .75, 1), 1.6, .03);
+  toast(`🌍 ${P.name} 탄생!`); sfx.whoosh(true);
+}
+function toStar(P) {
+  const s = makeStar(P.radius * 1.35, P.mass);
+  s.pos.copy(P.pos); s.vel.copy(P.vel);
+  retarget(P, s); kill(P); addBody(s);
+  fx.flash(s.pos, s.radius * 8, new THREE.Color(1.2, 1, .7), 2.5);
+  fx.shell(s.pos, s.radius, s.radius * 12, new THREE.Color(1, .8, .5), 3.5, s.vel);
+  toast('☀ 핵융합 점화! 새로운 항성 탄생'); sfx.shatter(); cine(2);
+}
+
 function absorb(A, X) {
   const M = A.mass + X.mass;
   A.vel.multiplyScalar(A.mass).addScaledVector(X.vel, X.mass).divideScalar(M);
@@ -618,6 +780,7 @@ function absorb(A, X) {
 function retarget(dead, to) {
   if (cam.follow !== dead) return;
   if (to instanceof Body) cam.follow = to;
+  else if (st.sandbox) cam.follow = null;
   else cam.follow = { ghost: true, alive: true, name: dead.name, pos: dead.pos.clone(), vel: to.clone(), radius: dead.radius, destroyed: true };
 }
 
@@ -688,7 +851,7 @@ function impactFx(contact, n, KE, cr, P, vrel, imp) {
     const d = _a.copy(n).addScaledVector(rndUnit(_b), .9).normalize();
     dust.emit(_c.copy(contact).addScaledVector(rndIn(_d), cr * .4), _d.copy(P.vel).addScaledVector(d, rand(.5, 3) * (1 + cr * .35)), rand(2.5, 7), cr * rand(.35, .9) + .3, dc[0], dc[1], dc[2], .55, P_DRAG | P_GROW);
   }
-  if (imp?.kind === 'comet') for (let i = 0; i < 120; i++) dust.emit(contact, _c.copy(P.vel).addScaledVector(_a.copy(n).addScaledVector(rndUnit(_b), .7), rand(2, 9)), rand(2, 5), rand(.6, 1.6), .85, .92, 1, .7, P_DRAG | P_GROW);
+  if (imp?.comet) for (let i = 0; i < 120; i++) dust.emit(contact, _c.copy(P.vel).addScaledVector(_a.copy(n).addScaledVector(rndUnit(_b), .7), rand(2, 9)), rand(2, 5), rand(.6, 1.6), .85, .92, 1, .7, P_DRAG | P_GROW);
   if (P.atmo && P.atmoLoss < .9 && cr > .6) {
     // 대기 속 버섯구름 불덩이
     for (let i = 0; i < cr * 8 && i < 60; i++) sparks.emit(_c.copy(contact).addScaledVector(rndIn(_d), cr * .3), _a.copy(P.vel).addScaledVector(n, rand(1, 4) * (1 + cr * .3)).addScaledVector(rndUnit(_b), rand(.2, 1.5)), rand(1, 2.5), cr * rand(.12, .28), 1, .55, .25, .22, P_HOT | P_DRAG | P_GROW);
@@ -727,6 +890,7 @@ function createFromItem(it) {
   if (it.kind === 'planet') return makePlanet(it.preset, R, M, { name: it.name });
   if (it.kind === 'star') return makeStar(R, M, it.col);
   if (it.kind === 'bh') return makeBH(M);
+  if (it.kind === 'blob') { const m = MATS[it.mat]; return makeBlob(m, R, 3 * m.rho * R ** 3, { name: it.name, heat: it.heat || 0, comet: it.comet }); }
   const b = makeRock(it.kind, R, M, it.col, { name: it.name, metal: it.metal });
   return b;
 }
@@ -760,7 +924,7 @@ function fire(sx, sy) {
       st.queue.push({
         t: st.simTime + i * rand(.03, .12), fn: () => {
           const tt = target.clone().addScaledVector(rndIn(_a), rr);
-          spawnProjectile(ITEMS[Math.random() < .75 ? 0 : 1], tt, tBody, dir.clone().addScaledVector(rndUnit(_b), .06).normalize());
+          spawnProjectile(ITEMS.find(x => x.id === (Math.random() < .75 ? 'meteor' : 'asteroid')), tt, tBody, dir.clone().addScaledVector(rndUnit(_b), .06).normalize());
         }
       });
     }
@@ -801,9 +965,9 @@ function predict(p0, v0) {
     if (hit) break;
     for (const a of srcs) { a.v.addScaledVector(a.a, h); a.p.addScaledVector(a.v, h); }
     v.addScaledVector(acc, h); p.addScaledVector(v, h);
-    if (s % 2 === 0) { p.toArray(arr, n * 3); n++; }
+    if (s % 6 === 0) { p.toArray(arr, n * 3); n++; }
   }
-  predGeo.attributes.position.needsUpdate = true; predGeo.setDrawRange(0, n); predLine.computeLineDistances(); predLine.visible = n > 1;
+  predGeo.attributes.position.needsUpdate = true; predGeo.setDrawRange(0, n); predLine.visible = n > 1;
 }
 
 // ───────────────────────── 입력 ─────────────────────────
@@ -813,7 +977,7 @@ function pick(ray) {
   let best = null, bd = Infinity; const p = new V3();
   for (const b of st.bodies) {
     if (!b.alive) continue;
-    const s = new THREE.Sphere(b.pos, Math.max(b.radius, b.kind === 'bh' ? b.radius * 3 : .5));
+    const s = new THREE.Sphere(b.pos, Math.max(b.kind === 'blob' ? b.cr : b.radius, b.kind === 'bh' ? b.radius * 3 : .5));
     if (ray.intersectSphere(s, p)) { const d = p.distanceTo(ray.origin); if (d < bd) { bd = d; best = { body: b, point: p.clone() }; } }
   }
   return best;
@@ -837,18 +1001,24 @@ canvas.addEventListener('pointerdown', (e) => {
   ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now() });
   closePanels();
   if (ptrs.size === 2) {
-    stopAuto(); thr = null; predLine.visible = arrow.visible = false;
+    stopAuto(); thr = null; predLine.visible = arrow.visible = aimRing.visible = false;
     const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), z: cam.zoomT, cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 }; gesture = 'pinch'; return;
   }
   if (ptrs.size > 2) return;
   if (e.button === 2 || e.button === 1) { gesture = 'rotate'; return; }
   if (st.mode === 'throw') {
     const F = focusBody(); const p = planeAt(e.clientX, e.clientY, F);
-    if (p) { gesture = 'throw'; thr = { start: p, end: p.clone(), F }; return; }
+    if (p) {
+      gesture = 'throw'; thr = { start: p, end: p.clone(), F };
+      const it = ITEMS[st.item], r = it.kind === 'bh' ? (it.M * st.sizeMul ** 3) / 7500 * 3 : (it.R || 1) * st.sizeMul;
+      aimRing.position.copy(p); aimRing.scale.setScalar(Math.max(r * 2.8, cam.dist * .05)); aimRing.visible = true;
+      predict(thr.start, throwVel());
+      return;
+    }
   }
   gesture = 'pending';
   const it = ITEMS[st.item];
-  if (st.mode === 'launch' && (it.kind === 'rock' || it.kind === 'comet' || it.kind === 'shower')) {
+  if (st.mode === 'launch' && (it.kind === 'rock' || it.kind === 'comet' || it.kind === 'shower' || it.kind === 'blob')) {
     holdTimer = setTimeout(() => {
       if (gesture !== 'pending') return;
       gesture = 'auto';
@@ -891,7 +1061,7 @@ function endPointer(e) {
     const it = ITEMS[st.item];
     if (it.kind === 'shower') toast('유성우는 발사 모드에서 쓰세요');
     else if (liveCount() < MAXB) { const b = createFromItem(it); b.pos.copy(thr.start); b.vel.copy(throwVel()); addBody(b); sfx.whoosh(false); }
-    thr = null; predLine.visible = arrow.visible = false;
+    thr = null; predLine.visible = arrow.visible = aimRing.visible = false;
   }
   stopAuto();
   if (ptrs.size === 0) gesture = null; else if (gesture === 'pinch') gesture = 'none';
@@ -904,34 +1074,51 @@ canvas.addEventListener('dblclick', (e) => { const h = pick(rayAt(e.clientX, e.c
 function setFollow(b) { cam.follow = b; cam.zoomT = clamp(b.radius * 5 + 10, 8, 600); toast(`👁 ${b.name}`); }
 addEventListener('keydown', (e) => {
   if (e.code === 'Space') { togglePause(); e.preventDefault(); }
-  const n = parseInt(e.key, 10); if (n >= 1 && n <= 9) selectItem(n - 1);
-  if (e.key === '0') selectItem(9);
+  const n = parseInt(e.key, 10);
+  if (n >= 1 && n <= 9) { const l = ITEMS.map((it, i) => [it, i]).filter(([it]) => it.page === st.page)[n - 1]; if (l) selectItem(l[1]); }
   if (e.key === 'r' || e.key === 'R') loadScene(st.sceneId);
 });
 
 // ───────────────────────── UI ─────────────────────────
 const hotbar = $('hotbar');
-ITEMS.forEach((it, i) => {
-  const d = document.createElement('button'); d.className = 'slot'; d.title = it.name;
+function renderHotbar() {
+  hotbar.innerHTML = '';
+  const arrowBtn = (dir) => { const a = document.createElement('button'); a.className = 'parrow'; a.textContent = dir < 0 ? '‹' : '›'; a.title = '다른 천체 묶음'; a.onclick = () => setPage((st.page + dir + PAGES.length) % PAGES.length); return a; };
+  hotbar.appendChild(arrowBtn(-1));
+  ITEMS.forEach((it, i) => { if (it.page === st.page) hotbar.appendChild(slotEl(it, i)); });
+  hotbar.appendChild(arrowBtn(1));
+  markSel();
+}
+function slotEl(it, i) {
+  const d = document.createElement('button'); d.className = 'slot'; d.title = it.name; d.dataset.i = i;
   d.innerHTML = `<div class="c"><div class="th" style="background:${it.th};transform:scale(${it.sz});${it.id === 'bh' ? 'box-shadow:0 0 14px rgba(255,120,30,.6)' : ''}${it.id === 'star' ? 'box-shadow:0 0 18px rgba(255,190,80,.7)' : ''}"></div></div><div class="n">${it.name}</div>`;
   d.onclick = () => selectItem(i);
-  hotbar.appendChild(d);
-});
-function selectItem(i) { st.item = i; [...hotbar.children].forEach((c, k) => c.classList.toggle('on', k === i)); sfx.click(); }
-selectItem(st.item);
+  return d;
+}
+function markSel() { hotbar.querySelectorAll('.slot').forEach(c => c.classList.toggle('on', +c.dataset.i === st.item)); }
+function setPage(p, quiet) { st.page = p; if (ITEMS[st.item].page !== p) st.item = ITEMS.findIndex(it => it.page === p); renderHotbar(); if (!quiet) { toast(PAGES[p]); sfx.click(); } }
+function selectItem(i) { if (!ITEMS[i]) return; st.item = i; if (ITEMS[i].page !== st.page) { st.page = ITEMS[i].page; renderHotbar(); } markSel(); sfx.click(); }
 
-document.querySelectorAll('.mode[data-mode]').forEach(b => b.onclick = () => {
-  st.mode = b.dataset.mode; document.querySelectorAll('.mode[data-mode]').forEach(x => x.classList.toggle('on', x === b));
-  toast({ launch: '💥 발사: 누르면 발사, 꾹 누르면 연사', throw: '🎯 던지기: 드래그해서 놓기 (회전은 우클릭/두 손가락)', orbit: '🪐 궤도: 누른 곳에 원궤도로 배치' }[st.mode]);
-});
+function setMode(m, quiet) {
+  st.mode = m; document.querySelectorAll('.mode[data-mode]').forEach(x => x.classList.toggle('on', x.dataset.mode === m));
+  if (!quiet) toast({ launch: '💥 발사: 누르면 발사, 꾹 누르면 연사', throw: '🎯 배치: 누르면 놓기, 끌면 던지기 (회전은 우클릭/두 손가락)', orbit: '🪐 궤도: 누른 곳에 원궤도로 배치' }[m]);
+}
+document.querySelectorAll('.mode[data-mode]').forEach(b => b.onclick = () => setMode(b.dataset.mode));
+$('bClear').onclick = () => { for (const b of st.bodies) kill(b); for (const b of st.pending) kill(b); st.bodies = []; st.pending = []; st.queue = []; sparks.clear(); dust.clear(); debris.clear(); fx.clear(); cam.follow = null; toast('🧹 모두 지웠습니다'); };
 $('bFocus').onclick = () => {
-  const list = live().filter(b => b.kind !== 'rock' && b.kind !== 'comet' && (b.kind !== 'frag' || b.radius > 1)).sort((a, b) => b.mass - a.mass);
+  const list = live().filter(b => b.kind !== 'rock' && b.kind !== 'comet' && (b.kind !== 'blob' || b.radius > 1)).sort((a, b) => b.mass - a.mass);
   if (!list.length) return;
   const i = list.indexOf(cam.follow); setFollow(list[(i + 1) % list.length]);
 };
 function togglePause() { st.paused = !st.paused; $('bPause').textContent = st.paused ? '▶' : '❚❚'; }
 $('bPause').onclick = togglePause;
-$('bSpeed').onclick = () => { st.speedIdx = (st.speedIdx + 1) % st.speeds.length; $('bSpeed').textContent = '×' + st.speeds[st.speedIdx]; };
+function updSpeedLabel() { $('bSpeed').textContent = '×' + +(st.speeds[st.speedIdx] * st.ffBoost).toFixed(1); }
+{ // 탭: 배속 순환 / 꾹 누르기: 누르는 동안 점점 빨라짐
+  const b = $('bSpeed'); let t0 = 0, held = false, iv = 0;
+  b.onpointerdown = () => { t0 = performance.now(); held = false; clearInterval(iv); iv = setInterval(() => { const h = (performance.now() - t0) / 1000; if (h > .3) { held = true; st.ffBoost = Math.min(8, 1 + (h - .3) * 2.5); updSpeedLabel(); } }, 50); };
+  const up = () => { if (!iv) return; clearInterval(iv); iv = 0; if (held) st.ffBoost = 1; else st.speedIdx = (st.speedIdx + 1) % st.speeds.length; updSpeedLabel(); };
+  b.onpointerup = up; b.onpointercancel = up; b.onpointerleave = () => { if (held) up(); };
+}
 $('bReset').onclick = () => loadScene(st.sceneId);
 const sceneList = $('sceneList');
 SCENES.forEach(s => { const b = document.createElement('button'); b.textContent = s.name; b.dataset.id = s.id; b.onclick = () => { loadScene(s.id); closePanels(); }; sceneList.appendChild(b); });
@@ -940,7 +1127,7 @@ $('bMenu').onclick = () => { const s = !$('pMenu').classList.contains('show'); c
 $('bSet').onclick = () => { const s = !$('pSet').classList.contains('show'); closePanels(); $('pSet').classList.toggle('show', s); };
 const tg = (id, fn) => { const b = $(id); b.onclick = () => { const on = fn(); if (on !== undefined) b.classList.toggle('on', on); }; };
 tg('tGrid', () => { const m = (grid.mode + 1) % 3; grid.setMode(m, st.ext); $('tGrid').textContent = ['시공간 3D', '시공간 평면', '시공간 끔'][m]; return m !== 2; });
-tg('tTrail', () => { st.trails = !st.trails; for (const b of live()) { if (st.trails && b.kind !== 'frag') makeTrail(b); else if (!st.trails && b.trail) { b.trail.dispose(); b.trail = null; } } return st.trails; });
+tg('tTrail', () => { st.trails = !st.trails; for (const b of live()) { if (st.trails && wantTrail(b)) makeTrail(b); else if (!st.trails && b.trail) { b.trail.dispose(); b.trail = null; } } return st.trails; });
 tg('tCine', () => (st.cine = !st.cine));
 tg('tSound', () => { sfx.init(); sfx.on = !sfx.on; return sfx.on; });
 tg('tHQ', () => { st.hq = !st.hq; resize(); return st.hq; });
@@ -959,7 +1146,24 @@ function toast(msg) {
   setTimeout(() => { d.classList.add('out'); setTimeout(() => d.remove(), 500); }, 2400);
 }
 
+function stageOf(b) {
+  if (b.kind === 'bh') return ['블랙홀', 1];
+  if (b.kind === 'star') return ['항성', 1];
+  if (b.kind === 'planet') return [b.name, clamp(Math.log(b.mass / PLANET_M) / Math.log(STAR_M / PLANET_M), 0, 1)];
+  let lo = 1;
+  for (const [m, nm] of [[30, '소행성'], [150, '미행성'], [PLANET_M, '원시 행성']]) { if (b.mass < m) return [nm, clamp(Math.log(Math.max(b.mass, 1) / lo) / Math.log(m / lo), 0, 1)]; lo = m; }
+  return ['원시 행성', 1];
+}
 function updateUI() {
+  if (st.sandbox) {
+    let big = null; for (const b of st.bodies) if (b.alive && (!big || b.mass > big.mass)) big = b;
+    const [nm, pr] = big ? stageOf(big) : ['빈 우주', 0];
+    $('iName').textContent = nm; $('iPct').textContent = big ? '질량 ' + Math.round(big.mass).toLocaleString() : '천체를 놓아 보세요';
+    $('iBar').style.width = (pr * 100) + '%';
+    $('iDot').style.background = !big ? '#333' : big.kind === 'star' ? 'radial-gradient(circle,#fff,#fb4 60%,#f60)' : big.kind === 'planet' ? `radial-gradient(circle at 35% 30%,#fff8,${big.pr.dot} 45%,#000 100%)` : big.heat > .4 ? 'radial-gradient(circle at 40% 40%,#ffe08a,#ff6a1a 55%,#3a0c04)' : 'radial-gradient(circle at 35% 30%,#ddd,#777 50%,#222)';
+    $('sBodies').textContent = liveCount(); $('sDebris').textContent = debris.n; $('sHits').textContent = st.hits; $('sKills').textContent = st.kills;
+    return;
+  }
   const f = cam.follow;
   $('iName').textContent = f ? f.name : '-';
   let pct = 1, txt = '';
@@ -1004,11 +1208,11 @@ function simulate(dt) {
   const light = S.GU.uLightPos.value;
   for (const b of st.bodies) {
     if (!b.alive) continue;
-    b.heat = Math.max(0, b.heat - dt * (b.kind === 'frag' ? .05 : .35));
+    b.heat = Math.max(0, b.heat - dt * (b.kind === 'blob' ? .035 / (1 + b.radius * .25) : .35));
     b.molten = Math.max(0, b.molten - dt * .012);
     b.feed = Math.max(0, b.feed - dt * .25);
     b.pulse += (1 - b.pulse) * Math.min(1, dt * .8);
-    if (b.kind === 'rock' || b.kind === 'comet' || (b.kind === 'frag' && b.radius < 3)) {
+    if (b.kind === 'rock' || b.kind === 'comet' || (b.kind === 'blob' && b.radius < 3)) {
       for (const P of atm) {
         const alt = b.pos.distanceTo(P.pos) - P.radius, th = P.radius * .28;
         if (alt < th) {
@@ -1022,12 +1226,17 @@ function simulate(dt) {
         }
       }
     }
-    if (b.kind === 'comet') {
+    if (b.comet) {
       const away = _a.subVectors(b.pos, light).normalize();
       for (let i = 0; i < 4; i++) sparks.emit(_b.copy(b.pos).addScaledVector(rndIn(_c), b.radius), _c.copy(b.vel).multiplyScalar(.85).addScaledVector(away, rand(4, 12)).addScaledVector(rndUnit(_d), .8), rand(1.5, 3), b.radius * rand(1, 2.5), .45, .7, 1, .55, P_GROW);
       if (Math.random() < .5) dust.emit(b.pos, _c.copy(b.vel).multiplyScalar(.95).addScaledVector(away, rand(1, 3)), rand(2, 4), b.radius * rand(1, 2), .9, .85, .7, .25, P_GROW);
     }
   }
+  // 덩어리 모양 이완 (한 프레임에 최대 2개만 다시 만듦)
+  const dirty = [];
+  for (const b of st.bodies) if (b.alive && b.kind === 'blob') { relaxBlob(b, dt); if (b.shapeAcc > (b.lobes.length > 3 ? .07 : .035)) dirty.push(b); }
+  dirty.sort((x, y) => y.shapeAcc - x.shapeAcc).slice(0, dirty.some(b => b.lobes.length > 3) ? 1 : 2).forEach(buildBlob);
+  growth();
   const srcs = st.bodies.filter(b => b.alive && b.mass >= 1).sort((a, b) => b.mass - a.mass).slice(0, 8);
   sparks.update(dt, srcs, g); dust.update(dt, srcs, g); debris.update(dt, srcs, g);
 }
@@ -1060,6 +1269,9 @@ function updateVisuals(dtReal, dt) {
       b.corona.material.color.set(b.mat.uniforms.uColor.value).multiplyScalar(2.2 * b.pulse);
     } else if (b.kind === 'bh') {
       b.dmat.uniforms.uFeed.value = b.feed; bhs.push(b);
+    } else if (b.kind === 'blob') {
+      const wl = b.w.length(); if (wl > 1e-5 && dt > 0) { _q.setFromAxisAngle(_p.copy(b.w).divideScalar(wl), wl * dt); b.q.premultiply(_q); }
+      b.mesh.quaternion.copy(b.q); b.mat.uniforms.uHeat.value = b.heat;
     } else {
       _q.setFromAxisAngle(b.spinAxis, b.spinRate * dt); b.mesh.quaternion.premultiply(_q);
       b.mat.userData.uHeat.value = Math.min(1, b.heat);
@@ -1080,12 +1292,19 @@ function updateVisuals(dtReal, dt) {
   }
   lu.uCount.value = k; lensPass.enabled = k > 0;
   starfield.position.copy(camera.position);
+  grade.uniforms.uTime.value = performance.now() / 1000;
 }
 
 function updateCamera(dtReal, dt) {
   const f = cam.follow;
   if (f && f.ghost) f.pos.addScaledVector(f.vel, dt);
   if (f && (f.alive || f.ghost)) cam.target.addScaledVector(f.vel, dt).lerp(f.pos, 1 - Math.exp(-dtReal * 4));
+  else if (st.sandbox) {
+    if (f) cam.follow = null;
+    let m = 0; _c.set(0, 0, 0); _d.set(0, 0, 0);
+    for (const b of st.bodies) if (b.alive && b.pos.distanceTo(cam.target) < 300) { m += b.mass; _c.addScaledVector(b.pos, b.mass); _d.addScaledVector(b.vel, b.mass); }
+    if (m > 0) cam.target.addScaledVector(_d.divideScalar(m), dt).lerp(_c.divideScalar(m), 1 - Math.exp(-dtReal * 1.5));
+  }
   if (gesture !== 'rotate' && gesture !== 'pinch') { cam.yaw += cam.vy; cam.pitch = clamp(cam.pitch + cam.vp, -1.5, 1.5); cam.vy *= .92; cam.vp *= .92; }
   cam.dist += (cam.zoomT - cam.dist) * (1 - Math.exp(-dtReal * 6));
   const cp = Math.cos(cam.pitch);
@@ -1099,17 +1318,18 @@ function updateCamera(dtReal, dt) {
   camera.near = clamp(cam.dist * .004, .05, 5); camera.far = 40000; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
   const fb = focusBody();
   grid.update(st.bodies, cam.target, camera.position, G(), (fb ? fb.radius : 10) * 1.8 + 6);
+  grid.uniforms.uA.value = (grid.mode === 0 ? .15 : .26) * (st.sandbox ? (thr ? 1.6 : .4) : 1);
 }
 
 function resize() {
-  const w = innerWidth, h = innerHeight, pr = Math.min(devicePixelRatio || 1, st.hq ? 1.75 : 1);
+  const w = innerWidth, h = innerHeight, pr = Math.min(devicePixelRatio || 1, st.hq ? 2 : 1);
   renderer.setPixelRatio(pr); renderer.setSize(w, h, false);
   composer.setPixelRatio(pr); composer.setSize(w, h);
   camera.aspect = w / h; camera.updateProjectionMatrix();
   const sc = h * pr / (2 * Math.tan(camera.fov * Math.PI / 360));
   sparks.mat.uniforms.uScale.value = dust.mat.uniforms.uScale.value = sc;
   starMat.uniforms.uPR.value = pr;
-  lensPass.uniforms.uAspect.value = w / h;
+  lensPass.uniforms.uAspect.value = grade.uniforms.uAspect.value = w / h;
   bloom.enabled = bloom.strength > 0;
 }
 addEventListener('resize', resize);
@@ -1117,7 +1337,7 @@ addEventListener('resize', resize);
 let last = performance.now(), uiT = 0;
 function frame(now) {
   const dtReal = Math.min(.05, (now - last) / 1000); last = now;
-  let scale = st.paused ? 0 : st.speeds[st.speedIdx];
+  let scale = st.paused ? 0 : st.speeds[st.speedIdx] * st.ffBoost;
   if (st.cineT > 0) { st.cineT -= dtReal; scale *= st.cineT > .5 ? .2 : .2 + (1 - st.cineT / .5) * .8; }
   const dt = dtReal * scale;
   if (dt > 0) simulate(dt);
@@ -1130,6 +1350,7 @@ function frame(now) {
 }
 
 resize();
-loadScene('earthMoon');
+renderHotbar();
+loadScene('nursery');
 requestAnimationFrame(frame);
-window.__game = { st, cam, fire, loadScene, ITEMS, selectItem, sparks, dust, fx, debris, bloom, scene }; // 디버그용
+window.__game = { st, cam, fire, loadScene, ITEMS, selectItem, sparks, dust, fx, debris, bloom, scene, makeBlob, addBody }; // 디버그용

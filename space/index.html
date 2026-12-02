@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>COSMIC IMPACT — 행성 충돌 샌드박스</title>
 <meta name="description" content="소행성·운석·행성·블랙홀을 던져 행성을 부수는 3D 중력 샌드박스">
-<link rel="stylesheet" href="./style.css?v=1">
+<link rel="stylesheet" href="./style.css?v=2">
 <script type="importmap">
 { "imports": { "three": "../vendor/three/three.module.min.js", "three/addons/": "../vendor/three/addons/" } }
 </script>
@@ -46,8 +46,9 @@
   </div>
 
   <div class="mr">
-    <button class="mode on" data-mode="launch" title="화면을 누르면 그 지점으로 발사 (꾹 누르면 연사)"><span>💥</span>발사</button>
-    <button class="mode" data-mode="throw" title="드래그해서 새총처럼 던지기 (예상 궤도 표시)"><span>🎯</span>던지기</button>
+    <button class="mode" id="bClear" title="모두 지우기"><span>🧹</span>지우기</button>
+    <button class="mode on" data-mode="throw" title="누르면 그 자리에 놓기, 끌면 던지기 (예상 궤도 표시)"><span>🎯</span>배치</button>
+    <button class="mode" data-mode="launch" title="화면을 누르면 그 지점으로 발사 (꾹 누르면 연사)"><span>💥</span>발사</button>
     <button class="mode" data-mode="orbit" title="누른 위치에 원궤도로 배치"><span>🪐</span>궤도</button>
     <button class="mode" id="bFocus" title="카메라 대상 바꾸기"><span>👁</span>시점</button>
   </div>
@@ -72,10 +73,11 @@
   <div id="help">
     <div class="card">
       <h1>COSMIC IMPACT</h1>
-      <p>아래에서 천체를 고르고 행성을 향해 던져 보세요.</p>
+      <p>소행성을 우주에 놓아 보세요. 중력으로 서로 끌려가 <b>부딪히고 합쳐지며</b>, 커질수록 충돌열로 녹아 둥근 <b>원시 행성 → 행성 → 항성</b>으로 자랍니다.</p>
       <ul>
-        <li><b>💥 발사</b> — 화면을 누르면 그 지점으로 발사, <b>꾹 누르면 연사</b></li>
-        <li><b>🎯 던지기</b> — 드래그해서 새총처럼 던지기 (예상 궤도 표시)</li>
+        <li><b>🎯 배치</b> — 누르면 그 자리에 놓기, <b>끌어서 놓으면 던지기</b> (점선 = 예상 궤도)</li>
+        <li><b>💥 발사</b> — 누른 지점으로 발사, <b>꾹 누르면 연사</b></li>
+        <li><b>‹ ›</b> — 소천체 / 행성·항성 / 충돌 무기 묶음 바꾸기 · <b>»</b> 꾹 누르면 빨리감기</li>
         <li><b>🪐 궤도</b> — 누른 위치에 원궤도로 배치 → 위성·고리 만들기</li>
         <li>드래그 = 회전 · 휠/두 손가락 = 확대 · 더블클릭 = 그 천체 따라가기</li>
       </ul>
@@ -85,6 +87,6 @@
   </div>
 </div>
 
-<script type="module" src="./js/main.js?v=1"></script>
+<script type="module" src="./js/main.js?v=2"></script>
 </body>
 </html>

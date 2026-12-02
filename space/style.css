@@ -30,6 +30,8 @@ button{font:inherit;color:inherit;border:none;background:none;cursor:pointer}
 .mode.on{border-color:var(--gold);box-shadow:0 0 14px rgba(246,184,68,.45);color:#ffe2a6}
 .hotbar{position:absolute;left:50%;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:12px;padding:6px 10px;max-width:calc(100vw - 20px);overflow-x:auto;scrollbar-width:none}
 .hotbar::-webkit-scrollbar{display:none}
+.parrow{flex:0 0 auto;align-self:center;width:34px;height:74px;font-size:40px;line-height:1;color:#ffe2a6;opacity:.85;margin-bottom:20px}
+.parrow:active{transform:scale(.9)}
 .slot{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:5px}
 .slot .c{width:74px;height:74px;border-radius:50%;background:rgba(14,15,22,.85);border:3px solid rgba(255,255,255,.28);display:flex;align-items:center;justify-content:center;transition:transform .15s,border-color .15s,box-shadow .15s}
 .slot.on .c{border-color:var(--gold);box-shadow:0 0 18px rgba(246,184,68,.55);transform:translateY(-4px) scale(1.05)}
@@ -59,6 +61,8 @@ button{font:inherit;color:inherit;border:none;background:none;cursor:pointer}
 #help .sub{font-size:12px;opacity:.7}
 #help button{margin-top:12px;width:100%;padding:13px;border-radius:999px;background:linear-gradient(90deg,#f6b844,#ff7a3c);color:#1a0d00;font-weight:900;font-size:17px}
 @media (max-height:520px){
+  .parrow{height:58px;font-size:32px;width:26px}
+  .mr{gap:5px}
   .slot .c{width:58px;height:58px}.th{width:40px;height:40px}.slot .n{font-size:10px}
   .mode{width:54px;height:54px}.mode span{font-size:18px}
   .info{padding:6px 14px;font-size:14px}.bar{width:80px}.stats{display:none}

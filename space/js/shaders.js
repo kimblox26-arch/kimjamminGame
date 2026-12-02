@@ -347,6 +347,24 @@ void main(){
 }`,
 };
 
+// 최종 색보정: 비네팅 + 약한 색수차 + 필름 그레인
+export const GradeShader = {
+  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uAspect: { value: 1 }, uVig: { value: .38 }, uCA: { value: .0028 }, uGrain: { value: .035 } },
+  vertexShader: `varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader: /* glsl */`
+uniform sampler2D tDiffuse;uniform float uTime,uAspect,uVig,uCA,uGrain;varying vec2 vUv;
+float hash(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+void main(){
+  vec2 d=vUv-.5;vec2 da=d*vec2(uAspect,1.);float r2=dot(da,da);
+  vec2 o=d*uCA*(.4+r2*2.5);
+  vec3 c=vec3(texture2D(tDiffuse,vUv+o).r,texture2D(tDiffuse,vUv).g,texture2D(tDiffuse,vUv-o).b);
+  c*=1.-uVig*smoothstep(.04,.85,r2);
+  float g=hash(vUv*vec2(1733.,977.)+fract(uTime*7.31))-.5;
+  c+=g*uGrain*(.04+min(dot(c,vec3(.33)),1.)*.5);
+  gl_FragColor=vec4(max(c,0.),1.);
+}`,
+};
+
 // 하늘 배경 (성운 + 은하수)
 export function makeSkyMaterial() {
   return new THREE.ShaderMaterial({
