@@ -37,3 +37,6 @@
 | `js/fx.js` | 불꽃/먼지 입자, 인스턴스 파편, 섬광·충격파, 궤적 |
 | `js/grid.js` | 시공간 격자 |
 | `js/audio.js` | WebAudio 효과음 |
+
+## 출처
+- 은하수 배경: three.js 예제의 Milky Way 큐브맵 (`textures/milkyway/`, three.js MIT 라이선스와 함께 배포) — 실제 전천 은하수 사진을 색 보정해 사용

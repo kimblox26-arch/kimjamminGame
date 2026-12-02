@@ -57,6 +57,32 @@ const starMat = S.makeStarfieldMaterial();
   g.setAttribute('aSize', new THREE.BufferAttribute(s, 1)); g.setAttribute('aPhase', new THREE.BufferAttribute(ph, 1));
   var starfield = new THREE.Points(g, starMat); starfield.frustumCulled = false; starfield.renderOrder = -9; scene.add(starfield);
 }
+// 실제 은하수 전천 사진 (큐브맵) — 파란 색조를 보정하고 은하 중심이 기본 시점에 보이도록 회전
+const milkyMat = new THREE.ShaderMaterial({
+  uniforms: { tSky: { value: null }, uRot: { value: new THREE.Matrix3() }, uGain: { value: 1.5 } },
+  vertexShader: `varying vec3 vDir;void main(){vDir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader: /* glsl */`
+uniform samplerCube tSky;uniform mat3 uRot;uniform float uGain;varying vec3 vDir;
+void main(){
+  vec3 c=textureCube(tSky,normalize(uRot*vDir)).rgb;
+  float l=dot(c,vec3(.3,.5,.2));
+  c=mix(vec3(l),c,.5)*vec3(1.16,1.,.8);
+  c=pow(c,vec3(1.08))*uGain;
+  gl_FragColor=vec4(c,1.);
+}`,
+  side: THREE.BackSide, depthWrite: false,
+});
+const milky = new THREE.Mesh(new THREE.BoxGeometry(30000, 30000, 30000), milkyMat);
+milky.visible = false; milky.renderOrder = -10; milky.frustumCulled = false; scene.add(milky);
+function orientSky(roll) {
+  const B = new V3(-.619, .785, .031).normalize(), T = new V3(-.62, -.12, -.78).normalize();
+  const q = new THREE.Quaternion().setFromAxisAngle(T, roll).multiply(new THREE.Quaternion().setFromUnitVectors(B, T));
+  milkyMat.uniforms.uRot.value.setFromMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(q.invert()));
+}
+orientSky(-1);
+new THREE.CubeTextureLoader().setPath('./textures/milkyway/').load(['px', 'nx', 'py', 'ny', 'pz', 'nz'].map(f => `dark-s_${f}.jpg`), (t) => {
+  t.colorSpace = THREE.SRGBColorSpace; milkyMat.uniforms.tSky.value = t; milky.visible = true; scene.background = null;
+});
 const glowTex = S.glowTexture();
 const sunSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: new THREE.Color(3, 2.7, 2.3), blending: THREE.AdditiveBlending, depthWrite: false }));
 sunSprite.scale.setScalar(1400); scene.add(sunSprite);
@@ -1291,7 +1317,7 @@ function updateVisuals(dtReal, dt) {
     lu.uBH.value[k].set(_p.x * .5 + .5, _p.y * .5 + .5, b.radius / (2 * d * tanH), 1); k++;
   }
   lu.uCount.value = k; lensPass.enabled = k > 0;
-  starfield.position.copy(camera.position);
+  starfield.position.copy(camera.position); milky.position.copy(camera.position);
   grade.uniforms.uTime.value = performance.now() / 1000;
 }
 
@@ -1353,4 +1379,4 @@ resize();
 renderHotbar();
 loadScene('nursery');
 requestAnimationFrame(frame);
-window.__game = { st, cam, fire, loadScene, ITEMS, selectItem, sparks, dust, fx, debris, bloom, scene, makeBlob, addBody }; // 디버그용
+window.__game = { orientSky, milkyMat, st, cam, fire, loadScene, ITEMS, selectItem, sparks, dust, fx, debris, bloom, scene, makeBlob, addBody }; // 디버그용
