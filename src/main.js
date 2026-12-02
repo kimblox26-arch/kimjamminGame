@@ -44,33 +44,6 @@ class Game {
   /* ------------------------------ 초기화 ------------------------------ */
   async boot() {
     const canvas = document.getElementById('gl');
-    // 크래시 가드: 지난 실행이 정상 종료되지 않았으면(그래픽 과부하로 꺼짐) 품질을 한 단계 낮춘다
-    try {
-      const prev = localStorage.getItem('freefreely.bootGuard');
-      if (prev) {
-        const order = ['low', 'medium', 'high', 'ultra'];
-        const i = order.indexOf(prev);
-        if (i > 0) Settings.set('quality', order[i - 1]);
-      }
-      let guardTimer = 0;
-      const markGuard = () => {
-        try { localStorage.setItem('freefreely.bootGuard', Settings.get('quality')); } catch (e) { /* 무시 */ }
-        // 일정 시간 안정적으로 돌면 가드 해제
-        clearTimeout(guardTimer);
-        guardTimer = setTimeout(() => { try { localStorage.removeItem('freefreely.bootGuard'); } catch (e) { /* 무시 */ } }, 20000);
-      };
-      markGuard();
-      Settings.onChange((k) => { if (k === 'quality' || k === '*') markGuard(); });
-      window.addEventListener('pagehide', () => { try { localStorage.removeItem('freefreely.bootGuard'); } catch (e) { /* 무시 */ } });
-    } catch (e) { /* localStorage 불가 */ }
-    canvas.addEventListener('webglcontextlost', (e) => {
-      e.preventDefault();
-      const order = ['low', 'medium', 'high', 'ultra'];
-      const i = order.indexOf(Settings.get('quality'));
-      Settings.set('quality', order[Math.max(0, i - 1)]);
-      try { localStorage.removeItem('freefreely.bootGuard'); } catch (err) { /* 무시 */ }
-      setTimeout(() => location.reload(), 300);
-    });
     this.renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: Settings.get('antialias'),
@@ -183,13 +156,7 @@ class Game {
 
   _applyPixelRatio() {
     const scale = clamp(Settings.get('renderScale'), 0.5, 1.6);
-    let ratio = Math.min(2, window.devicePixelRatio || 1) * scale;
-    // 총 픽셀 수 상한 (HalfFloat + MSAA + 블룸 버퍼가 GPU 메모리를 초과해 탭이 꺼지는 것 방지)
-    const touch = (navigator.maxTouchPoints || 0) > 0;
-    const maxPixels = touch ? 2.2e6 : 4.2e6;
-    const css = window.innerWidth * window.innerHeight;
-    if (css * ratio * ratio > maxPixels) ratio = Math.sqrt(maxPixels / css);
-    this.renderer.setPixelRatio(Math.max(0.5, ratio));
+    this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1) * scale);
   }
 
   onResize() {
