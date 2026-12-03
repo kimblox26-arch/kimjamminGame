@@ -191,5 +191,6 @@ const Snd = (() => {
     if (!v && musicTimer) { clearInterval(musicTimer); musicTimer = null; }
   }
   function setVolume(v) { volume = v; if (ac) master.gain.setTargetAtTime(v, ac.currentTime, 0.05); }
-  return { init, on, meow, setPurr, setRustle, ui, setMusic, setVolume, get ready() { return !!ac; } };
+  function pause(p) { if (ac) { if (p) ac.suspend(); else ac.resume(); } }
+  return { init, on, meow, pause, setPurr, setRustle, ui, setMusic, setVolume, get ready() { return !!ac; } };
 })();

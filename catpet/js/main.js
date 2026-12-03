@@ -247,6 +247,7 @@
     if (e.pointerType === 'mouse' && !(hands[1].down && hands[1].mouse)) { hands[0].tx = e.clientX; hands[0].ty = e.clientY; }
   });
   cv.addEventListener('contextmenu', e => e.preventDefault());
+  document.addEventListener('visibilitychange', () => Snd.pause(document.hidden));
   cv.addEventListener('pointerdown', e => {
     Snd.init(); applyAudio();
     ptr.x = e.clientX; ptr.y = e.clientY; ptr.inside = true; ptr.type = e.pointerType;
