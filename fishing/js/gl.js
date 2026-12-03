@@ -8,7 +8,7 @@ const VS = `attribute vec2 p; varying vec2 vUv;
 void main(){ vUv = vec2(p.x*0.5+0.5, 0.5-p.y*0.5); gl_Position = vec4(p, 0.0, 1.0); }`;
 const FS = `precision highp float;
 varying vec2 vUv;
-uniform sampler2D uBed, uDepth, uShadow, uBack;
+uniform sampler2D uBed, uDepth, uShadow, uBack, uRock, uRockR;
 uniform float uT, uA, uDim, uWW, uFn, uBackH, uWallY;
 uniform vec3 uCam, uFw, uUp;
 uniform vec4 uRip[12];
@@ -92,7 +92,7 @@ void main(){
   vec2 refr = n.xy*(0.004 + max(dep, 0.0)*0.02)*water;
   vec3 bed = texture2D(uBed, toT(vec2(wp.x, max(wp.y, 0.0)) + refr)).rgb;
   float body = texture2D(uShadow, toT(wp + refr*1.3)).a;
-  vec2 sp = wp + refr - vec2(0.004, 0.01)*(0.4 + max(dep, 0.0)*2.2);
+  vec2 sp = wp + refr - vec2(0.0069, 0.0063)*(0.4 + max(dep, 0.0)*2.2);
   float br = 0.002 + max(dep, 0.0)*0.006;
   float cs = texture2D(uShadow, toT(sp)).a*0.4
     + texture2D(uShadow, toT(sp + vec2(br, 0.0))).a*0.15 + texture2D(uShadow, toT(sp - vec2(br, 0.0))).a*0.15
@@ -106,7 +106,7 @@ void main(){
   bed *= 1.0 + cau*0.7*water*(1.0 - smoothstep(0.1, 0.9, dep)*0.75)*(0.35 + 0.65*canopy)*mix(0.4, 1.0, lod);
 
   float cosV = -ray.z;
-  vec3 ab = exp(-max(dep, 0.0)*vec3(3.0, 1.3, 1.65)*1.45*mix(1.0, 2.2, 1.0 - cosV));
+  vec3 ab = exp(-max(dep, 0.0)*vec3(2.6, 1.15, 1.45)*0.9*mix(1.0, 2.0, 1.0 - cosV));
   vec3 deepC = vec3(0.03, 0.085, 0.065);
   vec3 col = mix(bed, bed*ab + deepC*(1.0 - ab), water);
   col = mix(col, col*0.1 + deepC*0.1, clamp(body*0.95, 0.0, 1.0)*water);
@@ -124,19 +124,24 @@ void main(){
   vec3 V = -ray;
   float cosI = clamp(dot(n, V), 0.0, 1.0);
   float F = 0.02 + 0.98*pow(1.0 - cosI, 5.0);
-  col = mix(col, reflCol(P, reflect(ray, n))*mix(0.85, 1.05, canopy), clamp(F*1.7, 0.0, 0.85)*water*(1.0 - foam*0.5));
-  vec3 Lv = normalize(vec3(-0.3, -0.75, 0.85));
+  vec4 rr = texture2D(uRockR, uv + vec2(n.x, -n.y)*0.05);
+  vec3 rc = mix(reflCol(P, reflect(ray, n))*mix(0.85, 1.05, canopy), rr.rgb, rr.a);
+  col = mix(col, rc, clamp(F*1.25 + rr.a*0.12, 0.0, 0.6)*water*(1.0 - foam*0.5));
+  vec3 Lv = normalize(vec3(-0.55, -0.5, 0.8));
   float nh = max(dot(n, normalize(Lv + V)), 0.0);
   col += vec3(1.0, 0.97, 0.9)*(pow(nh, 400.0)*0.9 + pow(nh, 40.0)*0.03)*water*smoothstep(0.4, 0.9, canopy);
 
   // 먼 곳은 살짝 뿌옇게
-  col = mix(col, vec3(0.42, 0.5, 0.45), smoothstep(0.9, 1.7, t)*0.18);
+  col = mix(col, vec3(0.42, 0.5, 0.45), smoothstep(0.9, 1.7, t)*0.12);
 
   // 화면 위쪽: 건너편 숲
   if (uv.y < uBackH) {
     vec4 bk = texture2D(uBack, vec2(uv.x, uv.y/uBackH));
     col = mix(col, bk.rgb, bk.a);
   }
+  // 큰 바위 (미리 그려 둔 입체 바위)
+  vec4 rk = texture2D(uRock, uv);
+  col = mix(col, rk.rgb, rk.a);
 
   col = clamp(col, 0.0, 1.0);
   col = col*col*(3.0 - 2.0*col)*0.25 + col*0.75;
@@ -157,7 +162,7 @@ function tex(gl) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   return t;
 }
-const NAMES = ['uBed', 'uDepth', 'uShadow', 'uBack', 'uT', 'uA', 'uDim', 'uRip', 'uWW', 'uFn', 'uBackH', 'uWallY', 'uCam', 'uFw', 'uUp'];
+const NAMES = ['uBed', 'uDepth', 'uShadow', 'uBack', 'uT', 'uA', 'uDim', 'uRip', 'uWW', 'uFn', 'uBackH', 'uWallY', 'uCam', 'uFw', 'uUp', 'uRock', 'uRockR'];
 R.init = function (canvas) {
   R.canvas = canvas;
   let gl = null;
@@ -178,8 +183,8 @@ R.init = function (canvas) {
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
     const loc = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
     R.u = {}; for (const n of NAMES) R.u[n] = gl.getUniformLocation(pr, n);
-    R.tBed = tex(gl); R.tDepth = tex(gl); R.tShadow = tex(gl); R.tBack = tex(gl);
-    gl.uniform1i(R.u.uBed, 0); gl.uniform1i(R.u.uDepth, 1); gl.uniform1i(R.u.uShadow, 2); gl.uniform1i(R.u.uBack, 3);
+    R.tBed = tex(gl); R.tDepth = tex(gl); R.tShadow = tex(gl); R.tBack = tex(gl); R.tRock = tex(gl); R.tRockR = tex(gl);
+    gl.uniform1i(R.u.uBed, 0); gl.uniform1i(R.u.uDepth, 1); gl.uniform1i(R.u.uShadow, 2); gl.uniform1i(R.u.uBack, 3); gl.uniform1i(R.u.uRock, 4); gl.uniform1i(R.u.uRockR, 5);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     R.aniso = gl.getExtension('EXT_texture_filter_anisotropic') || gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic');
     R.gl = gl; R.ok = true; R.rip = new Float32Array(48);
@@ -213,6 +218,11 @@ R.setTextures = function (bed, depth, back) {
   upload(0, R.tBed, pot(bed, 2048, 1024), true);
   upload(1, R.tDepth, pot(depth, 512, 256), true);
   upload(3, R.tBack, back, false);
+};
+R.setRocks = function (rock, refl) {
+  R.rock = rock; R.base2d = null;
+  if (!R.ok) return;
+  upload(4, R.tRock, rock, false); upload(5, R.tRockR, refl, false);
 };
 // cam: { pos:[x,y,z], fw:[...], up:[...], fn, ww, wallY, backH }
 R.setCamera = function (cam) {
@@ -278,6 +288,7 @@ R.render2d = function (shadowCanvas, dim) {
     const cg = c.getContext('2d'); cg.fillStyle = '#1c2418'; cg.fillRect(0, 0, w, h);
     warp(cg, flat, w, h, 1);
     cg.drawImage(R.back, 0, 0, w, h * R.cam.backH);
+    if (R.rock) cg.drawImage(R.rock, 0, 0, w, h);
     R.base2d = c;
   }
   g.drawImage(R.base2d, 0, 0);

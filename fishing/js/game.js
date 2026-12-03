@@ -29,7 +29,7 @@ const dep = (X, Y) => FG.depthAt(X / A, Y);
 const flow = (X, Y) => FG.flowAt(X / A, Y);
 const SLOTS = [-0.33, -0.11, 0.11, 0.33].map(v => A / 2 + v);
 const TIP_Y = 0.73, TIP_Z = 0.13, ENTRY_Y = 0.72, STEP = 0.007, FISH_N = 14;
-const glScale = () => Math.min(DPR, 1.25) * quality;
+const glScale = () => Math.min(DPR, 1.5) * quality;
 
 // ---------- 카메라 (물가에 서서 비스듬히 내려다봄) ----------
 const CAM = { X: A / 2, Y: 1.2, Z: 0.55, pitch: 38 * Math.PI / 180, fov: 50 * Math.PI / 180 };
@@ -41,12 +41,20 @@ function project(X, Y, Z = 0) {
   const dx = X - CAM.X, dy = Y - CAM.Y, dz = Z - CAM.Z;
   const zc = Math.max(0.05, dy * CAM.fw[1] + dz * CAM.fw[2]), yc = dy * CAM.up[1] + dz * CAM.up[2];
   const s = CAM.fn * H / zc;
-  return { x: W / 2 + dx * s, y: H / 2 - yc * s, s };
+  return { x: W / 2 + dx * s, y: H / 2 - yc * s, s, zc };
 }
 // 물 위 한 점에서 바닥면이 세로로 눌려 보이는 비율
 const squash = Y => { const dy = CAM.Y - Y; return CAM.Z / Math.hypot(dy, CAM.Z); };
 const onScreen = (X, Y, m = 0) => { const p = project(X, Y); return p.x > m && p.x < W - m && p.y > m && p.y < H - m; };
-const SUN = [0.35, 0.88];
+const SUN = [-FG.LIGHT[0] / FG.LIGHT[2], -FG.LIGHT[1] / FG.LIGHT[2]];
+// 큰 바위 뒤에 가려지는지 (바위 깊이 지도로 확인)
+let rockL = null;
+function hidden(p) {
+  if (!rockL) return false;
+  const x = Math.floor(p.x * rockL.k), y = Math.floor(p.y * rockL.k);
+  if (x < 0 || y < 0 || x >= rockL.w || y >= rockL.h) return false;
+  return rockL.zbuf[y * rockL.w + x] < p.zc - 0.004;
+}
 const FS = 1.35; // 물고기를 조금 크게 보이게 // 높이 Z인 물체의 그림자가 땅에서 밀리는 방향 (Z당)
 
 // ---------- 상태 ----------
@@ -826,9 +834,9 @@ function drawBobber() {
   if (B.z > 0.001) {
     const sh = groundShadow(B.X, B.Y, B.z), u = fUnit(sh.s);
     fx.fillStyle = 'rgba(0,0,0,.22)'; fx.beginPath(); fx.ellipse(sh.x, sh.y, u * 0.6, u * 1.2 * squash(B.Y), 0, 0, TAU); fx.fill();
-    const p = project(B.X, B.Y, B.z); drawFloat(p.x, p.y, p.s, 0, 'air');
+    const p = project(B.X, B.Y, B.z); if (!hidden(p)) drawFloat(p.x, p.y, p.s, 0, 'air');
   } else {
-    const p = project(B.X, B.Y, 0); drawFloat(p.x, p.y, p.s, B.dip, B.under ? 'under' : 'float');
+    const p = project(B.X, B.Y, 0); if (!hidden(p)) drawFloat(p.x, p.y, p.s, B.dip, B.under ? 'under' : 'float');
   }
 }
 // 끌어올리는 물고기: 줄이 묶인 입 위치 (세계)
@@ -857,7 +865,7 @@ function drawLift() {
 function drawLeaves() {
   for (const l of G.leaves) {
     const p = project(l.X, l.Y), s = l.s / 800 * p.s * 1.3, q = squash(l.Y);
-    if (p.x < -20 || p.x > W + 20) continue;
+    if (p.x < -20 || p.x > W + 20 || hidden(p)) continue;
     fx.save(); fx.translate(p.x, p.y); fx.scale(1, q);
     fx.globalAlpha = 0.22; FG.drawLeaf(fx, s * 0.4, s * 0.9, s, l.a, [0, 0, 0], 1);
     fx.globalAlpha = 1; FG.drawLeaf(fx, 0, 0, s, l.a, l.c, 0.95);
@@ -869,6 +877,7 @@ function drawSpecks() {
     const a = Math.min(1, s.t / 0.4, (s.life - s.t) / 0.6) * 0.7;
     if (a <= 0 || dep(s.X, s.Y) < 0.02) continue;
     const p = project(s.X, s.Y), r = s.r / 800 * p.s;
+    if (hidden(p)) continue;
     fx.fillStyle = `rgba(240,248,245,${a})`;
     fx.beginPath(); fx.ellipse(p.x, p.y, r, r * squash(s.Y), 0, 0, TAU); fx.fill();
   }
@@ -876,6 +885,7 @@ function drawSpecks() {
 function drawParticles() {
   for (const q of G.parts) {
     const a = clamp(1 - q.t / 1.2, 0, 1), p = project(q.X, q.Y, q.Z), r = Math.max(0.6, q.r * p.s);
+    if (hidden(p)) continue;
     const sh = groundShadow(q.X, q.Y, q.Z);
     fx.fillStyle = `rgba(0,0,0,${0.1 * a})`; fx.beginPath(); fx.arc(sh.x, sh.y, r, 0, TAU); fx.fill();
     fx.fillStyle = `rgba(225,240,245,${0.85 * a})`; fx.beginPath(); fx.arc(p.x, p.y, r, 0, TAU); fx.fill();
@@ -932,7 +942,7 @@ function drawParade(dt) {
   const speed = Math.max(120, w / 5.5), n = parade.list.length;
   const cycle = Math.max(n * 1.1, (w + 500) / speed) + 1.2; // 다 지나가면 처음부터 다시
   for (const it of parade.list) {
-    const c = it.c, len = clamp(56 + c.cm * 3.2, 64, 230);
+    const c = it.c, len = clamp(44 + c.cm * 2.4, 50, 170);
     const tt = ((parade.t - it.delay) % cycle + cycle) % cycle;
     if (parade.t < it.delay) continue;
     const x = -len * 0.6 + tt * speed;
@@ -945,9 +955,9 @@ function drawParade(dt) {
     FG.drawRealFish(g, it.sp, len, tt * 1.3, 0.06);
     g.restore();
     g.save(); g.globalAlpha = fade; g.textAlign = 'center';
-    g.fillStyle = '#f2f5f0'; g.font = '700 15px "Noto Sans KR", sans-serif';
+    g.fillStyle = '#f2f5f0'; g.font = '700 13px "Noto Sans KR", sans-serif';
     g.fillText(c.name, x, h - 26);
-    g.fillStyle = 'rgba(242,245,240,.75)'; g.font = '500 12px "Noto Sans KR", sans-serif';
+    g.fillStyle = 'rgba(242,245,240,.75)'; g.font = '500 11px "Noto Sans KR", sans-serif';
     g.fillText(`${c.cm.toFixed(1)} cm · ${fmtW(c.kg)}`, x, h - 9);
     g.restore();
   }
@@ -974,7 +984,7 @@ function drawCardFish() {
   g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, card.c.width, card.c.height);
   g.setTransform(d, 0, 0, d, 0, 0);
   if (f.sp.boot) { g.translate(w / 2, h / 2 + 6); FG.drawRealFish(g, f.sp, h * 0.72, card.t); return; }
-  const len = Math.min(w * 0.8, clamp(80 + f.cm * 4.2, 110, 330));
+  const len = Math.min(w * 0.8, clamp(56 + f.cm * 3, 80, 230));
   g.translate(w / 2 + len * 0.08, h / 2 + Math.sin(card.t * 2.2) * 3);
   g.scale(-1, 1); // 머리가 왼쪽
   g.rotate(Math.sin(card.t * 1.6) * 0.04);
@@ -1141,8 +1151,8 @@ function layout() {
   R.resize(W, H, glScale());
   if (!texReady) {
     FG.genTerrain(A);
-    const bh = W * DPR > 1300 ? 1024 : 768;
-    bedTex = FG.genBed(Math.round(A * bh), bh); depthTex = FG.genDepthTex(512, Math.round(512 / A));
+    const bh = W * DPR > 1000 ? 1024 : 768;
+    bedTex = FG.genBed(bh * 2, bh); depthTex = FG.genDepthTex(512, Math.round(512 / A));
     texReady = true;
   }
   // 건너편 숲: 화면 공간 그림 (땅 끝 선 아래로 조금 내려와 흐려짐)
@@ -1150,6 +1160,9 @@ function layout() {
   const back = FG.genBackdrop(bW, Math.max(2, Math.round(bH * f)), edge * f);
   R.setTextures(bedTex, depthTex, back);
   R.setCamera({ pos: [CAM.X, CAM.Y, CAM.Z], fw: CAM.fw, up: CAM.up, fn: CAM.fn, ww: A, wallY: -0.03, backH: bH / H });
+  const rk = clamp(DPR, 1, 1.5), rl = FG.genRockLayers(Math.round(W * rk), Math.round(H * rk), { pos: [CAM.X, CAM.Y, CAM.Z], fw: CAM.fw, up: CAM.up, fn: CAM.fn });
+  rockL = { zbuf: rl.zbuf, w: rl.w, h: rl.h, k: rl.w / W };
+  R.setRocks(rl.rock, rl.refl);
   if (R.invalidate2d) R.invalidate2d();
   initWorld();
   G.rodX = SLOTS[G.slot];

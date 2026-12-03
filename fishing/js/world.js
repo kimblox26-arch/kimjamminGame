@@ -50,16 +50,16 @@ function genTerrain(A) {
     { x: 0.5, y: 0.36, r: 0.17, a: 0.46 },
     { x: 0.69, y: 0.47, r: 0.14, a: 0.36 },
   ];
-  // [u, v, 반지름(세로 기준), 물 위로 나옴?]
+  // [u, v, 반지름(세로 기준), 물 위로 나옴?, 큰 바위 높이]
   const spots = [
     [0.08, 0.30, 0.06, 1], [0.17, 0.24, 0.05, 1], [0.27, 0.21, 0.045, 1], [0.39, 0.25, 0.055, 1],
-    [0.55, 0.205, 0.05, 1], [0.64, 0.27, 0.06, 1], [0.77, 0.22, 0.05, 1], [0.88, 0.29, 0.065, 1], [0.96, 0.22, 0.05, 1],
-    [0.2, 0.46, 0.04, 1], [0.44, 0.43, 0.035, 1], [0.8, 0.5, 0.04, 1],
+    [0.53, 0.205, 0.05, 1], [0.77, 0.22, 0.05, 1], [0.88, 0.29, 0.065, 1], [0.96, 0.22, 0.05, 1],
+    [0.235, 0.37, 0.085, 1, 0.085], [0.605, 0.3, 0.07, 1, 0.07], [0.765, 0.56, 0.095, 1, 0.1],
     [0.6, 0.52, 0.028, 0], [0.13, 0.6, 0.035, 0], [0.9, 0.62, 0.035, 0],
   ];
-  T.boulders = spots.map(([x, y, r, dry]) => ({
-    x, y, r, dry: !!dry, seed: Math.floor(R() * 1e9),
-    h: [2, 3, 4, 5, 7].map(k => ({ k, a: (0.05 + R() * 0.1) / (k * 0.45), p: R() * TAU })),
+  T.boulders = spots.map(([x, y, r, dry, ht]) => ({
+    x, y, r, dry: !!dry, big: !!ht, ht: ht || 0, seed: Math.floor(R() * 1e9),
+    h: [2, 3, 4, 5, 7].map(k => ({ k, a: (0.05 + R() * 0.1) / (k * (ht ? 0.7 : 0.45)), p: R() * TAU })),
   }));
 }
 function depthAt(x, y) {
@@ -166,11 +166,12 @@ function rock(g, x, y, r, R, opt = {}) {
   const asp = opt.asp || (0.7 + R() * 0.3), rot = R() * Math.PI;
   const s1 = Math.floor(R() * 1e9);
   // 그림자
-  g.save();
-  if ('filter' in g) g.filter = `blur(${Math.max(1, r * 0.14)}px)`;
-  g.fillStyle = `rgba(14,10,6,${opt.shadow || 0.5})`;
-  blobPath(g, x + r * 0.2, y + r * 0.26, r * 1.06, mulberry32(s1), 16, 0.2, asp, rot); g.fill();
-  g.restore();
+  // (흐림 필터는 느려서 가장자리로 갈수록 옅어지는 그라데이션으로 부드럽게)
+  const sx = x + r * 0.2, sy = y + r * 0.26, sa = opt.shadow || 0.5;
+  const sgr = g.createRadialGradient(sx, sy, r * 0.3, sx, sy, r * 1.25);
+  sgr.addColorStop(0, `rgba(14,10,6,${sa})`); sgr.addColorStop(0.7, `rgba(14,10,6,${sa * 0.75})`); sgr.addColorStop(1, 'rgba(14,10,6,0)');
+  g.fillStyle = sgr;
+  blobPath(g, sx, sy, r * 1.22, mulberry32(s1), 16, 0.2, asp, rot); g.fill();
   // 몸체
   const gr = g.createRadialGradient(x - r * 0.4, y - r * 0.45, r * 0.1, x, y, r * 1.2);
   gr.addColorStop(0, rgb(shadeC(base, 0.3))); gr.addColorStop(0.5, rgb(base)); gr.addColorStop(1, rgb(shadeC(base, -0.55)));
@@ -244,7 +245,7 @@ function fern(g, x, y, ang, L, R) {
   const base = [42 + R() * 30, 84 + R() * 40, 26 + R() * 18];
   for (const pass of [0, 1]) {
     g.save();
-    if (pass === 0) { if ('filter' in g) g.filter = 'blur(2px)'; g.translate(L * 0.06, L * 0.08); }
+    if (pass === 0) { g.globalAlpha = 0.6; g.translate(L * 0.06, L * 0.08); }
     for (let i = 1; i < segs; i++) {
       const [qx, qy, qa] = pts[i], s = i / segs;
       const ll = L * 0.24 * Math.sin(Math.PI * Math.min(1, s * 1.05 + 0.04));
@@ -306,6 +307,8 @@ FG.genBed = function (bw, bh) {
   }
   bg.putImageData(img, 0, 0);
   g.imageSmoothingEnabled = true; g.drawImage(bc, 0, 0, bw, bh);
+  // 정사각 좌표로 그리고 가로만 눌러 담는다 (텍스처 크기를 2의 거듭제곱으로 유지)
+  const BW = A * bh; g.setTransform(bw / BW, 0, 0, 1, 0, 0); bw = BW;
 
   const R = mulberry32(777);
   const P = (u, v) => [u * bw, v * bh];
@@ -363,11 +366,11 @@ FG.genBed = function (bw, bh) {
     if ('filter' in g) g.filter = `blur(${r * 0.16}px)`;
     g.fillStyle = 'rgba(10,8,5,.55)';
     g.beginPath();
-    for (let i = 0; i <= 48; i++) { const a = i / 48 * TAU, rr = bRad(bo, a) * S * 1.04; const px = x + r * 0.18 + Math.cos(a) * rr, py = y + r * 0.24 + Math.sin(a) * rr; i ? g.lineTo(px, py) : g.moveTo(px, py); }
+    for (let i = 0; i <= 48; i++) { const a = i / 48 * TAU, rr = bRad(bo, a) * S * (bo.big ? 1.1 : 1.04); const px = x + (bo.big ? bo.ht * S * 0.5 : r * 0.18) + Math.cos(a) * rr, py = y + (bo.big ? bo.ht * S * 0.45 : r * 0.24) + Math.sin(a) * rr; i ? g.lineTo(px, py) : g.moveTo(px, py); }
     g.fill(); g.restore();
     g.save();
     g.beginPath();
-    for (let i = 0; i <= 64; i++) { const a = i / 64 * TAU, rr = bRad(bo, a) * S; const px = x + Math.cos(a) * rr, py = y + Math.sin(a) * rr; i ? g.lineTo(px, py) : g.moveTo(px, py); }
+    for (let i = 0; i <= 64; i++) { const a = i / 64 * TAU, rr = bRad(bo, a) * S * (bo.big ? 1.08 : 1); const px = x + Math.cos(a) * rr, py = y + Math.sin(a) * rr; i ? g.lineTo(px, py) : g.moveTo(px, py); }
     const grd = g.createRadialGradient(x - r * 0.42, y - r * 0.48, r * 0.1, x, y, r * 1.25);
     grd.addColorStop(0, rgb(shadeC(col, 0.38))); grd.addColorStop(0.45, rgb(col)); grd.addColorStop(1, rgb(shadeC(col, -0.6)));
     g.fillStyle = grd; g.fill(); g.clip();
@@ -446,6 +449,155 @@ FG.genBed = function (bw, bh) {
     leaf(g, x, y, S * (0.005 + R() * 0.005), R() * TAU, [170 + R() * 40, 120 + R() * 40, 50 + R() * 20], 0.85);
   }
   return c;
+};
+
+// ---------- 큰 바위 (입체): 높이 지도를 카메라 광선으로 추적해서 한 번만 그려 둔다 ----------
+const LIGHT = (() => { const v = [-0.55, -0.5, 0.8], l = Math.hypot(...v); return v.map(c => c / l); })();
+FG.LIGHT = LIGHT;
+function rockHeightFn(b) {
+  const cx = b.x * T.A, cy = b.y, sd = (b.seed % 997) * 0.37;
+  return (x, y) => {
+    const dx = x - cx, dy = y - cy, rr = Math.hypot(dx, dy) / bRad(b, Math.atan2(dy, dx));
+    if (rr >= 1.2) return -0.05;
+    const prof = rr < 1 ? Math.pow(1 - Math.pow(rr, 2.4), 0.42) : -(rr - 1) * 1.5;
+    const nx = dx / b.r, ny = dy / b.r;
+    const lump = (fbm(nx * 1.3 + sd, ny * 1.3, 3) - 0.5) * 0.55;
+    const fine = (fbm(nx * 5 + sd, ny * 5 + 3, 2) - 0.5) * 0.1;
+    return b.ht * (prof * (1 + lump) + fine * Math.min(1, Math.max(0, prof) * 3)) - 0.006;
+  };
+}
+FG.genRockLayers = function (w, h, cam) {
+  const A = T.A, fw = cam.fw, up = cam.up, O = cam.pos, asp = w / h;
+  const mk = () => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+  const rockC = mk(), reflC = mk();
+  const rI = rockC.getContext('2d').createImageData(w, h), fI = reflC.getContext('2d').createImageData(w, h);
+  const zbuf = new Float32Array(w * h).fill(1e9);
+  const ray = (px, py) => { const a = (px / w - 0.5) * asp / cam.fn, bb = (0.5 - py / h) / cam.fn; return [a, fw[1] + up[1] * bb, fw[2] + up[2] * bb]; };
+  const proj = (X, Y, Z) => { const dx = X - O[0], dy = Y - O[1], dz = Z - O[2], zc = dy * fw[1] + dz * fw[2], yc = dy * up[1] + dz * up[2];
+    return [w / 2 + dx * cam.fn * h / zc, h / 2 - yc * cam.fn * h / zc]; };
+  for (const b of T.boulders.filter(q => q.big)) {
+    const H = rockHeightFn(b), cx = b.x * A, cy = b.y, E = b.r * 1.3, N = 300, cell = 2 * E / N;
+    const hm = new Float32Array((N + 1) * (N + 1)); let top = 0;
+    for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) { const v = H(cx - E + i * cell, cy - E + j * cell); hm[j * (N + 1) + i] = v; if (v > top) top = v; }
+    top += 0.004;
+    const hAt = (x, y) => {
+      const fx = (x - cx + E) / cell, fy = (y - cy + E) / cell;
+      if (fx < 0 || fy < 0 || fx >= N || fy >= N) return -0.05;
+      const i = fx | 0, j = fy | 0, u = fx - i, v = fy - j, k = j * (N + 1) + i;
+      return (hm[k] * (1 - u) + hm[k + 1] * u) * (1 - v) + (hm[k + N + 1] * (1 - u) + hm[k + N + 2] * u) * v;
+    };
+    const box = [cx - E, cy - E, -0.03, cx + E, cy + E, top];
+    const slab = (o, d) => {
+      let t0 = 0, t1 = 1e9;
+      for (let k = 0; k < 3; k++) {
+        if (Math.abs(d[k]) < 1e-9) { if (o[k] < box[k] || o[k] > box[k + 3]) return null; continue; }
+        let a = (box[k] - o[k]) / d[k], c = (box[k + 3] - o[k]) / d[k]; if (a > c) [a, c] = [c, a];
+        t0 = Math.max(t0, a); t1 = Math.min(t1, c); if (t0 > t1) return null;
+      }
+      return [t0, t1];
+    };
+    const march = (o, d) => {
+      const r = slab(o, d); if (!r) return null;
+      const S = 90, dt = (r[1] - r[0]) / S; let tp = r[0];
+      if (o[2] + d[2] * tp < hAt(o[0] + d[0] * tp, o[1] + d[1] * tp)) return null;
+      for (let s = 1; s <= S; s++) {
+        const t = r[0] + dt * s, X = o[0] + d[0] * t, Y = o[1] + d[1] * t, Z = o[2] + d[2] * t;
+        if (Z < hAt(X, Y)) {
+          let lo = tp, hi = t;
+          for (let k = 0; k < 8; k++) { const m = (lo + hi) / 2; if (o[2] + d[2] * m < hAt(o[0] + d[0] * m, o[1] + d[1] * m)) hi = m; else lo = m; }
+          return [hi, o[0] + d[0] * hi, o[1] + d[1] * hi, o[2] + d[2] * hi];
+        }
+        tp = t;
+      }
+      return null;
+    };
+    const sd = (b.seed % 997) * 0.37;
+    const base = [[0.68, 0.66, 0.61], [0.72, 0.69, 0.63], [0.63, 0.63, 0.6]][b.seed % 3];
+    const shade = (X, Y, Z, d) => {
+      const e = cell * 1.2;
+      const det = (x, y) => (fbm(x * 260 + sd, y * 260, 2) - 0.5) * 0.0016;
+      const gx = (hAt(X + e, Y) + det(X + e, Y) - hAt(X - e, Y) - det(X - e, Y)) / (2 * e);
+      const gy = (hAt(X, Y + e) + det(X, Y + e) - hAt(X, Y - e) - det(X, Y - e)) / (2 * e);
+      const nl = Math.hypot(gx, gy, 1), n = [-gx / nl, -gy / nl, 1 / nl];
+      const dl = Math.hypot(d[0], d[1], d[2]), v = [-d[0] / dl, -d[1] / dl, -d[2] / dl];
+      const q = Z * 30;
+      const m1 = fbm(X * 30 + sd + q, Y * 30 - q, 3), m2 = vnoise(X * 170 + sd + q * 5, Y * 170 - q * 5);
+      const mica = smooth(0.78, 0.9, vnoise(X * 900 + sd, Y * 900 + q * 30)) * 0.35 - smooth(0.82, 0.92, vnoise(X * 700 + 9, Y * 700 - q * 20)) * 0.12;
+      let alb = base.map(c => c * (0.82 + 0.3 * m1 + (m2 - 0.5) * 0.16 - mica));
+      const lich = smooth(0.6, 0.72, fbm(X * 24 + sd + 7, Y * 24 + q, 3)) * smooth(0.2, 0.6, n[2]);
+      alb = alb.map((c, i) => lerp(c, [0.78, 0.79, 0.72][i], lich * 0.35));
+      const moss = smooth(0.64, 0.74, fbm(X * 13 + sd + 3, Y * 13 + q * 0.4, 3)) * smooth(0.55, 0.85, n[2]);
+      alb = alb.map((c, i) => lerp(c, [0.3, 0.34, 0.18][i], moss * 0.4));
+      const cr = 1 - Math.abs(vnoise(X * 48 + sd, Y * 48 + q * 1.6) * 2 - 1);
+      const crack = smooth(0.955, 0.995, cr) * 0.6;
+      const wet = smooth(0.014 + 0.008 * vnoise(X * 70, Y * 70), 0, Z);
+      alb = alb.map((c, i) => c * (1 - crack * 0.45) * (1 - wet * 0.5) * (i === 1 ? 1 + wet * 0.05 : 1));
+      const diff = Math.max(0, n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]);
+      const can = smooth(0.3, 0.7, fbm(X * 2.4 + 5, Y * 2.4, 3)), lit = lerp(0.55, 1.1, can);
+      const sky = 0.5 + 0.5 * n[2], ao = 0.5 + 0.5 * clamp(Z / b.ht + 0.1, 0, 1);
+      const bounce = Math.max(0, n[1]) * (0.12 + 0.14 * (1 - clamp(Z / b.ht, 0, 1)));
+      const rl = 2 * diff, rx = rl * n[0] - LIGHT[0], ry = rl * n[1] - LIGHT[1], rz = rl * n[2] - LIGHT[2];
+      const sp = Math.pow(Math.max(0, rx * v[0] + ry * v[1] + rz * v[2]), 14) * (0.04 + wet * 0.45) * lit;
+      const SUNC = [1.08, 1.02, 0.9], SKYC = [0.5, 0.58, 0.6], BNC = [0.35, 0.55, 0.5];
+      return alb.map((c, i) => c * (SUNC[i] * diff * lit * (1 - crack * 0.3) + SKYC[i] * sky * 0.7 * ao + BNC[i] * bounce) + sp);
+    };
+    // 화면에서 바위가 차지하는 범위
+    const bbox = (mir) => {
+      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+      for (const X of [box[0], box[3]]) for (const Y of [box[1], box[4]]) for (const Z of [box[2], box[5]]) {
+        const [sx, sy] = proj(X, Y, mir ? -Z : Z); x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy);
+      }
+      return [clamp(Math.floor(x0) - 2, 0, w), clamp(Math.floor(y0) - 2, 0, h), clamp(Math.ceil(x1) + 2, 0, w), clamp(Math.ceil(y1) + 2, 0, h)];
+    };
+    const sample = (px, py, mir) => {
+      const d = ray(px, py);
+      let o = O, dd = d;
+      if (mir) {
+        if (d[2] >= 0) return null;
+        const t = -O[2] / d[2]; o = [O[0] + d[0] * t, O[1] + d[1] * t, 0];
+        if (hAt(o[0], o[1]) > 0) return null;
+        dd = [d[0], d[1], -d[2]];
+      }
+      const hit = march(o, dd); if (!hit) return null;
+      const [t, X, Y, Z] = hit;
+      if (Z < 0) return null;
+      const c = shade(X, Y, Z, dd);
+      return { c, a: smooth(0, 0.0035, Z), z: t };
+    };
+    for (const mir of [false, true]) {
+      const [x0, y0, x1, y1] = bbox(mir), D = mir ? fI.data : rI.data;
+      const bw = x1 - x0, bh = y1 - y0; if (bw <= 0 || bh <= 0) continue;
+      const am = new Float32Array(bw * bh);
+      const put = (px, py, rgb, a) => {
+        const i = (py * w + px) * 4, a0 = D[i + 3] / 255, na = a + a0 * (1 - a);
+        if (na <= 0) return;
+        for (let k = 0; k < 3; k++) D[i + k] = clamp(((rgb[k] * 255) * a + D[i + k] * a0 * (1 - a)) / na, 0, 255);
+        D[i + 3] = na * 255;
+      };
+      for (let py = y0; py < y1; py++) for (let px = x0; px < x1; px++) {
+        const r = sample(px + 0.5, py + 0.5, mir); if (!r) continue;
+        am[(py - y0) * bw + px - x0] = r.a;
+        put(px, py, r.c, r.a);
+        if (!mir) { const zi = py * w + px; zbuf[zi] = Math.min(zbuf[zi], r.z); }
+      }
+      // 가장자리만 4배 표본으로 매끈하게
+      for (let py = y0 + 1; py < y1 - 1; py++) for (let px = x0 + 1; px < x1 - 1; px++) {
+        const k = (py - y0) * bw + px - x0, a = am[k];
+        if (a === am[k - 1] && a === am[k + 1] && a === am[k - bw] && a === am[k + bw]) continue;
+        let cs = [0, 0, 0], as = 0;
+        for (const [ox, oy] of [[0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]]) {
+          const r = sample(px + ox, py + oy, mir); if (!r) continue;
+          as += r.a / 4; for (let c = 0; c < 3; c++) cs[c] += r.c[c] * r.a / 4;
+        }
+        const i = (py * w + px) * 4;
+        if (as <= 0) { D[i + 3] = 0; continue; }
+        for (let c = 0; c < 3; c++) D[i + c] = clamp(cs[c] / as * 255, 0, 255);
+        D[i + 3] = as * 255;
+      }
+    }
+  }
+  rockC.getContext('2d').putImageData(rI, 0, 0); reflC.getContext('2d').putImageData(fI, 0, 0);
+  return { rock: rockC, refl: reflC, zbuf, w, h };
 };
 
 // ---------- 건너편 숲 (화면 위쪽, 비스듬히 보이는 물가와 나무) ----------
