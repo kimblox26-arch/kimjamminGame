@@ -1251,7 +1251,7 @@ function layout() {
   if (!texReady) {
     FG.genTerrain(A);
     const bh = W * DPR > 1000 ? 1024 : 768;
-    bedTex = FG.genBed(bh * 2, bh); depthTex = FG.genDepthTex(512, Math.round(512 / A));
+    bedTex = FG.genBed(bh * 2, bh, R.ok); depthTex = FG.genDepthTex(512, Math.round(512 / A));
     texReady = true;
   }
   // 건너편 숲: 화면 공간 그림 (땅 끝 선 아래로 조금 내려와 흐려짐)

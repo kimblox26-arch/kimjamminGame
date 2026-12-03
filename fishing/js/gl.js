@@ -152,6 +152,87 @@ void main(){
   gl_FragColor = vec4(col, 1.0);
 }`;
 
+// 계곡 바닥 자갈: 돌마다 둥근 높이, 결, 석영 줄무늬, 돌 사이 모래와 그림자를 계산해 텍스처로 한 번 구워 둔다
+const BAKE_FS = `precision highp float;
+uniform sampler2D uOver, uDep;
+uniform vec2 uSize;
+uniform float uWW;
+uniform vec3 uL;
+float h21(vec2 p){ vec3 p3 = fract(vec3(p.xyx)*0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y)*p3.z); }
+vec2 h22(vec2 p){ vec3 p3 = fract(vec3(p.xyx)*vec3(0.1031, 0.1030, 0.0973)); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.xx + p3.yz)*p3.zy); }
+float vn(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f*f*(3.0-2.0*f);
+  return mix(mix(h21(i), h21(i+vec2(1.,0.)), u.x), mix(h21(i+vec2(0.,1.)), h21(i+vec2(1.,1.)), u.x), u.y); }
+// 돌 한 겹. 반환: 높이(세계 단위). id: 돌 번호, lq: 돌 안 좌표, hn: 0~1 높이
+float layer(vec2 p, float cell, float rmin, float rmax, float hk, out vec2 id, out vec2 lq, out float hn){
+  vec2 g = p/cell, gi = floor(g);
+  float best = 0.0; id = vec2(-99.0); lq = vec2(0.0); hn = 0.0;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 c = gi + vec2(float(i), float(j));
+    vec2 r = h22(c), r2 = h22(c + 17.17);
+    if (r2.x < 0.07) continue;
+    vec2 q = g - (c + 0.5 + (r - 0.5)*0.6);
+    float a = r2.y*6.2832, ca = cos(a), sa = sin(a);
+    vec2 qr = vec2(ca*q.x + sa*q.y, -sa*q.x + ca*q.y);
+    float rad = mix(rmin, rmax, h21(c + 3.3));
+    qr.y /= mix(0.58, 1.0, h21(c + 5.1));
+    float an = atan(qr.y, qr.x);
+    float d = length(qr)/rad*(1.0 + 0.06*sin(an*2.0 + r.x*6.28) + 0.04*sin(an*3.0 + r.y*6.28));
+    if (d < 1.0) {
+      float n = pow(1.0 - d*d, 0.6);
+      float hh = n*rad*hk*mix(0.7, 1.0, r.y);
+      if (hh > best) { best = hh; id = c; lq = qr/rad; hn = n; }
+    }
+  }
+  return best*cell;
+}
+float bedH(vec2 p, out vec2 id, out vec2 lq, out float hn, out float lay){
+  vec2 id1, lq1, id2, lq2; float hn1, hn2;
+  float a = layer(p, 0.032, 0.36, 0.64, 0.55, id1, lq1, hn1);
+  float b = layer(p + vec2(3.7, 1.3), 0.011, 0.32, 0.62, 0.5, id2, lq2, hn2)*0.8;
+  float s = vn(p*700.0)*0.0003;
+  lay = 0.0; id = vec2(-1.0); lq = vec2(0.0); hn = 0.0;
+  if (a >= b && a > s) { id = id1; lq = lq1; hn = hn1; lay = 1.0; }
+  else if (b > s) { id = id2 + 500.0; lq = lq2; hn = hn2; lay = 2.0; }
+  return max(max(a, b), s);
+}
+float bedHs(vec2 p){ vec2 a, b; float c, d; return bedH(p, a, b, c, d); }
+void main(){
+  vec2 uv = gl_FragCoord.xy/uSize;
+  vec2 p = vec2(uv.x*uWW, uv.y);
+  float dep = (texture2D(uDep, uv).r - 0.25)/0.75;
+  vec2 id, lq; float hn, lay;
+  float h0 = bedH(p, id, lq, hn, lay);
+  float e = 0.0005;
+  float hx = bedHs(p + vec2(e, 0.0)), hy = bedHs(p + vec2(0.0, e));
+  vec3 n = normalize(vec3(-(hx - h0)/e, -(hy - h0)/e, 1.0));
+  vec2 ld = normalize(uL.xy); float tn = uL.z/length(uL.xy);
+  float sh = 0.0;
+  for (int k = 1; k <= 3; k++) { float s = float(k)*0.0035; sh = max(sh, clamp((bedHs(p + ld*s) - h0 - s*tn)/0.0015, 0.0, 1.0)); }
+  float diff = max(dot(n, uL), 0.0)*(1.0 - sh*0.75);
+  float k = h21(id*1.37 + 0.5);
+  vec3 c = k < 0.3 ? vec3(0.6, 0.58, 0.54) : k < 0.5 ? vec3(0.66, 0.58, 0.47) : k < 0.66 ? vec3(0.38, 0.38, 0.37)
+    : k < 0.8 ? vec3(0.5, 0.52, 0.47) : k < 0.93 ? vec3(0.56, 0.46, 0.38) : vec3(0.8, 0.79, 0.74);
+  c *= 0.86 + 0.28*h21(id + 7.7);
+  c *= 0.86 + 0.26*(vn(p*1100.0 + id*13.0)*0.6 + vn(p*2600.0)*0.4);
+  float sp = h21(floor(p*1900.0));
+  c *= sp > 0.94 ? 0.62 : sp < 0.03 ? 1.25 : 1.0;
+  float va = h21(id + 2.2)*3.14;
+  float vein = smoothstep(0.12, 0.0, abs(sin((lq.x*cos(va) + lq.y*sin(va))*4.0 + vn(lq*3.0 + id)*2.0)));
+  c = mix(c, vec3(0.86, 0.85, 0.8), vein*step(0.72, h21(id + 9.1))*0.75*step(0.5, lay));
+  vec3 sand = mix(vec3(0.6, 0.55, 0.45), vec3(0.46, 0.42, 0.34), vn(p*300.0))*(0.85 + 0.3*vn(p*1500.0));
+  if (lay < 0.5) c = sand;
+  float ao = lay < 0.5 ? 0.62 : mix(0.5, 1.0, smoothstep(0.0, 0.55, hn));
+  float wet = smoothstep(-0.07, 0.0, dep), under = smoothstep(0.0, 0.05, dep);
+  c = mix(c, pow(c, vec3(1.25))*0.92, wet);
+  float film = smoothstep(0.35, 0.75, vn(p*45.0 + id*0.37))*under*smoothstep(0.3, 0.9, n.z)*step(0.5, lay);
+  c = mix(c, vec3(0.32, 0.33, 0.19), film*0.55);
+  c = mix(c, vec3(0.3, 0.29, 0.21), smoothstep(0.35, 1.0, dep)*0.45);
+  float dry = smoothstep(-0.02, -0.12, dep)*step(0.5, uv.y);
+  c = mix(c, mix(c, vec3(dot(c, vec3(0.333))), 0.3)*1.08, dry);
+  vec3 col = c*(0.42*ao + 0.78*diff*mix(0.75, 1.0, ao));
+  vec4 ov = texture2D(uOver, uv);
+  gl_FragColor = vec4(clamp(mix(col, ov.rgb, ov.a), 0.0, 1.0), 1.0);
+}`;
 const R = { ok: false, gl: null, canvas: null, scale: 1, cam: null };
 function tex(gl) {
   const t = gl.createTexture();
@@ -178,8 +259,8 @@ R.init = function (canvas) {
     gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS));
     gl.linkProgram(pr);
     if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr));
-    gl.useProgram(pr);
-    const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.useProgram(pr); R.prog = pr; R.buf = null;
+    const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); R.buf = buf; R.sh = sh;
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
     const loc = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
     R.u = {}; for (const n of NAMES) R.u[n] = gl.getUniformLocation(pr, n);
@@ -212,11 +293,59 @@ function upload(unit, t, img, mip) {
     if (R.aniso) gl.texParameterf(gl.TEXTURE_2D, R.aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(R.aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
   }
 }
+// 자갈 바닥을 GPU로 구움 (2048x1024, 띠로 나눠 그려서 한 번에 오래 걸리지 않게)
+function bake(over) {
+  const gl = R.gl, W2 = 2048, H2 = 1024;
+  try {
+    if (!R.bakeP) {
+      const pr = gl.createProgram();
+      gl.attachShader(pr, R.sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, R.sh(gl.FRAGMENT_SHADER, BAKE_FS));
+      gl.linkProgram(pr); if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr));
+      R.bakeP = pr; R.bakeU = {}; for (const n of ['uOver', 'uDep', 'uSize', 'uWW', 'uL']) R.bakeU[n] = gl.getUniformLocation(pr, n);
+      gl.activeTexture(gl.TEXTURE6); R.tOver = tex(gl);
+    }
+    const P = R.bakeP, U = R.bakeU;
+    gl.useProgram(P);
+    gl.bindBuffer(gl.ARRAY_BUFFER, R.buf);
+    const loc = gl.getAttribLocation(P, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    upload(6, R.tOver, pot(over, W2, H2), false);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, R.tDepth);
+    gl.uniform1i(U.uOver, 6); gl.uniform1i(U.uDep, 1);
+    gl.uniform2f(U.uSize, W2, H2); gl.uniform1f(U.uWW, R.cam ? R.cam.ww : 2.2);
+    const L = FG.LIGHT || [-0.55, -0.5, 0.8]; gl.uniform3f(U.uL, L[0], L[1], L[2]);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, R.tBed);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, W2, H2, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, R.tBed, 0);
+    const okFb = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    if (okFb) {
+      gl.viewport(0, 0, W2, H2); gl.enable(gl.SCISSOR_TEST);
+      for (let y = 0; y < H2; y += 128) { gl.scissor(0, y, W2, 128); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+      gl.disable(gl.SCISSOR_TEST);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fb);
+    gl.useProgram(R.prog);
+    const ml = gl.getAttribLocation(R.prog, 'p'); gl.enableVertexAttribArray(ml); gl.vertexAttribPointer(ml, 2, gl.FLOAT, false, 0, 0);
+    gl.viewport(0, 0, R.canvas.width, R.canvas.height);
+    if (!okFb) return false;
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, R.tBed);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    if (R.aniso) gl.texParameterf(gl.TEXTURE_2D, R.aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(R.aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+    return true;
+  } catch (e) {
+    console.warn('자갈 굽기 실패', e);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.useProgram(R.prog);
+    gl.viewport(0, 0, R.canvas.width, R.canvas.height);
+    return false;
+  }
+}
 R.setTextures = function (bed, depth, back) {
   R.bed = bed; R.depth = depth; R.back = back; R.base2d = null;
   if (!R.ok) return;
-  upload(0, R.tBed, pot(bed, 2048, 1024), true);
   upload(1, R.tDepth, pot(depth, 512, 256), true);
+  if (!bed.overlay || !bake(bed)) upload(0, R.tBed, pot(bed, 2048, 1024), true);
   upload(3, R.tBack, back, false);
 };
 R.setRocks = function (rock, refl) {

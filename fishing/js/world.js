@@ -288,7 +288,8 @@ function grass(g, x, y, L, R, dry) {
   }
 }
 
-FG.genBed = function (bw, bh) {
+// ov = true: 돌/자갈은 GPU에서 따로 만들고, 여기서는 그 위에 얹을 것(낙엽, 풀, 건너편 흙)만 그린다
+FG.genBed = function (bw, bh, ov) {
   const A = T.A, S = bh;
   const c = document.createElement('canvas'); c.width = bw; c.height = bh;
   const g = c.getContext('2d');
@@ -316,7 +317,8 @@ FG.genBed = function (bw, bh) {
     }
     const k = 0.88 + n2 * 0.24;
     const i = (y * hw + x) * 4;
-    D[i] = clamp(col[0] * k + gr * 16, 0, 255); D[i + 1] = clamp(col[1] * k + gr * 16, 0, 255); D[i + 2] = clamp(col[2] * k + gr * 16, 0, 255); D[i + 3] = 255;
+    D[i] = clamp(col[0] * k + gr * 16, 0, 255); D[i + 1] = clamp(col[1] * k + gr * 16, 0, 255); D[i + 2] = clamp(col[2] * k + gr * 16, 0, 255);
+    const tb = T.bankTop(u); D[i + 3] = ov ? (v < tb ? smooth(tb - 0.004, tb - 0.045, v) * 255 : 0) : 255;
   }
   bg.putImageData(img, 0, 0);
   g.imageSmoothingEnabled = true; g.drawImage(bc, 0, 0, bw, bh);
@@ -347,7 +349,7 @@ FG.genBed = function (bw, bh) {
   branch([[0.24, 0.35], [0.26, 0.36], [0.28, 0.357]], S * 0.008);
 
   // 3) 자갈
-  const count = Math.round(bw * bh / 260);
+  const count = ov ? 0 : Math.round(bw * bh / 260);
   for (let i = 0; i < count; i++) {
     const u = R(), v = R(), d = depthAt(u, v);
     let p;
@@ -359,7 +361,7 @@ FG.genBed = function (bw, bh) {
     pebble(g, x, y, r, R, d <= 0 && v > 0.5, d > 0.25);
   }
   // 4) 중간 돌
-  for (let i = 0; i < 150; i++) {
+  for (let i = 0; i < (ov ? 0 : 150); i++) {
     const u = R(), v = R(), d = depthAt(u, v);
     if (d < -0.15 && v < 0.5 && R() < 0.6) continue;
     const [x, y] = P(u, v);
@@ -371,8 +373,16 @@ FG.genBed = function (bw, bh) {
   }
   // 5) 큰 바위
   for (const bo of T.boulders) {
+    if (ov && !bo.big) continue;
     const [x, y] = P(bo.x, bo.y), r = bo.r * S;
     const Rb = mulberry32(bo.seed);
+    if (ov) { // 입체 바위 밑에는 부드러운 접촉 그림자만
+      g.save(); g.translate(x + bo.ht * S * 0.45, y + bo.ht * S * 0.4);
+      const sg = g.createRadialGradient(0, 0, r * 0.5, 0, 0, r * 1.3);
+      sg.addColorStop(0, 'rgba(8,10,6,.55)'); sg.addColorStop(0.75, 'rgba(8,10,6,.28)'); sg.addColorStop(1, 'rgba(8,10,6,0)');
+      g.fillStyle = sg; g.beginPath(); g.arc(0, 0, r * 1.3, 0, TAU); g.fill(); g.restore();
+      continue;
+    }
     const col = [[132, 128, 120], [118, 112, 104], [140, 130, 114], [108, 110, 112]][bo.seed % 4];
     // 바위 모양을 수심 함수와 같은 모양으로
     g.save();
@@ -422,7 +432,7 @@ FG.genBed = function (bw, bh) {
     g.restore();
   }
   // 6) 건너편 숲 바닥 (고사리, 풀, 낙엽, 이끼 낀 돌)
-  for (let i = 0; i < bw / 26; i++) {
+  for (let i = 0; i < (ov ? 0 : bw / 26); i++) {
     const u = R(); const top = T.bankTop(u);
     const v = R() * (top - 0.035);
     const [x, y] = P(u, v);
@@ -442,12 +452,12 @@ FG.genBed = function (bw, bh) {
     fern(g, x, y, Math.PI * 0.5 + (R() - 0.5) * 2.4, S * (0.04 + R() * 0.05), R);
   }
   // 물가 경계의 이끼 낀 돌
-  for (let i = 0; i < bw / 40; i++) {
+  for (let i = 0; i < (ov ? 0 : bw / 40); i++) {
     const u = R(); const [x, y] = P(u, T.bankTop(u) - 0.005 + R() * 0.012);
     rock(g, x, y, S * (0.008 + R() * 0.016), R, { moss: 1, algae: true, shadow: 0.5 });
   }
   // 7) 앞쪽 자갈밭 (드문 풀, 큰 돌)
-  for (let i = 0; i < bw / 45; i++) {
+  for (let i = 0; i < (ov ? 0 : bw / 45); i++) {
     const u = R(), b = T.bankBot(u), v = b + 0.02 + R() * (1 - b);
     const [x, y] = P(u, v);
     rock(g, x, y, S * (0.015 + R() * 0.03), R, { lichen: true, col: PAL[Math.floor(R() * 5)].map(c => c * 0.7 + 62), shadow: 0.42 });
@@ -461,6 +471,7 @@ FG.genBed = function (bw, bh) {
     const u = R(), b = T.bankBot(u), v = b + 0.01 + R() * (1 - b); const [x, y] = P(u, v);
     leaf(g, x, y, S * (0.005 + R() * 0.005), R() * TAU, [170 + R() * 40, 120 + R() * 40, 50 + R() * 20], 0.85);
   }
+  c.overlay = !!ov;
   return c;
 };
 
@@ -645,7 +656,7 @@ FG.genBackdrop = function (w, h, edge) {
   }
   g.putImageData(img, 0, 0);
   // 물가 바위
-  for (let i = 0; i < w / 70; i++) {
+  for (let i = 0; i < 0; i++) { // (알록달록한 작은 돌은 빼고 입체 바위로 대신)
     const x = R() * w, y = edge * (0.86 + R() * 0.16);
     rock(g, x, y, edge * (0.04 + R() * 0.07), R, { moss: 1.2, asp: 0.55, shadow: 0.6 });
   }
