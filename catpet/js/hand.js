@@ -196,7 +196,7 @@ const Hand = (() => {
     cx.setTransform(U2, 0, 0, U2, X0 * U2, Y0 * U2);
     const po = render(st), pr = st.press, sc = 1.05 - 0.05 * pr;
     ctx.save(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.globalAlpha = alpha;
-    ctx.translate(sx, sy); ctx.rotate(ang); ctx.scale(sc, sc);
+    ctx.translate(sx, sy); ctx.rotate(ang); ctx.scale(st.mirror ? -sc : sc, sc);
     if (shadowOn) { ctx.shadowColor = `rgba(50,25,10,${0.28 + 0.1 * pr})`; ctx.shadowBlur = (5 + 18 * (1 - pr)) * dpr; ctx.shadowOffsetX = (5 + 14 * (1 - pr)) * dpr; ctx.shadowOffsetY = (7 + 18 * (1 - pr)) * dpr; }
     ctx.drawImage(cv, (-X0 - po[0]) * u, (-Y0 - po[1]) * u, CW * u, CH * u);
     ctx.translate(-po[0] * u, -po[1] * u); ctx.scale(u, u); sleeve(ctx, u);

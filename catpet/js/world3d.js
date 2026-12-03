@@ -189,6 +189,7 @@ function updateTail(sweep, tipLift, wave, t) {
     }
   }
   tail.geo.attributes.position.needsUpdate = true; tail.geo.attributes.normal.needsUpdate = true;
+  for (let s = 0; s <= TS; s++) { Uf.uTailP.value[s].copy(P[s]); Uf.uTailR.value[s] = R[s]; }
 }
 function tailSD(x, y, z) {
   const P = tail.pts; let d = 1;
@@ -196,18 +197,60 @@ function tailSD(x, y, z) {
   return d;
 }
 
+// ── 털 결 기억(그루밍 맵): 손이 지나간 방향으로 털이 눕고, 거꾸로 쓸면 부스스 일어남. 천천히 원래대로 ──
+const G = { min: V(-0.15, -0.012, -0.19), size: V(0.3, 0.45, 0.36), nx: 50, ny: 75, nz: 60 };
+const gdata = new Uint8Array(G.nx * G.ny * G.nz * 4).fill(128), gval = new Float32Array(G.nx * G.ny * G.nz * 4);
+const gtex = new THREE.Data3DTexture(gdata, G.nx, G.ny, G.nz);
+gtex.format = THREE.RGBAFormat; gtex.type = THREE.UnsignedByteType; gtex.minFilter = gtex.magFilter = THREE.LinearFilter;
+gtex.wrapS = gtex.wrapT = gtex.wrapR = THREE.ClampToEdgeWrapping; gtex.unpackAlignment = 1; gtex.needsUpdate = true;
+const gActive = new Set(), COMB = V(0, -1, 0.45).normalize(); let gRelaxT = 0;
+const enc = v => 128 + Math.round(clamp(v, -1, 1) * 127);
+function groomAt(P, vel, press, dt) {
+  const h = G.size.x / G.nx, R = 0.034, rv = Math.ceil(R / h), sp = vel.length(), dir = sp > 0.03 ? vel.clone().divideScalar(sp) : null;
+  const along = dir ? dir.dot(COMB) : 0, cx = Math.floor((P.x - G.min.x) / h), cy = Math.floor((P.y - G.min.y) / h), cz = Math.floor((P.z - G.min.z) / h);
+  for (let z = cz - rv; z <= cz + rv; z++) for (let y = cy - rv; y <= cy + rv; y++) for (let x = cx - rv; x <= cx + rv; x++) {
+    if (x < 0 || y < 0 || z < 0 || x >= G.nx || y >= G.ny || z >= G.nz) continue;
+    const px = G.min.x + (x + 0.5) * h, py = G.min.y + (y + 0.5) * h, pz = G.min.z + (z + 0.5) * h, d = Math.hypot(px - P.x, py - P.y, pz - P.z);
+    if (d > R) continue;
+    const w = (1 - d / R) ** 2 * press, k = 1 - Math.exp(-dt * 9 * w), i = x + G.nx * (y + G.ny * z), o = i * 4;
+    if (dir) {
+      const s = along > -0.25 ? 0.95 : 0.7;
+      gval[o] += (dir.x * s - gval[o]) * k; gval[o + 1] += (dir.y * s - gval[o + 1]) * k; gval[o + 2] += (dir.z * s - gval[o + 2]) * k;
+      gval[o + 3] += ((along > -0.25 ? 0.75 : -0.9) - gval[o + 3]) * k;
+    } else gval[o + 3] += (0.85 - gval[o + 3]) * k * 0.6;
+    for (let c = 0; c < 4; c++) gdata[o + c] = enc(gval[o + c]);
+    gActive.add(i);
+  }
+  gtex.needsUpdate = true;
+}
+function groomRelax(dt) {
+  gRelaxT += dt; if (gRelaxT < 0.25) return;
+  const f = 1 - Math.pow(0.95, gRelaxT); gRelaxT = 0; if (!gActive.size) return;
+  for (const i of gActive) {
+    let live = false;
+    for (let c = 0; c < 4; c++) { const o = i * 4 + c; gval[o] *= 1 - f; if (Math.abs(gval[o]) > 0.01) live = true; else gval[o] = 0; gdata[o] = enc(gval[o]); }
+    if (!live) gActive.delete(i);
+  }
+  gtex.needsUpdate = true;
+}
+
 // ── 털 재질 ──
 const Uf = {
   uHeadM: { value: new THREE.Matrix3() }, uNeck: { value: V(0, 0.262, -0.055) },
   uEarML: { value: new THREE.Matrix3() }, uEarMR: { value: new THREE.Matrix3() },
   uEarBL: { value: headW(V(-EAR.b.x, EAR.b.y, EAR.b.z)) }, uEarBR: { value: headW(EAR.b) },
-  uBreath: { value: 0 }, uFurLen: { value: 0.012 }, uPress: { value: 0 }, uHandR: { value: 0.05 },
-  uHand: { value: V(0, -1, 0) }, uHandV: { value: V() }, uComb: { value: V(0, -1, 0.45) },
+  uBreath: { value: 0 }, uFurLen: { value: 0.016 }, uHandR: { value: 0.05 },
+  uHand: { value: [V(0, -1, 0), V(0, -1, 0)] }, uHandV: { value: [V(), V()] }, uPress: { value: [0, 0] },
+  uPinchP: { value: [V(0, -1, 0), V(0, -1, 0)] }, uPinchO: { value: [V(), V()] }, uPinchA: { value: [0, 0] },
+  uComb: { value: V(0, -1, 0.45) }, uCamObj: { value: V(0, 1, 1) }, uPxK: { value: 0.001 },
+  uTailP: { value: Array.from({ length: TS + 1 }, () => V()) }, uTailR: { value: new Array(TS + 1).fill(0.015) },
+  uGroom: { value: gtex }, uGMin: { value: G.min }, uGSize: { value: G.size },
   uC0: { value: V() }, uC1: { value: V() }, uC2: { value: V() }, uTip: { value: V(1, 1, 1) }, uPat: { value: 0 }, uDens: { value: 640 },
 };
+
 const GLSL_COMMON = `
 uniform vec3 uC0, uC1, uC2, uTip; uniform float uPat, uDens;
-varying vec3 vBase, vComb, vViewComb; varying float vH, vT, vFur; varying vec4 vW;
+varying vec3 vBase, vComb, vViewComb; varying float vH, vT, vFur, vAlpha, vRnd; varying vec4 vW;
 float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
 float h13(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
 vec3 h33(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
@@ -252,111 +295,169 @@ vec3 coat(vec3 p) {
   }
   return c * (0.9 + 0.2 * n2);
 }`;
-function furMaterial(skin) {
-  const m = new THREE.MeshLambertMaterial({ color: 0xffffff });
-  if (!skin) m.alphaToCoverage = true;
-  m.defines = skin ? { SKIN: '' } : {};
-  m.customProgramCacheKey = () => (skin ? 'furskin' : 'furshell');
-  m.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, Uf);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
-      attribute vec3 aRest; attribute vec4 aW; attribute float aFur, aT;
-      #ifdef SKIN
-      const float aLayer = 0.0;
-      #else
-      attribute float aLayer;
-      #endif
-      uniform mat3 uHeadM, uEarML, uEarMR; uniform vec3 uNeck, uEarBL, uEarBR, uHand, uHandV, uComb;
-      uniform float uBreath, uFurLen, uPress, uHandR;
-      varying vec3 vBase, vComb, vViewComb; varying float vH, vT, vFur; varying vec4 vW;`)
-      .replace('#include <beginnormal_vertex>', `
-      vec3 dP = position, dN = normal;
-      vBase = aRest; vW = aW; vT = aT; vFur = aFur; vH = aLayer;
-      dP.x *= 1.0 + uBreath * 0.022 * aW.w; dP.z = -0.01 + (dP.z + 0.01) * (1.0 + uBreath * 0.016 * aW.w);
-      vec3 q = uEarML * (dP - uEarBL) + uEarBL; dP = mix(dP, q, aW.y); dN = normalize(mix(dN, uEarML * dN, aW.y));
-      q = uEarMR * (dP - uEarBR) + uEarBR; dP = mix(dP, q, aW.z); dN = normalize(mix(dN, uEarMR * dN, aW.z));
-      q = uHeadM * (dP - uNeck) + uNeck; dP = mix(dP, q, aW.x); dN = normalize(mix(dN, uHeadM * dN, aW.x));
-      vec3 dh = dP - uHand; float fall = exp(-dot(dh, dh) / (uHandR * uHandR)) * uPress;
-      dP -= dN * fall * 0.005;
-      float fl = uFurLen * aFur * (1.0 - 0.72 * fall);
-      vec3 comb = uComb - dN * dot(uComb, dN), hv = (uHandV - dN * dot(uHandV, dN)) * fall;
-      dP += dN * (aLayer * fl) + (comb * 0.62 + hv * 1.5) * (aLayer * aLayer * fl);
-      vComb = normalize(comb * 0.62 + hv * 1.5 + dN * 1e-3); vViewComb = normalMatrix * vComb;
-      vec3 objectNormal = dN;`)
-      .replace('#include <begin_vertex>', 'vec3 transformed = dP;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + GLSL_COMMON)
-      .replace('#include <color_fragment>', `
-      vec3 cq = vBase * uDens / max(vFur, 0.6), ci = floor(cq), cf = fract(cq);
-      float sh = h13(ci + 7.13), sl = 0.42 + 0.36 * sh; float guard = 0.0;
-      #ifndef SKIN
-      vec3 cq2 = vBase * uDens * 1.37 / max(vFur, 0.6) + 0.5, ci2 = floor(cq2), cf2 = fract(cq2);
-      float sh2 = h13(ci2 + 3.7), sl2 = 0.38 + 0.36 * sh2;
-      float d1 = length(cf - (0.25 + 0.5 * h33(ci))) / max(1e-3, 1.0 - vH / sl);
-      float d2 = length(cf2 - (0.25 + 0.5 * h33(ci2 + 9.0))) / max(1e-3, 1.0 - vH / sl2);
-      float r1 = vH < sl ? d1 : 9.0, r2 = vH < sl2 ? d2 : 9.0;
-      vec3 cq3 = vBase * uDens * 0.62 / max(vFur, 0.6) + 0.27, ci3 = floor(cq3), cf3 = fract(cq3);
-      float sh3 = h13(ci3 + 5.3), sl3 = 0.78 + 0.22 * h13(ci3 + 1.1);
-      float d3 = length(cf3 - (0.3 + 0.4 * h33(ci3 + 4.0))) / max(1e-3, 1.0 - vH / sl3) * 1.75;
-      float r3 = (vH < sl3 && sh3 < 0.42) ? d3 : 9.0;
-      float dd = min(min(r1, r2), r3); float aa = fwidth(dd) + 1e-3; if (r3 <= min(r1, r2)) { guard = 1.0; sh = sh3; }
-      float cov = 1.0 - smoothstep(0.42 - aa, 0.42 + aa, dd);
-      if (cov < 0.02) discard;
-      diffuseColor.a = cov; if (r2 < r1) sh = sh2;
-      #endif
-      vec3 col = coat(vBase) * (0.82 + 0.36 * sh);
-      vec3 Tt = normalize(vComb + 1e-4), sp = vBase * 950.0, qq = sp - Tt * dot(sp, Tt) * 0.94;
-      col *= 0.84 + 0.32 * vn(qq * 0.55);
+const GLSL_V = `
+uniform mat3 uHeadM, uEarML, uEarMR; uniform vec3 uNeck, uEarBL, uEarBR, uComb, uCamObj;
+uniform float uBreath, uFurLen, uHandR, uPxK;
+uniform vec3 uHand[2], uHandV[2], uPinchP[2], uPinchO[2]; uniform float uPress[2], uPinchA[2];
+varying vec3 vBase, vComb, vViewComb; varying float vH, vT, vFur, vAlpha, vRnd; varying vec4 vW;
+float handFall(vec3 p, out vec3 hv) {
+  float f = 0.0; hv = vec3(0.0);
+  for (int i = 0; i < 2; i++) { vec3 d = p - uHand[i]; float w = exp(-dot(d, d) / (uHandR * uHandR)) * uPress[i]; f += w; hv += uHandV[i] * w; }
+  return min(f, 1.0);
+}
+void deformRoot(inout vec3 p, inout vec3 n, vec4 w) {
+  p.x *= 1.0 + uBreath * 0.022 * w.w; p.z = -0.01 + (p.z + 0.01) * (1.0 + uBreath * 0.016 * w.w);
+  vec3 q = uEarML * (p - uEarBL) + uEarBL; p = mix(p, q, w.y); n = normalize(mix(n, uEarML * n, w.y));
+  q = uEarMR * (p - uEarBR) + uEarBR; p = mix(p, q, w.z); n = normalize(mix(n, uEarMR * n, w.z));
+  q = uHeadM * (p - uNeck) + uNeck; p = mix(p, q, w.x); n = normalize(mix(n, uHeadM * n, w.x));
+  for (int i = 0; i < 2; i++) {
+    vec3 d = p - uPinchP[i]; float k = exp(-dot(d, d) / 0.0006) * uPinchA[i];
+    p += uPinchO[i] * k + (uPinchP[i] - p) * k * 0.3;
+    n = normalize(n + normalize(uPinchO[i] + 1e-5) * k * 0.6);
+  }
+}`;
+const FRAG_COLOR = `
       float tlA = step(0.001, vT);
+      vec3 col = coat(vBase);
+      #ifdef STRAND
+      col *= 0.8 + 0.4 * vRnd;
+      col *= mix(0.3, 1.0, ss(0.0, 0.6, vH));
+      col = mix(col, col * uTip, ss(0.55, 1.0, vH));
+      diffuseColor.a = vAlpha;
+      #else
+      col *= 0.42;
+      #endif
       col *= mix(0.5, 1.0, ss(0.0, 0.07, vBase.y) * (1.0 - tlA) + tlA);
       col *= 1.0 - 0.22 * (1.0 - abs(vW.x * 2.0 - 1.0)) * (1.0 - tlA);
-      #ifdef SKIN
-      col *= 0.3;
-      #else
-      col *= mix(0.32, 1.0, ss(0.0, 0.85, vH));
-      col = mix(col, col * uTip, ss(0.45, 0.8, vH / max(0.5, guard * 0.9 + 0.75)) * (0.6 + 0.4 * guard));
-      #endif
-      diffuseColor.rgb = col;`)
-      .replace('#include <opaque_fragment>', `
+      diffuseColor.rgb = col;`;
+const FRAG_LIGHT = `
       float rimF = 1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0);
       outgoingLight += diffuseColor.rgb * pow(rimF, 3.0) * (0.2 + 0.7 * vH) * 0.9;
-      #if NUM_DIR_LIGHTS > 0
+      #if defined(STRAND) && NUM_DIR_LIGHTS > 0
       vec3 Hh = normalize(directionalLights[0].direction + normalize(vViewPosition));
       vec3 Tv = normalize(vViewComb);
-      float t1 = dot(normalize(Tv + normal * 0.12), Hh), t2 = dot(normalize(Tv - normal * 0.18), Hh);
-      float kk1 = pow(sqrt(max(0.0, 1.0 - t1 * t1)), 90.0), kk2 = pow(sqrt(max(0.0, 1.0 - t2 * t2)), 22.0);
+      float t1 = dot(normalize(Tv + normal * 0.1), Hh), t2 = dot(normalize(Tv - normal * 0.15), Hh);
+      float kk1 = pow(sqrt(max(0.0, 1.0 - t1 * t1)), 110.0), kk2 = pow(sqrt(max(0.0, 1.0 - t2 * t2)), 26.0);
       float ndl = clamp(dot(normal, directionalLights[0].direction) * 0.5 + 0.5, 0.0, 1.0);
-      outgoingLight += directionalLights[0].color * ndl * (kk1 * 0.07 + kk2 * 0.09 * diffuseColor.rgb) * (0.25 + vH);
+      outgoingLight += directionalLights[0].color * ndl * (kk1 * 0.09 + kk2 * 0.12 * diffuseColor.rgb) * (0.2 + vH);
       #endif
       outgoingLight += vec3(0.9, 0.32, 0.24) * max(vW.y, vW.z) * pow(rimF, 1.6) * 0.3;
-      #include <opaque_fragment>`);
+      #include <opaque_fragment>`;
+function furMaterial(kind) {
+  const strand = kind === 'strand', m = new THREE.MeshLambertMaterial({ color: 0xffffff, side: strand ? THREE.DoubleSide : THREE.FrontSide });
+  if (strand) { m.alphaToCoverage = true; m.defines = { STRAND: '' }; }
+  m.customProgramCacheKey = () => 'fur-' + kind;
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, Uf);
+    const head = strand ? `
+      attribute vec3 iRoot, iNorm; attribute vec4 iW, iRnd; attribute vec2 iTail; attribute float iFur;
+      uniform vec3 uTailP[${TS + 1}]; uniform float uTailR[${TS + 1}]; uniform highp sampler3D uGroom; uniform vec3 uGMin, uGSize;`
+      : 'attribute vec3 aRest; attribute vec4 aW; attribute float aFur, aT;';
+    const body = strand ? `
+      vec3 R0 = iRoot, n = iNorm, rest = iRoot, tailT = vec3(0.0, 0.0, 1.0);
+      float isTail = step(0.0, iTail.x);
+      if (isTail > 0.5) {
+        float fi = iTail.x * ${TS}.0; int i0 = int(min(floor(fi), ${TS - 1}.0)); float fr = fi - float(i0);
+        tailT = normalize(uTailP[min(i0 + 2, ${TS})] - uTailP[max(i0 - 1, 0)]);
+        vec3 N0 = normalize(vec3(0.0, 1.0, 0.0) - tailT * tailT.y), B0 = cross(tailT, N0);
+        n = N0 * sin(iTail.y) + B0 * cos(iTail.y);
+        R0 = mix(uTailP[i0], uTailP[i0 + 1], fr) + n * mix(uTailR[i0], uTailR[i0 + 1], fr);
+        rest = vec3(3.0 + cos(iTail.y) * 0.016, sin(iTail.y) * 0.016, iTail.x * ${TL});
+      }
+      vec4 w4 = iW * (1.0 - isTail);
+      vBase = rest; vW = w4; vT = isTail > 0.5 ? max(0.002, iTail.x) : 0.0; vRnd = iRnd.z; vFur = iFur;
+      deformRoot(R0, n, w4);
+      vec3 hv; float fall = handFall(R0, hv); R0 -= n * fall * 0.004;
+      vec4 g = isTail > 0.5 ? vec4(0.5) : texture(uGroom, clamp((rest - uGMin) / uGSize, 0.0, 1.0));
+      vec3 gb = g.rgb * 2.0 - 1.0; float gf = g.a * 2.0 - 1.0;
+      gb -= n * dot(gb, n); hv -= n * dot(hv, n);
+      vec3 comb = isTail > 0.5 ? tailT : uComb;
+      comb = normalize(comb - n * dot(comb, n) + vec3(1e-4, 0.0, 0.0));
+      vec3 bx0 = normalize(cross(n, comb));
+      float messy = max(0.0, -gf);
+      vec3 dirT = comb * (1.0 - min(0.95, length(gb))) + gb + bx0 * (iRnd.x - 0.5) * (0.45 + messy * 2.2) + hv * 2.2;
+      dirT = normalize(dirT - n * dot(dirT, n) + comb * 1e-3);
+      float lift = clamp(0.3 + 0.24 * iRnd.y + messy * 1.1 - max(0.0, gf) * 0.22 - fall * 0.28, 0.04, 1.8);
+      float L = uFurLen * iFur * (0.62 + 0.6 * fract(iRnd.x * 7.31 + iRnd.w)) * (1.0 - 0.3 * fall);
+      float t = position.x, side = position.y;
+      vec3 bx = cross(n, dirT);
+      float curl = (iRnd.w - 0.5) * 0.4 * (1.0 + messy * 1.5);
+      vec3 P = R0 + L * (dirT * t + n * (lift * t - lift * 0.5 * t * t) + bx * curl * t * t);
+      vec3 Tn = normalize(dirT + n * (lift - lift * t) + bx * curl * 2.0 * t);
+      vec3 vd = uCamObj - P; float dist = length(vd); vd /= dist;
+      vec3 sd = normalize(cross(Tn, vd) + vec3(1e-6));
+      float wr = mix(0.00012, 0.00003, t), wv = max(wr, dist * uPxK * 0.8);
+      P += sd * side * wv * 0.5;
+      vAlpha = clamp((0.95 - 0.8 * t) * clamp(wr / wv * 3.0, 0.35, 1.0), 0.08, 1.0);
+      vH = t; vComb = Tn; vViewComb = normalMatrix * Tn;
+      vec3 dP = P, objectNormal = n;` : `
+      vec3 dP = position, dN = normal;
+      vBase = aRest; vW = aW; vT = aT; vH = 0.0; vRnd = 0.5; vAlpha = 1.0; vFur = aFur; vComb = vec3(0.0, 1.0, 0.0); vViewComb = vComb;
+      deformRoot(dP, dN, aW);
+      vec3 hv; float fall = handFall(dP, hv); dP -= dN * fall * 0.004;
+      vec3 objectNormal = dN;`;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + GLSL_V + head)
+      .replace('#include <beginnormal_vertex>', body).replace('#include <begin_vertex>', 'vec3 transformed = dP;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + GLSL_COMMON)
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n      normal = normalize(vNormal);')
+      .replace('#include <color_fragment>', FRAG_COLOR).replace('#include <opaque_fragment>', FRAG_LIGHT);
   };
   return m;
 }
 
-// ── 고양이 메쉬 ──
-let SHELLS = MOBILE ? 18 : 30;
-const catGroup = new THREE.Group(); scene.add(catGroup);
-const skinMat = furMaterial(true), shellMat = furMaterial(false);
-let bodySkin = null, bodyShell = null, tailSkin = null, tailShell = null, builtHQ = null;
-function shellGeo(base) {
+// ── 털 가닥 하나하나 (인스턴싱 리본) ──
+function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function buildStrands(body, count) {
+  const P = body.attributes.position.array, Nn = body.attributes.normal.array, Wt = body.attributes.aW.array, Fu = body.attributes.aFur.array, I = body.index.array;
+  const nt = I.length / 3, cum = new Float64Array(nt); let tot = 0;
+  for (let t = 0; t < nt; t++) {
+    const a = I[t * 3] * 3, b = I[t * 3 + 1] * 3, c = I[t * 3 + 2] * 3;
+    const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
+    const area = 0.5 * Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx), fy = (P[a + 1] + P[b + 1] + P[c + 1]) / 3;
+    tot += fy < 0.002 ? 0 : area * (0.5 + 0.5 * (Fu[I[t * 3]] + Fu[I[t * 3 + 1]] + Fu[I[t * 3 + 2]]) / 3); cum[t] = tot;
+  }
+  const r = rng(7), tailN = Math.round(count * 0.09), N = count;
+  const root = new Float32Array(N * 3), nor = new Float32Array(N * 3), w = new Float32Array(N * 4), rnd = new Float32Array(N * 4), tl = new Float32Array(N * 2), fur = new Float32Array(N);
+  for (let i = 0; i < N; i++) {
+    rnd[i * 4] = r(); rnd[i * 4 + 1] = r(); rnd[i * 4 + 2] = r(); rnd[i * 4 + 3] = r();
+    if (i < tailN) { tl[i * 2] = 0.02 + 0.98 * r(); tl[i * 2 + 1] = r() * Math.PI * 2; fur[i] = 1.15; continue; }
+    tl[i * 2] = -1;
+    const x = r() * tot; let lo = 0, hi = nt - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (cum[m] < x) lo = m + 1; else hi = m; }
+    const s1 = Math.sqrt(r()), s2 = r(), b0 = 1 - s1, b1 = s1 * (1 - s2), b2 = s1 * s2, ia = I[lo * 3], ib = I[lo * 3 + 1], ic = I[lo * 3 + 2];
+    let nx = 0, ny = 0, nz = 0;
+    for (let k = 0; k < 3; k++) {
+      root[i * 3 + k] = P[ia * 3 + k] * b0 + P[ib * 3 + k] * b1 + P[ic * 3 + k] * b2;
+      const nn = Nn[ia * 3 + k] * b0 + Nn[ib * 3 + k] * b1 + Nn[ic * 3 + k] * b2; if (k === 0) nx = nn; else if (k === 1) ny = nn; else nz = nn;
+    }
+    const nl = Math.hypot(nx, ny, nz) || 1; nor[i * 3] = nx / nl; nor[i * 3 + 1] = ny / nl; nor[i * 3 + 2] = nz / nl;
+    for (let k = 0; k < 4; k++) w[i * 4 + k] = Wt[ia * 4 + k] * b0 + Wt[ib * 4 + k] * b1 + Wt[ic * 4 + k] * b2;
+    fur[i] = Fu[ia] * b0 + Fu[ib] * b1 + Fu[ic] * b2;
+  }
+  const SEG = 4, pos = [], ind = [];
+  for (let s = 0; s <= SEG; s++) { pos.push(s / SEG, -1, 0, s / SEG, 1, 0); if (s < SEG) { const a = s * 2; ind.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
   const g = new THREE.InstancedBufferGeometry();
-  for (const k in base.attributes) g.setAttribute(k, base.attributes[k]);
-  g.setIndex(base.index); g.boundingSphere = base.boundingSphere;
-  const ly = new Float32Array(SHELLS); for (let i = 0; i < SHELLS; i++) ly[i] = (i + 1) / SHELLS;
-  g.setAttribute('aLayer', new THREE.InstancedBufferAttribute(ly, 1)); g.instanceCount = SHELLS;
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(ind);
+  const IA = (a, n) => new THREE.InstancedBufferAttribute(a, n);
+  g.setAttribute('iRoot', IA(root, 3)); g.setAttribute('iNorm', IA(nor, 3)); g.setAttribute('iW', IA(w, 4)); g.setAttribute('iRnd', IA(rnd, 4)); g.setAttribute('iTail', IA(tl, 2)); g.setAttribute('iFur', IA(fur, 1));
+  g.instanceCount = N; g.boundingSphere = new THREE.Sphere(V(0, 0.18, 0), 0.6);
   return g;
 }
+
+// ── 고양이 메쉬 ──
+const catGroup = new THREE.Group(); scene.add(catGroup);
+const skinMat = furMaterial('skin'), strandMat = furMaterial('strand');
+let bodySkin = null, tailSkin = null, strands = null, bodyGeo = null, builtHQ = null;
 function buildCat(hq) {
-  if (builtHQ === hq) return; builtHQ = hq; SHELLS = hq ? (MOBILE ? 24 : 40) : (MOBILE ? 14 : 22);
+  if (builtHQ === hq) return; builtHQ = hq;
   catGroup.clear();
-  const bg = buildBody(hq);
+  if (!bodyGeo) bodyGeo = buildBody(!MOBILE);
   if (!tail.geo) tail.geo = buildTailGeo();
-  bodySkin = new THREE.Mesh(bg, skinMat); bodySkin.castShadow = bodySkin.receiveShadow = true;
-  bodyShell = new THREE.Mesh(shellGeo(bg), shellMat); bodyShell.receiveShadow = true;
+  bodySkin = new THREE.Mesh(bodyGeo, skinMat); bodySkin.castShadow = bodySkin.receiveShadow = true;
   tailSkin = new THREE.Mesh(tail.geo, skinMat); tailSkin.castShadow = tailSkin.receiveShadow = true;
-  tailShell = new THREE.Mesh(shellGeo(tail.geo), shellMat); tailShell.receiveShadow = true;
-  bodyShell.renderOrder = tailShell.renderOrder = 1;
-  catGroup.add(bodySkin, bodyShell, tailSkin, tailShell, whiskers);
+  if (strands) strands.geometry.dispose();
+  strands = new THREE.Mesh(buildStrands(bodyGeo, hq ? (MOBILE ? 70000 : 200000) : (MOBILE ? 35000 : 90000)), strandMat);
+  strands.receiveShadow = true; strands.frustumCulled = false;
+  catGroup.add(bodySkin, tailSkin, strands, whiskers);
 }
 const whiskers = (() => {
   const pts = [];
@@ -372,7 +473,7 @@ let breed = -1;
 function applyBreed(i) {
   const b = BREEDS[i] || BREEDS[0]; breed = i;
   Uf.uC0.value.fromArray(L(b.c0)); Uf.uC1.value.fromArray(L(b.c1)); Uf.uC2.value.fromArray(L(b.c2)); Uf.uTip.value.fromArray(b.tip);
-  Uf.uPat.value = b.pat; Uf.uFurLen.value = b.len * 1.3; Uf.uDens.value = b.dens;
+  Uf.uPat.value = b.pat; Uf.uFurLen.value = b.len * 1.4; Uf.uDens.value = b.dens;
 }
 
 // ── 동작 ──
@@ -419,17 +520,22 @@ function animate(dt, c) {
   updateTail(A.sweep, A.tip, A.wave, t);
 }
 
-// ── 손·팔 ──
+// ── 손·팔 (오른손·왼손) ──
 const FN = ['thumb', 'index-finger', 'middle-finger', 'ring-finger', 'pinky-finger'];
 const CHAIN = FN.map((n, f) => (f === 0 ? ['thumb-metacarpal', 'thumb-phalanx-proximal', 'thumb-phalanx-distal', 'thumb-tip']
   : [`${n}-phalanx-proximal`, `${n}-phalanx-intermediate`, `${n}-phalanx-distal`, `${n}-tip`]));
-let rig = null, bindJ = null;
-const arm = { toS: V() }, H = { P: V(0, 0.2, 0.1), N: V(0, 1, 0), F: V(0, 0, -1), ok: false, lastP: V(), vel: V() };
+const mkHand = side => ({ side, rig: null, bindJ: null, arm: { toS: V(), toE: V() }, P: V(0, 0.2, 0.1), N: V(0, 1, 0), ok: false, lastP: V(), vel: V(),
+  pin: null, pinP: V(0, -1, 0), pinO: V(), pinV: V(), pinA: 0 });
+const HANDS = [mkHand('R'), mkHand('L')];
 loadHandRigs().then(r => {
-  rig = r.R; setSkinTone('light');
-  if (rig.mesh.material.map) rig.mesh.material.map.anisotropy = 8;
-  rig.mesh.castShadow = true; scene.add(rig.group);
-  const P = rig.bindP; bindJ = [P.wrist.clone()]; CHAIN.forEach(ch => ch.forEach(n => bindJ.push(P[n].clone())));
+  setSkinTone('light');
+  for (const H of HANDS) {
+    const rg = H.side === 'R' ? r.R : r.L;
+    if (rg.mesh.material.map) rg.mesh.material.map.anisotropy = 8;
+    rg.mesh.castShadow = true; rg.group.visible = false; scene.add(rg.group);
+    const P = rg.bindP; H.bindJ = [P.wrist.clone()]; CHAIN.forEach(ch => ch.forEach(n => H.bindJ.push(P[n].clone())));
+    H.rig = rg;
+  }
   api.handReady = true;
 }).catch(e => console.warn('3D 손 로드 실패 → 2D 손 사용', e));
 
@@ -439,7 +545,7 @@ let vw = 1, vh = 1;
 function screenRay(x, y) { _ndc.set(x / vw * 2 - 1, -(y / vh * 2 - 1)); ray.setFromCamera(_ndc, camera); return ray.ray; }
 const sceneSD = (x, y, z) => Math.min(catSD(x, y, z), tailSD(x, y, z));
 function march(x, y) {
-  const r = screenRay(x, y), o = r.origin, d = r.direction, fur = Uf.uFurLen.value * 0.55;
+  const r = screenRay(x, y), o = r.origin, d = r.direction, fur = Uf.uFurLen.value * 0.45;
   let t = Math.max(0, o.distanceTo(V(0, 0.2, 0)) - 0.5);
   for (let i = 0; i < 90; i++) {
     const px = o.x + d.x * t, py = o.y + d.y * t, pz = o.z + d.z * t;
@@ -460,60 +566,77 @@ function hit(x, y) {
   if (!bodySkin) return null;
   const p = march(x, y); if (!p) return null;
   const n = grad(sceneSD, p.x, p.y, p.z);
+  // 털 끝이 아니라 피부 위 점
+  const d = sceneSD(p.x, p.y, p.z); p.addScaledVector(n, -d);
   return { r: classify(p), p, n };
 }
 
-function placeHand(o, dt) {
-  const h = o.hand, k = 1 - Math.exp(-dt * 14);
-  // 목표 접촉점과 표면 법선
-  let P, N; const hh = hit(h.x, h.y);
+// 꼬집은 살: 잡고 있으면 손을 따라 늘어나고, 놓으면 출렁이며 돌아감
+function pinchStep(H, i, dt) {
+  if (!H.pin && H.pinA > 0) {
+    const acc = H.pinO.clone().multiplyScalar(-380).addScaledVector(H.pinV, -7); H.pinV.addScaledVector(acc, dt); H.pinO.addScaledVector(H.pinV, dt);
+    if (H.pinO.length() < 0.0004 && H.pinV.length() < 0.01) { H.pinA = 0; H.pinO.set(0, 0, 0); }
+  }
+  Uf.uPinchP.value[i].copy(H.pinP); Uf.uPinchO.value[i].copy(H.pinO); Uf.uPinchA.value[i] = H.pinA;
+}
+function placeHand(hs, H, i, dt, t) {
+  const rig = H.rig, bindJ = H.bindJ, k = 1 - Math.exp(-dt * 14);
+  let P, N; const hh = hit(hs.x, hs.y);
   if (hh) { P = hh.p; N = hh.n; }
-  else { const r = screenRay(h.x, h.y); const t = -r.origin.y / Math.min(-1e-4, r.direction.y); P = r.origin.clone().addScaledVector(r.direction, t); N = V(0, 1, 0); }
+  else { const r = screenRay(hs.x, hs.y); const tt = -r.origin.y / Math.min(-1e-4, r.direction.y); P = r.origin.clone().addScaledVector(r.direction, tt); N = V(0, 1, 0); }
+  // 꼬집기 시작·끝
+  if (hs.pinchOn && !H.pin && hh) { H.pin = { p: hh.p.clone(), n: hh.n.clone() }; H.pinP.copy(hh.p); H.pinO.set(0, 0, 0); H.pinV.set(0, 0, 0); }
+  if (!hs.pinchOn && H.pin) { H.pin = null; H.pinV.set(0, 0, 0); }
+  if (H.pin) {
+    const tg = P.clone().sub(H.pin.p); tg.addScaledVector(H.pin.n, -tg.dot(H.pin.n)); if (tg.length() > 0.022) tg.setLength(0.022);
+    tg.addScaledVector(H.pin.n, 0.017 * hs.pinch);
+    H.pinO.lerp(tg, 1 - Math.exp(-dt * 10)); H.pinA = Math.min(1, H.pinA + dt * 6);
+    P = H.pin.p.clone().add(H.pinO); N = H.pin.n.clone();
+  }
   if (!H.ok) { H.P.copy(P); H.N.copy(N); H.ok = true; }
   H.P.lerp(P, Math.min(1, k * 1.6)); H.N.lerp(N, k).normalize();
   // 손가락 방향: 화면의 ang 방향을 표면 접평면에 투영
-  const a = h.ang, sx = h.x + Math.sin(a) * 40, sy = h.y - Math.cos(a) * 40, r2 = screenRay(sx, sy);
-  const den = r2.direction.dot(H.N); let Ft;
-  if (Math.abs(den) > 1e-4) { const t = H.P.clone().sub(r2.origin).dot(H.N) / den; Ft = r2.origin.clone().addScaledVector(r2.direction, t).sub(H.P); }
+  const a = hs.ang, r2 = screenRay(hs.x + Math.sin(a) * 40, hs.y - Math.cos(a) * 40), den = r2.direction.dot(H.N); let Ft;
+  if (Math.abs(den) > 1e-4) { const tt = H.P.clone().sub(r2.origin).dot(H.N) / den; Ft = r2.origin.clone().addScaledVector(r2.direction, tt).sub(H.P); }
   else Ft = V(0, 0, -1);
   Ft.addScaledVector(H.N, -Ft.dot(H.N)).normalize();
   if (!isFinite(Ft.x) || Ft.lengthSq() < 0.5) Ft.set(0, 0, -1);
-  const pitch = (10 - 6 * h.press) * Math.PI / 180;
+  const pitch = (10 - 6 * hs.press + 38 * hs.pinch) * Math.PI / 180;
   const F = Ft.clone().multiplyScalar(Math.cos(pitch)).addScaledVector(H.N, -Math.sin(pitch)).normalize();
   const s = Math.sign(V().crossVectors(rig.Fb, rig.Lb).dot(rig.Ub)) || 1;
   const Ut = H.N.clone().negate().addScaledVector(F, F.dot(H.N)).normalize();
   const Nn = Ut.multiplyScalar(s), Ln = V().crossVectors(Nn, F).normalize();
-  const R = new THREE.Matrix4().multiplyMatrices(_m4.makeBasis(F, Ln, V().crossVectors(F, Ln)), _m4b.makeBasis(rig.Fb, rig.Lb, V().crossVectors(rig.Fb, rig.Lb)).transpose());
+  const R = new THREE.Matrix4().multiplyMatrices(new THREE.Matrix4().makeBasis(F, Ln, V().crossVectors(F, Ln)), new THREE.Matrix4().makeBasis(rig.Fb, rig.Lb, V().crossVectors(rig.Fb, rig.Lb)).transpose());
   const q = new THREE.Quaternion().setFromRotationMatrix(R);
-  const fur = hh ? Uf.uFurLen.value * (1 - 0.6 * h.press) : 0;
-  const lift = 0.009 + fur + 0.035 * (1 - h.press);
-  const cp = V().lerpVectors(bindJ[9], bindJ[10], 0.5).sub(bindJ[0]).applyQuaternion(q);
+  const fur = hh ? Uf.uFurLen.value * (1 - 0.65 * hs.press) : 0;
+  const lift = (0.009 + fur + 0.035 * (1 - hs.press)) * (1 - 0.55 * hs.pinch);
+  const cp = V().lerpVectors(bindJ[9], bindJ[10], 0.5).lerp(V().lerpVectors(bindJ[8], bindJ[4], 0.5), hs.pinch * 0.8).sub(bindJ[0]).applyQuaternion(q);
   const Wp = H.P.clone().sub(cp).addScaledVector(H.N, lift);
   const J = bindJ.map(p => p.clone().sub(bindJ[0]).applyQuaternion(q).add(Wp));
   // 손가락 자세
-  const t = o.t, pose = { fingers: [null], thumb: null }, B = rig.bindAng, cu = h.curls;
+  const pose = { fingers: [null], thumb: null }, B = rig.bindAng, pn = hs.pinch;
   for (let f = 1; f < 5; f++) {
-    const b = B.fingers[f], w = Math.sin(t * 0.9 + f * 1.7), sc = h.scratch * (0.5 + 0.5 * Math.sin(t * 9 + f * 0.9));
-    const curl = cu ? cu[f] : 0.35 * (1 - h.press), wrap = hh ? 8 * h.press : 0;
+    const b = B.fingers[f], w = Math.sin(t * 0.9 + f * 1.7 + i), curl = 0.3 * (1 - hs.press), wrap = hh ? 8 * hs.press : 0, pf = f === 1 ? 0.75 : 1.25;
     pose.fingers[f] = {
-      a: b.a + (f - 2.5) * (2 + 3 * h.press) + w * 1.2 - h.lag * (0.6 + 0.25 * f),
-      m: b.m + 22 * curl + 3 * w + wrap + h.pinch * 30 - h.drag * 6,
-      p: b.p + 48 * curl + 4 * w + wrap * 1.4 + sc * 18 + h.pinch * 55 - h.drag * 10,
-      d: b.d + 30 * curl + 3 * w + wrap + sc * 10 + h.pinch * 35 - h.drag * 6,
+      a: b.a + (f - 2.5) * (2 + 3 * hs.press) * (1 - pn) + w * 1.2 - hs.lag * (0.6 + 0.25 * f),
+      m: b.m + 22 * curl + 3 * w + wrap + pn * 30 * pf - hs.drag * 6,
+      p: b.p + 48 * curl + 4 * w + wrap * 1.4 + pn * 50 * pf - hs.drag * 10,
+      d: b.d + 30 * curl + 3 * w + wrap + pn * 30 * pf - hs.drag * 6,
     };
   }
-  const c0 = cu ? cu[0] : 0.3;
-  pose.thumb = { dir: B.thumb.dir.clone(), t1: B.thumb.t1 + 25 * c0 + h.pinch * 25 + Math.sin(t * 0.8) * 3, t2: B.thumb.t2 + 18 * c0 + h.pinch * 20 };
-  const sr = screenRay(vw * 0.98, vh * 1.28), Sh = sr.origin.clone().addScaledVector(sr.direction, camera.position.length() * 0.82);
-  arm.toS.subVectors(Sh, J[0]);
-  rig.update(J, bindJ, pose, arm, dt, null, true);
-  // 털 반응 (손 위치·속도)
-  const cpW = H.P;
-  H.vel.subVectors(cpW, H.lastP).divideScalar(Math.max(dt, 1e-3)); H.lastP.copy(cpW);
-  Uf.uHand.value.copy(cpW);
-  const v = H.vel.clone().multiplyScalar(1 / 0.5); if (v.length() > 1) v.normalize();
-  Uf.uHandV.value.lerp(v, 1 - Math.exp(-dt * 10));
-  Uf.uPress.value += ((hh ? h.press : 0) - Uf.uPress.value) * (1 - Math.exp(-dt * 12));
+  pose.thumb = { dir: B.thumb.dir.clone(), t1: B.thumb.t1 + 8 + pn * 32 + Math.sin(t * 0.8) * 3, t2: B.thumb.t2 + 6 + pn * 26 };
+  // 팔: 손목에서 어깨까지 곧게 (팔꿈치가 이상하게 꺾이지 않도록)
+  const sr = screenRay(H.side === 'R' ? vw * 0.97 : vw * 0.03, vh * 1.3), Sh = sr.origin.clone().addScaledVector(sr.direction, camera.position.length() * 0.8);
+  H.arm.toS.subVectors(Sh, J[0]); H.arm.toE.copy(H.arm.toS).multiplyScalar(0.45);
+  rig.update(J, bindJ, pose, H.arm, dt, null, true);
+  // 털 반응
+  H.vel.subVectors(H.P, H.lastP).divideScalar(Math.max(dt, 1e-3)); H.lastP.copy(H.P);
+  Uf.uHand.value[i].copy(H.P);
+  const v = H.vel.clone().multiplyScalar(2); if (v.length() > 1) v.normalize();
+  Uf.uHandV.value[i].lerp(v, 1 - Math.exp(-dt * 10));
+  const pr = hh && !hs.pinchOn ? hs.press : 0;
+  Uf.uPress.value[i] += (pr - Uf.uPress.value[i]) * (1 - Math.exp(-dt * 12));
+  if (hh && hs.press > 0.3 && !hs.pinchOn && hh.r !== 'tail') groomAt(H.P, H.vel, hs.press, dt);
 }
 
 // ── 그리기 ──
@@ -527,6 +650,8 @@ function setView(W, H0, dpr, ax, ay, kpx) {
   camera.updateProjectionMatrix();
   const e = camera.projectionMatrix.elements; e[8] = -(ax / W * 2 - 1); e[9] = (ay / H0 * 2 - 1);
   camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+  catGroup.updateMatrixWorld(); Uf.uCamObj.value.copy(camera.position); catGroup.worldToLocal(Uf.uCamObj.value);
+  Uf.uPxK.value = 2 * Math.tan(FOV * Math.PI / 360) / (H0 * dpr);
 }
 function render(o) {
   if (!bodySkin) return false;
@@ -537,9 +662,15 @@ function render(o) {
   if (A.swap < 1) { const p = A.swap; A.swap = Math.min(1, A.swap + dt / 0.55); if (p < 0.5 && A.swap >= 0.5) applyBreed(A.swapTo); }
   const sc = 1 - 0.18 * Math.sin(Math.PI * A.swap) * (A.swap < 1 ? 1 : 0); catGroup.scale.set(sc, sc * (1 + 0.06 * Math.sin(Math.PI * A.swap * 2) * (A.swap < 1)), sc);
   setView(o.W, o.H, o.dpr, o.ax, o.ay, o.k);
-  animate(dt, Object.assign({ hx: H.P.x }, o.cat));
-  const showHand = rig && o.hand && o.hand.vis > 0.01;
-  if (rig) { rig.group.visible = !!showHand; if (showHand) placeHand(o, dt); else Uf.uPress.value *= Math.exp(-dt * 8); }
+  animate(dt, Object.assign({ hx: HANDS[0].P.x }, o.cat));
+  HANDS.forEach((H, i) => {
+    const hs = o.hands && o.hands[i], show = H.rig && hs && hs.vis > 0.01;
+    if (H.rig) H.rig.group.visible = !!show;
+    if (show) placeHand(hs, H, i, dt, o.t);
+    else { Uf.uPress.value[i] *= Math.exp(-dt * 8); if (H.pin) { H.pin = null; H.pinV.set(0, 0, 0); } }
+    pinchStep(H, i, dt);
+  });
+  groomRelax(dt);
   canvas.style.opacity = 1;
   renderer.render(scene, camera);
   return true;
@@ -549,14 +680,14 @@ function hide() { canvas.style.opacity = 0; }
 function thumb(i, w, h) {
   const out = document.createElement('canvas'); out.width = w; out.height = h;
   if (!bodySkin) return out;
-  const keep = breed, vis = rig ? rig.group.visible : false, pr = renderer.getPixelRatio(), size = renderer.getSize(new THREE.Vector2());
-  applyBreed(i); if (rig) rig.group.visible = false;
-  const s = catGroup.scale.clone(); catGroup.scale.set(1, 1, 1); Uf.uPress.value = 0;
+  const keep = breed, vis = HANDS.map(H => H.rig && H.rig.group.visible), pr = renderer.getPixelRatio(), size = renderer.getSize(new THREE.Vector2());
+  applyBreed(i); HANDS.forEach(H => H.rig && (H.rig.group.visible = false));
+  const s = catGroup.scale.clone(); catGroup.scale.set(1, 1, 1);
   renderer.setPixelRatio(1); renderer.setSize(w, h, false);
   setView(w, h, 1, w / 2, h * 0.84, h * 1.55);
   renderer.render(scene, camera);
   out.getContext('2d').drawImage(canvas, 0, 0, w, h);
-  applyBreed(keep); catGroup.scale.copy(s); if (rig) rig.group.visible = vis;
+  applyBreed(keep); catGroup.scale.copy(s); HANDS.forEach((H, k) => H.rig && (H.rig.group.visible = vis[k]));
   renderer.setPixelRatio(pr); renderer.setSize(size.x, size.y, false);
   if (last) { setView(last.W, last.H, last.dpr, last.ax, last.ay, last.k); renderer.render(scene, camera); }
   return out;
@@ -564,6 +695,6 @@ function thumb(i, w, h) {
 
 const api = window.World3D = { catReady: false, handReady: false, render, hide, hit, thumb, UNIT };
 try {
-  buildCat(true); applyBreed(0); breed = -1; animate(0.016, { content: 0, mood: 0.5, sleep: 0, earSnd: 0, hx: 0 });
+  buildCat(true); applyBreed(0); breed = -1; animate(0.016, { content: 0, mood: 0.5, sleep: 0, hx: 0 });
   api.catReady = true;
 } catch (e) { console.warn('3D 고양이 생성 실패 → 2D', e); }
