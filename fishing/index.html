@@ -14,8 +14,9 @@
 <canvas id="fx"></canvas>
 
 <div id="hud">
-  <div class="pill" id="hud-left"><div class="lbl">점수</div><div id="h-score">0</div><div class="sub" id="h-count">0마리</div></div>
-  <div class="pill" id="hud-timer"><div id="h-time">1:00</div></div>
+  <div class="pill" id="hud-left"><div class="lbl">점수</div><div id="h-score">0</div>
+    <div class="sub"><svg class="ico" viewBox="0 0 32 16" aria-hidden="true"><path d="M2 8c5-6 13-7 20-2l7-4-2 6 2 6-7-4c-7 5-15 4-20-2z" fill="currentColor"/><circle cx="8" cy="7" r="1.2" fill="#0c1613"/></svg><span id="h-count">0마리</span></div></div>
+  <div class="pill" id="hud-timer"><svg class="ico clock" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="9" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 8v5l3 2M9 2h6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><div id="h-time">1:00</div></div>
   <div class="pill" id="hud-right"><div class="lbl">자리</div><div id="h-slots"><i></i><i></i><i></i><i></i></div></div>
   <div id="reel">
     <div class="reel-top"><span>릴 회전 속도</span><span id="reel-val">0.0 바퀴/초</span></div>
@@ -88,6 +89,7 @@
 
 <section class="screen" id="scr-result">
   <h2>시간 종료</h2>
+  <canvas id="parade"></canvas>
   <div class="panel result">
     <div class="rs"><span>점수</span><b id="r-score">0</b></div>
     <div class="rs"><span>잡은 수</span><b id="r-count">0</b></div>

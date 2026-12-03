@@ -1,5 +1,6 @@
 'use strict';
-// WebGL 물 렌더러: 흐르는 물결, 굴절, 물속 빛무늬(커스틱), 흡수, 거품, 반사, 나뭇잎 그늘
+// WebGL 물 렌더러 (비스듬히 내려다보는 카메라)
+// 화면 픽셀마다 카메라 광선을 물 높이(Z=0)와 만나게 해서 계곡 바닥, 물결, 굴절, 빛무늬, 반사를 그린다.
 window.FG = window.FG || {};
 (() => {
 const FG = window.FG;
@@ -7,8 +8,9 @@ const VS = `attribute vec2 p; varying vec2 vUv;
 void main(){ vUv = vec2(p.x*0.5+0.5, 0.5-p.y*0.5); gl_Position = vec4(p, 0.0, 1.0); }`;
 const FS = `precision highp float;
 varying vec2 vUv;
-uniform sampler2D uBed, uDepth, uShadow;
-uniform float uT, uA, uDim;
+uniform sampler2D uBed, uDepth, uShadow, uBack;
+uniform float uT, uA, uDim, uWW, uFn, uBackH, uWallY;
+uniform vec3 uCam, uFw, uUp;
 uniform vec4 uRip[12];
 
 float h21(vec2 p){ vec3 p3 = fract(vec3(p.xyx)*0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y)*p3.z); }
@@ -16,74 +18,96 @@ float vn(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f*f*(3.0-2.0*f);
   return mix(mix(h21(i), h21(i+vec2(1.,0.)), u.x), mix(h21(i+vec2(0.,1.)), h21(i+vec2(1.,1.)), u.x), u.y); }
 float fbm3(vec2 p){ float s = 0.5*vn(p); p = p*2.07 + vec2(3.1,7.7); s += 0.25*vn(p); p = p*2.03 + vec2(5.3,1.9); s += 0.125*vn(p); return s/0.875; }
 float fbm2(vec2 p){ float s = 0.6*vn(p); p = p*2.11 + vec2(1.3,4.7); s += 0.4*vn(p); return s; }
+vec2 toT(vec2 w){ return vec2(w.x/uWW, w.y); }
 
-// 흐름 맵(두 단계 교차)으로 늘어남 없이 물결을 하류(+x)로 흘려보냄
-float surf(vec2 p, float spd){
+// 흐름 맵(두 단계 교차): 늘어남 없이 물결을 하류(+X)로 흘려보냄
+float surf(vec2 p, float spd, float lod){
   float cyc = uT*0.15;
   float p0 = fract(cyc), p1 = fract(cyc + 0.5);
   float w = abs(1.0 - 2.0*p0);
   float L = 6.6667;
-  vec2 q = vec2(p.x*uA*7.0, p.y*17.0);
+  vec2 q = vec2(p.x*7.0, p.y*17.0);
   float a = fbm3(q - vec2(spd*L*p0, 0.0));
   float b = fbm3(q + vec2(17.3, 9.1) - vec2(spd*L*p1, 0.0));
   float h = mix(a, b, w);
-  vec2 q2 = vec2(p.x*uA*19.0, p.y*44.0);
-  float c = fbm2(q2 - vec2(spd*2.7*L*p0, 0.0));
-  float d = fbm2(q2 + vec2(4.7, 2.2) - vec2(spd*2.7*L*p1, 0.0));
-  return h + 0.45*mix(c, d, w);
+  if (lod > 0.01) {
+    vec2 q2 = vec2(p.x*19.0, p.y*44.0);
+    float c = fbm2(q2 - vec2(spd*2.7*L*p0, 0.0));
+    float d = fbm2(q2 + vec2(4.7, 2.2) - vec2(spd*2.7*L*p1, 0.0));
+    h += 0.45*lod*mix(c, d, w);
+  }
+  return h;
 }
 float ripples(vec2 p){
   float h = 0.0;
   for (int i = 0; i < 12; i++){
     vec4 r = uRip[i];
     if (r.w <= 0.0) continue;
-    float d = length((p - r.xy)*vec2(uA, 1.0));
-    float x = d - (0.012 + r.z*0.11);
+    float x = length(p - r.xy) - (0.012 + r.z*0.11);
     h += r.w * sin(x*230.0) * exp(-x*x*1100.0) * exp(-r.z*1.7);
   }
   return h;
 }
-float caustics(vec2 uv){
-  vec2 q = uv*vec2(uA, 1.0)*15.0;
+float caustics(vec2 w){
+  vec2 q = w*15.0;
   float t = mod(uT, 600.0)*0.7;
-  vec2 w = vec2(vn(q*0.6 + vec2(t*0.35, 0.0)), vn(q*0.6 + vec2(4.1, t*0.3)));
-  q += (w - 0.5)*1.8 - vec2(t*0.45, 0.0);
+  vec2 o = vec2(vn(q*0.6 + vec2(t*0.35, 0.0)), vn(q*0.6 + vec2(4.1, t*0.3)));
+  q += (o - 0.5)*1.8 - vec2(t*0.45, 0.0);
   float a = 1.0 - abs(vn(q + vec2(0.0, t*0.2))*2.0 - 1.0);
   float b = 1.0 - abs(vn(q*1.37 + vec2(-t*0.3, t*0.35) + 7.3)*2.0 - 1.0);
   return pow(a, 7.0)*0.45 + pow(b, 7.0)*0.45 + pow(a*b, 4.0)*1.3;
 }
+// 반사: 반사된 광선이 건너편 숲(세로 벽)에 닿는 곳을 화면으로 되돌려 배경을 읽는다
+vec3 reflCol(vec3 P, vec3 Rf){
+  vec3 over = mix(vec3(0.07, 0.10, 0.07), vec3(0.55, 0.64, 0.62), smoothstep(0.62, 0.9, vn(vec2(Rf.x*5.0 + 3.0, Rf.y*5.0))));
+  if (Rf.y > -0.03) return over;
+  vec3 Q = P + Rf*((uWallY - P.y)/Rf.y);
+  vec3 d = Q - uCam;
+  float zc = dot(d, uFw), yc = dot(d, uUp);
+  vec2 s = vec2(0.5 + d.x*uFn/(zc*uA), 0.5 - yc*uFn/zc);
+  if (s.y < 0.0) return over;
+  vec4 b = texture2D(uBack, vec2(clamp(s.x, 0.0, 1.0), clamp(s.y/uBackH, 0.0, 1.0)));
+  vec3 c = mix(vec3(0.16, 0.18, 0.12), b.rgb, b.a);
+  return mix(c, over, smoothstep(0.07, 0.0, s.y));
+}
 void main(){
   vec2 uv = vUv;
-  vec4 D = texture2D(uDepth, uv);
+  vec3 ray = normalize(uFw + vec3((uv.x - 0.5)*uA/uFn, 0.0, 0.0) + uUp*((0.5 - uv.y)/uFn));
+  float t = -uCam.z/min(ray.z, -0.001);
+  vec3 P = uCam + ray*t;
+  vec2 wp = P.xy;
+  vec2 tuv = toT(vec2(wp.x, clamp(wp.y, 0.0, 1.0)));
+  vec4 D = texture2D(uDepth, tuv);
   float dep = (D.r - 0.25)/0.75;
-  float water = smoothstep(0.0, 0.035, dep);
+  float water = smoothstep(0.0, 0.035, dep)*step(0.0, wp.y);
   float spd = (0.05 + 0.08*(1.0 - smoothstep(0.0, 0.6, dep)))*7.0;
-  vec2 e = vec2(1.0/900.0, 0.0);
-  float h0 = surf(uv, spd) + ripples(uv);
-  float hx = surf(uv + e.xy, spd) + ripples(uv + e.xy);
-  float hy = surf(uv + e.yx, spd) + ripples(uv + e.yx);
-  float amp = mix(0.45, 1.15, smoothstep(0.6, 0.0, dep)) * water;
-  vec3 n = normalize(vec3(-(hx - h0)*24.0*amp, -(hy - h0)*24.0*amp, 1.0));
+  float lod = smoothstep(1.45, 0.75, t);
+  float e = 0.0012 + t*0.0006;
+  float h0 = surf(wp, spd, lod) + ripples(wp);
+  float hx = surf(wp + vec2(e, 0.0), spd, lod) + ripples(wp + vec2(e, 0.0));
+  float hy = surf(wp + vec2(0.0, e), spd, lod) + ripples(wp + vec2(0.0, e));
+  float amp = mix(0.35, 0.85, smoothstep(0.6, 0.0, dep))*water*0.028/e;
+  vec3 n = normalize(vec3(-(hx - h0)*amp, -(hy - h0)*amp, 1.0));
 
   vec2 refr = n.xy*(0.004 + max(dep, 0.0)*0.02)*water;
-  vec3 bed = texture2D(uBed, uv + refr).rgb;
-  float body = texture2D(uShadow, uv + refr*1.3).a;
-  vec2 so = vec2(0.005, 0.009)*(0.4 + max(dep, 0.0)*2.2);
+  vec3 bed = texture2D(uBed, toT(vec2(wp.x, max(wp.y, 0.0)) + refr)).rgb;
+  float body = texture2D(uShadow, toT(wp + refr*1.3)).a;
+  vec2 sp = wp + refr - vec2(0.004, 0.01)*(0.4 + max(dep, 0.0)*2.2);
   float br = 0.002 + max(dep, 0.0)*0.006;
-  vec2 sp = uv + refr + so;
-  float cs = texture2D(uShadow, sp).a*0.4
-    + texture2D(uShadow, sp + vec2(br, 0.0)).a*0.15 + texture2D(uShadow, sp - vec2(br, 0.0)).a*0.15
-    + texture2D(uShadow, sp + vec2(0.0, br)).a*0.15 + texture2D(uShadow, sp - vec2(0.0, br)).a*0.15;
+  float cs = texture2D(uShadow, toT(sp)).a*0.4
+    + texture2D(uShadow, toT(sp + vec2(br, 0.0))).a*0.15 + texture2D(uShadow, toT(sp - vec2(br, 0.0))).a*0.15
+    + texture2D(uShadow, toT(sp + vec2(0.0, br))).a*0.15 + texture2D(uShadow, toT(sp - vec2(0.0, br))).a*0.15;
   bed *= 1.0 - cs*0.5*water;
 
-  float canopy = smoothstep(0.28, 0.72, fbm3(uv*vec2(uA, 1.0)*2.4 + vec2(uT*0.012, sin(uT*0.21)*0.04)));
-  canopy = mix(canopy, 0.35, smoothstep(0.2, 0.0, uv.y)*0.6);
+  float canopy = smoothstep(0.28, 0.72, fbm3(wp*2.4 + vec2(uT*0.012, sin(uT*0.21)*0.04)));
+  canopy = mix(canopy, 0.3, smoothstep(0.25, 0.0, wp.y)*0.6);
   float light = mix(0.6, 1.12, canopy);
-  float cau = caustics(uv + refr*0.6);
-  bed *= 1.0 + cau*0.7*water*(1.0 - smoothstep(0.1, 0.9, dep)*0.75)*(0.35 + 0.65*canopy);
+  float cau = caustics(wp + refr*0.6);
+  bed *= 1.0 + cau*0.7*water*(1.0 - smoothstep(0.1, 0.9, dep)*0.75)*(0.35 + 0.65*canopy)*mix(0.4, 1.0, lod);
 
-  vec3 ab = exp(-max(dep, 0.0)*vec3(3.0, 1.35, 1.25)*1.45);
-  vec3 deepC = vec3(0.025, 0.1, 0.09);
+  float cosV = -ray.z;
+  vec3 ab = exp(-max(dep, 0.0)*vec3(3.0, 1.3, 1.65)*1.45*mix(1.0, 2.2, 1.0 - cosV));
+  vec3 deepC = vec3(0.03, 0.085, 0.065);
   vec3 col = mix(bed, bed*ab + deepC*(1.0 - ab), water);
   col = mix(col, col*0.1 + deepC*0.1, clamp(body*0.95, 0.0, 1.0)*water);
 
@@ -91,18 +115,28 @@ void main(){
   col *= 1.0 - 0.32*wet;
   col *= light;
 
-  float fn = fbm3(vec2(uv.x*uA*15.0 - mod(uT, 600.0)*2.3, uv.y*58.0));
-  float fn2 = vn(vec2(uv.x*uA*60.0 - mod(uT, 600.0)*6.0, uv.y*160.0));
+  float fn = fbm3(vec2(wp.x*15.0 - mod(uT, 600.0)*2.3, wp.y*58.0));
+  float fn2 = vn(vec2(wp.x*60.0 - mod(uT, 600.0)*6.0, wp.y*160.0))*lod;
   float foam = smoothstep(0.5, 0.95, D.g*(0.45 + 0.8*fn) + fn2*0.18*D.g)*water;
   col = mix(col, vec3(0.88, 0.93, 0.92)*mix(0.7, 1.0, canopy), foam*0.55);
 
-  vec3 sky = vec3(0.72, 0.84, 0.88);
-  float fres = 0.02 + 0.4*pow(1.0 - n.z, 1.4);
-  col = mix(col, sky*light, fres*water);
-  vec3 Lv = normalize(vec3(-0.35, -0.55, 0.76));
-  vec3 Hv = normalize(Lv + vec3(0.0, 0.0, 1.0));
-  float nh = max(dot(n, Hv), 0.0);
-  col += vec3(1.0, 0.97, 0.9)*(pow(nh, 300.0)*1.5 + pow(nh, 40.0)*0.06)*water*smoothstep(0.4, 0.9, canopy);
+  // 프레넬 반사 (멀리 볼수록 숲이 비침)
+  vec3 V = -ray;
+  float cosI = clamp(dot(n, V), 0.0, 1.0);
+  float F = 0.02 + 0.98*pow(1.0 - cosI, 5.0);
+  col = mix(col, reflCol(P, reflect(ray, n))*mix(0.85, 1.05, canopy), clamp(F*1.7, 0.0, 0.85)*water*(1.0 - foam*0.5));
+  vec3 Lv = normalize(vec3(-0.3, -0.75, 0.85));
+  float nh = max(dot(n, normalize(Lv + V)), 0.0);
+  col += vec3(1.0, 0.97, 0.9)*(pow(nh, 400.0)*0.9 + pow(nh, 40.0)*0.03)*water*smoothstep(0.4, 0.9, canopy);
+
+  // 먼 곳은 살짝 뿌옇게
+  col = mix(col, vec3(0.42, 0.5, 0.45), smoothstep(0.9, 1.7, t)*0.18);
+
+  // 화면 위쪽: 건너편 숲
+  if (uv.y < uBackH) {
+    vec4 bk = texture2D(uBack, vec2(uv.x, uv.y/uBackH));
+    col = mix(col, bk.rgb, bk.a);
+  }
 
   col = clamp(col, 0.0, 1.0);
   col = col*col*(3.0 - 2.0*col)*0.25 + col*0.75;
@@ -113,7 +147,7 @@ void main(){
   gl_FragColor = vec4(col, 1.0);
 }`;
 
-const R = { ok: false, gl: null, canvas: null, scale: 1 };
+const R = { ok: false, gl: null, canvas: null, scale: 1, cam: null };
 function tex(gl) {
   const t = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, t);
@@ -123,6 +157,7 @@ function tex(gl) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   return t;
 }
+const NAMES = ['uBed', 'uDepth', 'uShadow', 'uBack', 'uT', 'uA', 'uDim', 'uRip', 'uWW', 'uFn', 'uBackH', 'uWallY', 'uCam', 'uFw', 'uUp'];
 R.init = function (canvas) {
   R.canvas = canvas;
   let gl = null;
@@ -142,10 +177,11 @@ R.init = function (canvas) {
     const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
     const loc = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-    R.u = {}; for (const n of ['uBed', 'uDepth', 'uShadow', 'uT', 'uA', 'uDim', 'uRip']) R.u[n] = gl.getUniformLocation(pr, n);
-    R.tBed = tex(gl); R.tDepth = tex(gl); R.tShadow = tex(gl);
-    gl.uniform1i(R.u.uBed, 0); gl.uniform1i(R.u.uDepth, 1); gl.uniform1i(R.u.uShadow, 2);
+    R.u = {}; for (const n of NAMES) R.u[n] = gl.getUniformLocation(pr, n);
+    R.tBed = tex(gl); R.tDepth = tex(gl); R.tShadow = tex(gl); R.tBack = tex(gl);
+    gl.uniform1i(R.u.uBed, 0); gl.uniform1i(R.u.uDepth, 1); gl.uniform1i(R.u.uShadow, 2); gl.uniform1i(R.u.uBack, 3);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    R.aniso = gl.getExtension('EXT_texture_filter_anisotropic') || gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic');
     R.gl = gl; R.ok = true; R.rip = new Float32Array(48);
   } catch (e) {
     console.warn('WebGL 셰이더 실패, 2D로 대체', e);
@@ -154,19 +190,45 @@ R.init = function (canvas) {
   }
   return R.ok;
 };
-R.setTextures = function (bed, depth) {
-  R.bed = bed; R.depth = depth;
-  if (!R.ok) return;
+// 2의 거듭제곱 크기로 복사 (밉맵을 써서 먼 바닥이 지글거리지 않게)
+function pot(src, w, h) {
+  if (src.width === w && src.height === h) return src;
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, w, h);
+  return c;
+}
+function upload(unit, t, img, mip) {
   const gl = R.gl;
-  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, R.tBed); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bed);
-  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, R.tDepth); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, depth);
+  gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+  if (mip) {
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    if (R.aniso) gl.texParameterf(gl.TEXTURE_2D, R.aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(R.aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+  }
+}
+R.setTextures = function (bed, depth, back) {
+  R.bed = bed; R.depth = depth; R.back = back; R.base2d = null;
+  if (!R.ok) return;
+  upload(0, R.tBed, pot(bed, 2048, 1024), true);
+  upload(1, R.tDepth, pot(depth, 512, 256), true);
+  upload(3, R.tBack, back, false);
+};
+// cam: { pos:[x,y,z], fw:[...], up:[...], fn, ww, wallY, backH }
+R.setCamera = function (cam) {
+  R.cam = cam; R.base2d = null;
+  if (!R.ok) return;
+  const gl = R.gl, u = R.u;
+  gl.uniform3fv(u.uCam, cam.pos); gl.uniform3fv(u.uFw, cam.fw); gl.uniform3fv(u.uUp, cam.up);
+  gl.uniform1f(u.uFn, cam.fn); gl.uniform1f(u.uWW, cam.ww); gl.uniform1f(u.uWallY, cam.wallY); gl.uniform1f(u.uBackH, cam.backH);
 };
 R.resize = function (w, h, scale) {
   R.scale = scale;
   R.canvas.width = Math.max(2, Math.round(w * scale)); R.canvas.height = Math.max(2, Math.round(h * scale));
   if (R.ok) R.gl.viewport(0, 0, R.canvas.width, R.canvas.height);
+  R.base2d = null;
 };
-// ripples: [{x,y(uv), age, amp}]
+// ripples: [{X, Y(세계 좌표), age, amp}]
 R.render = function (t, aspect, shadowCanvas, ripples, dim) {
   if (!R.ok) return R.render2d(shadowCanvas, dim);
   const gl = R.gl;
@@ -175,30 +237,51 @@ R.render = function (t, aspect, shadowCanvas, ripples, dim) {
   R.rip.fill(0);
   for (let i = 0; i < Math.min(12, ripples.length); i++) {
     const r = ripples[ripples.length - 1 - i];
-    R.rip[i * 4] = r.u; R.rip[i * 4 + 1] = r.v; R.rip[i * 4 + 2] = r.age; R.rip[i * 4 + 3] = r.amp;
+    R.rip[i * 4] = r.X; R.rip[i * 4 + 1] = r.Y; R.rip[i * 4 + 2] = r.age; R.rip[i * 4 + 3] = r.amp;
   }
   gl.uniform4fv(R.u.uRip, R.rip);
   gl.uniform1f(R.u.uT, t); gl.uniform1f(R.u.uA, aspect); gl.uniform1f(R.u.uDim, dim);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 };
-// WebGL이 없을 때: 텍스처 + 단순한 물 색
+
+// ---------- WebGL이 없을 때: 바닥 그림을 줄마다 원근으로 늘려 붙임 ----------
+function rowWorldY(v) {
+  const c = R.cam, A = R.canvas.width / R.canvas.height, b = (0.5 - v) / c.fn;
+  const ry = c.fw[1] + c.up[1] * b, rz = c.fw[2] + c.up[2] * b;
+  if (rz >= -1e-4) return null;
+  const t = -c.pos[2] / rz, zc = 1; // 광선 길이는 정규화하지 않아도 평면 교점은 같다
+  return { Y: c.pos[1] + ry * t, half: 0.5 * A / c.fn * t * zc };
+}
+function warp(g, src, w, h, step) {
+  const c = R.cam;
+  for (let y = 0; y < h; y += step) {
+    const r = rowWorldY((y + step / 2) / h); if (!r || r.Y < 0 || r.Y > 1) continue;
+    const xl = c.pos[0] - r.half, xr = c.pos[0] + r.half;
+    g.drawImage(src, xl / c.ww * src.width, r.Y * src.height, (xr - xl) / c.ww * src.width, 1, 0, y, w, step);
+  }
+}
 R.render2d = function (shadowCanvas, dim) {
-  const g = R.ctx2d; if (!g || !R.bed) return;
+  const g = R.ctx2d; if (!g || !R.bed || !R.cam) return;
   const w = R.canvas.width, h = R.canvas.height;
   if (!R.base2d) {
-    const c = document.createElement('canvas'); c.width = R.depth.width; c.height = R.depth.height;
-    const cg = c.getContext('2d'); cg.drawImage(R.depth, 0, 0);
-    const id = cg.getImageData(0, 0, c.width, c.height);
+    const tint = document.createElement('canvas'); tint.width = R.depth.width; tint.height = R.depth.height;
+    const tg = tint.getContext('2d'); tg.drawImage(R.depth, 0, 0);
+    const id = tg.getImageData(0, 0, tint.width, tint.height);
     for (let i = 0; i < id.data.length; i += 4) {
       const d = (id.data[i] / 255 - 0.25) / 0.75;
       id.data[i] = 8; id.data[i + 1] = 40; id.data[i + 2] = 38; id.data[i + 3] = d > 0 ? Math.min(220, 60 + d * 220) : 0;
     }
-    cg.putImageData(id, 0, 0);
+    tg.putImageData(id, 0, 0);
+    const flat = document.createElement('canvas'); flat.width = R.bed.width; flat.height = R.bed.height;
+    const fg = flat.getContext('2d'); fg.drawImage(R.bed, 0, 0); fg.drawImage(tint, 0, 0, flat.width, flat.height);
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const cg = c.getContext('2d'); cg.fillStyle = '#1c2418'; cg.fillRect(0, 0, w, h);
+    warp(cg, flat, w, h, 1);
+    cg.drawImage(R.back, 0, 0, w, h * R.cam.backH);
     R.base2d = c;
   }
-  g.drawImage(R.bed, 0, 0, w, h);
-  g.drawImage(R.base2d, 0, 0, w, h);
-  g.globalAlpha = 0.8; g.drawImage(shadowCanvas, 0, 0, w, h); g.globalAlpha = 1;
+  g.drawImage(R.base2d, 0, 0);
+  g.globalAlpha = 0.8; warp(g, shadowCanvas, w, h, 2); g.globalAlpha = 1;
   if (dim > 0) { g.fillStyle = `rgba(0,0,0,${dim * 0.45})`; g.fillRect(0, 0, w, h); }
 };
 R.invalidate2d = () => { R.base2d = null; };

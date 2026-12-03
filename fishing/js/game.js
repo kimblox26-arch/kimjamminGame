@@ -23,12 +23,31 @@ const R = FG.GLR;
 R.init($('gl'));
 const fxc = $('fx'), fx = fxc.getContext('2d');
 const shc = document.createElement('canvas'), shx = shc.getContext('2d');
-let W = 0, H = 0, DPR = 1, A = 1.6, K = 1, quality = 1;
+let W = 0, H = 0, DPR = 1, K = 1, quality = 1;
+const A = FG.WW; // 세계: X 0..A (하류 방향), Y 0..1 (먼 쪽 → 가까운 쪽), Z 위
 const dep = (X, Y) => FG.depthAt(X / A, Y);
 const flow = (X, Y) => FG.flowAt(X / A, Y);
-const SLOTS = [0.13, 0.37, 0.61, 0.85];
-const TIP_Y = 0.70, ENTRY_Y = 0.715, STEP = 0.007, FISH_N = 14;
+const SLOTS = [-0.33, -0.11, 0.11, 0.33].map(v => A / 2 + v);
+const TIP_Y = 0.73, TIP_Z = 0.13, ENTRY_Y = 0.72, STEP = 0.007, FISH_N = 14;
 const glScale = () => Math.min(DPR, 1.25) * quality;
+
+// ---------- 카메라 (물가에 서서 비스듬히 내려다봄) ----------
+const CAM = { X: A / 2, Y: 1.2, Z: 0.55, pitch: 38 * Math.PI / 180, fov: 50 * Math.PI / 180 };
+CAM.fw = [0, -Math.cos(CAM.pitch), -Math.sin(CAM.pitch)];
+CAM.up = [0, -Math.sin(CAM.pitch), Math.cos(CAM.pitch)];
+CAM.fn = 0.5 / Math.tan(CAM.fov / 2);
+// 세계 좌표 → 화면 (CSS 픽셀). s = 그 자리에서 세계 1단위의 픽셀 수
+function project(X, Y, Z = 0) {
+  const dx = X - CAM.X, dy = Y - CAM.Y, dz = Z - CAM.Z;
+  const zc = Math.max(0.05, dy * CAM.fw[1] + dz * CAM.fw[2]), yc = dy * CAM.up[1] + dz * CAM.up[2];
+  const s = CAM.fn * H / zc;
+  return { x: W / 2 + dx * s, y: H / 2 - yc * s, s };
+}
+// 물 위 한 점에서 바닥면이 세로로 눌려 보이는 비율
+const squash = Y => { const dy = CAM.Y - Y; return CAM.Z / Math.hypot(dy, CAM.Z); };
+const onScreen = (X, Y, m = 0) => { const p = project(X, Y); return p.x > m && p.x < W - m && p.y > m && p.y < H - m; };
+const SUN = [0.35, 0.88];
+const FS = 1.35; // 물고기를 조금 크게 보이게 // 높이 Z인 물체의 그림자가 땅에서 밀리는 방향 (Z당)
 
 // ---------- 상태 ----------
 const G = {
@@ -216,7 +235,7 @@ function rumble(strong, weak, ms) {
 function randWater(dmin, dmax, near, rad = 0.4) {
   for (let i = 0; i < 80; i++) {
     const X = near ? near.X + rand(-rad, rad) : rand(0.03, A - 0.03), Y = near ? near.Y + rand(-rad * 0.6, rad * 0.6) : rand(0.12, 0.78);
-    if (X < 0.03 || X > A - 0.03) continue;
+    if (X < 0.03 || X > A - 0.03 || !onScreen(X, Y, 20)) continue;
     const d = dep(X, Y); if (d >= dmin && d <= dmax) return { X, Y };
   }
   return null;
@@ -265,12 +284,11 @@ function initWorld() {
   for (let i = 0; i < 80; i++) { const s = newSpeck(); s.t = rand(0, s.life); G.specks.push(s); }
   G.interested = null;
 }
-function addRipple(X, Y, amp) { G.ripples.push({ X, Y, age: 0, amp }); if (G.ripples.length > 24) G.ripples.shift(); }
-function splash(X, Y, n, pow = 1) {
-  const x = X * H, y = Y * H;
+function addRipple(X, Y, amp) { G.ripples.push({ X, Y, age: 0, amp: amp * 0.75 }); if (G.ripples.length > 24) G.ripples.shift(); }
+function splash(X, Y, n, pow = 1, Z = 0) {
   for (let i = 0; i < n; i++) {
-    const a = rand(0, TAU), s = rand(20, 90) * pow * K;
-    G.parts.push({ x, y, z: 0, vx: Math.cos(a) * s, vy: Math.sin(a) * s * 0.7, vz: rand(80, 260) * pow * K, r: rand(1, 2.6) * K * (0.7 + pow * 0.3), t: 0, life: 2 });
+    const a = rand(0, TAU), s = rand(0.025, 0.11) * pow;
+    G.parts.push({ X, Y, Z, vX: Math.cos(a) * s, vY: Math.sin(a) * s, vZ: rand(0.1, 0.32) * pow, r: rand(0.0013, 0.0033) * (0.7 + pow * 0.3), t: 0, life: 2 });
   }
 }
 function pickTarget(f) {
@@ -285,7 +303,7 @@ function updateFish(f, dt) {
   const fl = flow(f.X, f.Y);
   const B = G.bob;
   if (f.st === 'nibble' || f.st === 'bite') {
-    const off = f.len / 800 * 0.42;
+    const off = f.len / 800 * FS * 0.42;
     const tx = B.X + Math.cos(f.appA) * off, ty = B.Y + Math.sin(f.appA) * off;
     f.X += (tx - f.X) * Math.min(1, dt * 5); f.Y += (ty - f.Y) * Math.min(1, dt * 5);
     f.a += angDiff(Math.atan2(B.Y - f.Y, B.X - f.X), f.a) * Math.min(1, dt * 6);
@@ -303,7 +321,7 @@ function updateFish(f, dt) {
     if (Math.hypot(dx, dy) < 0.03) { f.st = 'hold'; f.timer = rand(1.5, 6); }
     if (f.p < 0.45 && Math.random() < dt * 0.3) { f.dart = 0.3; desired += rand(-1, 1); }
   } else if (f.st === 'interest') {
-    const off = f.len / 800 * 0.5;
+    const off = f.len / 800 * FS * 0.5;
     const tx = B.X + Math.cos(f.appA) * off, ty = B.Y + Math.sin(f.appA) * off;
     const dx = tx - f.X, dy = ty - f.Y, d = Math.hypot(dx, dy);
     desired = Math.atan2(dy, dx); spd = lerp(0.05, 0.11, Math.min(1, d * 8)) + fl;
@@ -348,13 +366,13 @@ function updateWorld(dt) {
   }
   for (let i = G.parts.length - 1; i >= 0; i--) {
     const p = G.parts[i]; p.t += dt;
-    p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.vz -= 900 * K * dt;
-    if (p.z < 0 || p.t > p.life) G.parts.splice(i, 1);
+    p.X += p.vX * dt; p.Y += p.vY * dt; p.Z += p.vZ * dt; p.vZ -= 1.1 * dt;
+    if (p.Z < 0 || p.t > p.life) G.parts.splice(i, 1);
   }
 }
 
 // ---------- 낚싯대 ----------
-const tipPos = () => ({ X: G.rodX, Y: TIP_Y + G.tipBack });
+const tipPos = () => ({ X: G.rodX, Y: TIP_Y + G.tipBack, Z: TIP_Z + G.tipBack * 0.6 });
 const entry = () => ({ X: G.rodX, Y: ENTRY_Y });
 
 // ---------- 게임 진행 ----------
@@ -362,7 +380,7 @@ function setState(s) { G.state = s; G.stateT = 0; }
 function startGame() {
   hideCard(true);
   G.mode = 'play'; G.paused = false; G.score = 0; G.catches = []; G.timeLeft = timeLimit(); G.lastBeep = 99;
-  G.slot = 0; G.rodX = SLOTS[0] * A; G.tipBack = 0; G.tipVel = 0;
+  G.slot = 0; G.rodX = SLOTS[0]; G.tipBack = 0; G.tipVel = 0;
   G.bob.show = false; G.fight = null; G.lift = null;
   if (G.interested) { G.interested.st = 'hold'; G.interested = null; }
   for (const f of G.fish) if (f.st === 'hooked') f.st = 'hold';
@@ -402,6 +420,7 @@ function endGame() {
     document.body.classList.remove('playing');
     G.mode = 'menu';
     UI.show('scr-result');
+    startParade(fishes);
   }, 1700);
 }
 
@@ -411,7 +430,7 @@ function cast() {
   const tx = tip.X + rand(-0.015, 0.015);
   let ty = Math.max(tip.Y - dist, 0.17);
   for (let i = 0; i < 60 && dep(tx, ty) < 0.04; i++) ty += 0.01;
-  G.cast = { x0: tip.X, y0: tip.Y, x1: tx, y1: Math.min(ty, ENTRY_Y), t: 0, dur: 0.45 + G.power * 0.45, peak: 0.05 + G.power * 0.12 };
+  G.cast = { x0: tip.X, y0: tip.Y, z0: tip.Z - 0.04, x1: tx, y1: Math.min(ty, ENTRY_Y), t: 0, dur: 0.45 + G.power * 0.45, peak: 0.08 + G.power * 0.16 };
   G.bob.show = true; G.bob.under = false; G.bob.dip = 0;
   G.tipVel = -2.6;
   setState('flying'); sfx.whoosh();
@@ -515,7 +534,7 @@ function update(dt) {
     case 'flying': {
       const c = G.cast; c.t += dt;
       const u = Math.min(1, c.t / c.dur);
-      B.X = lerp(c.x0, c.x1, u); B.Y = lerp(c.y0, c.y1, u); B.z = 4 * c.peak * u * (1 - u) + (1 - u) * 0.02;
+      B.X = lerp(c.x0, c.x1, u); B.Y = lerp(c.y0, c.y1, u); B.z = 4 * c.peak * u * (1 - u) + (1 - u) * c.z0;
       if (u >= 1) {
         B.z = 0; B.land = { X: B.X, Y: B.Y }; B.moveT = 0.5;
         addRipple(B.X, B.Y, 0.8); splash(B.X, B.Y, 8, 0.45); sfx.plop();
@@ -529,8 +548,8 @@ function update(dt) {
       const L = G.lift; L.t += dt;
       if (!L.shown && L.t >= 0.3) { L.shown = true; showCard(L.f, L.pts, L.boot); sfx.catch(!L.boot && (L.f.sp.rare || L.f.p > 0.75)); }
       if (L.t < 0.9 && Math.random() < dt * 30) {
-        const p = liftScreen(L);
-        G.parts.push({ x: p.x + rand(-6, 6) * K, y: p.y + rand(0, 10) * K, z: p.z * 0.6, vx: rand(-15, 15), vy: rand(-5, 5), vz: rand(-30, 10), r: rand(1, 2.2) * K, t: 0, life: 2 });
+        const p = liftPos(L), lw = L.f.len / 800;
+        G.parts.push({ X: p.X + rand(-0.15, 0.15) * lw, Y: p.Y, Z: p.Z - lw * rand(0.1, 0.6), vX: rand(-0.02, 0.02), vY: rand(-0.02, 0.02), vZ: rand(-0.04, 0.01), r: rand(0.0012, 0.0026), t: 0, life: 2 });
       }
       if (L.t > 3.3 || (L.t > 1.2 && inp.actPressed)) { hideCard(); G.lift = null; setState('ready'); }
       break;
@@ -543,7 +562,7 @@ function update(dt) {
   updateHud(false);
 }
 function updateRod(dt) {
-  const target = SLOTS[G.slot] * A;
+  const target = SLOTS[G.slot];
   G.rodX += (target - G.rodX) * Math.min(1, dt * 7);
   const tb = G.state === 'charging' ? G.power * 0.075 : 0;
   G.tipVel += (-(G.tipBack - tb) * 140 - G.tipVel * 11) * dt;
@@ -645,7 +664,7 @@ function updateFight(dt) {
 // ---------- 화면 그리기 ----------
 const dbg = $('dbg');
 function drawShadows() {
-  const s = shc.width / W, k = H * s, sc = H / 800 * s;
+  const k = shc.height, sc = k / 800 * FS;
   shx.setTransform(1, 0, 0, 1, 0, 0); shx.clearRect(0, 0, shc.width, shc.height);
   for (const b of G.boots) FG.drawFishShadow(shx, b.X * k, b.Y * k, b.a, b.len * sc, 0, 0, FG.BOOT);
   if (G.fight && G.fight.boot) { const f = G.fight.f; FG.drawFishShadow(shx, f.X * k, f.Y * k, f.a, f.len * sc, 0, 0, FG.BOOT); }
@@ -655,41 +674,46 @@ function drawShadows() {
   }
   shx.globalAlpha = 1;
 }
+const groundShadow = (X, Y, Z) => project(X + SUN[0] * Z, Y + SUN[1] * Z, 0);
+const rodBase = () => ({ X: G.rodX + 0.06, Y: 0.95, Z: 0.09 });
 function rodGeom() {
-  const tip = tipPos();
-  const T = { x: tip.X * H, y: tip.Y * H }, B = { x: (G.rodX + 0.05) * H, y: 1.06 * H };
+  const tw = tipPos(), bw = rodBase();
+  const tp = project(tw.X, tw.Y, tw.Z), bp = project(bw.X, bw.Y, bw.Z);
+  const T = { x: tp.x, y: tp.y }, B = { x: bp.x, y: bp.y };
   let bend = 0, toward = { x: 0, y: -1 };
   if (G.state === 'fight' && G.fight) {
-    const f = G.fight.f;
-    toward = { x: f.X * H - T.x, y: f.Y * H - T.y }; const l = Math.hypot(toward.x, toward.y) || 1; toward.x /= l; toward.y /= l;
+    const f = G.fight.f, fp = project(f.X, f.Y, 0);
+    toward = { x: fp.x - T.x, y: fp.y - T.y }; const l = Math.hypot(toward.x, toward.y) || 1; toward.x /= l; toward.y /= l;
     bend = 0.45 + 0.4 * clamp(inp.rate / 8 / (G.fight.req || 1), 0, 1.2);
   }
   const L = Math.hypot(T.x - B.x, T.y - B.y);
-  const Tb = { x: T.x + toward.x * bend * L * 0.06, y: T.y + toward.y * bend * L * 0.06 + bend * L * 0.03 };
-  const C = { x: lerp(B.x, T.x, 0.55) + toward.x * bend * L * 0.1, y: lerp(B.y, T.y, 0.55) + toward.y * bend * L * 0.05 };
-  return { B, C, T: Tb, L };
+  const Tb = { x: T.x + toward.x * bend * L * 0.06, y: T.y + toward.y * bend * L * 0.06 + bend * L * 0.05 };
+  const C = { x: lerp(B.x, T.x, 0.55) + toward.x * bend * L * 0.1 - L * 0.02, y: lerp(B.y, T.y, 0.55) + toward.y * bend * L * 0.05 };
+  return { B, C, T: Tb, L, tw, bw };
 }
 const qpt = (g, u) => ({ x: (1 - u) * (1 - u) * g.B.x + 2 * (1 - u) * u * g.C.x + u * u * g.T.x, y: (1 - u) * (1 - u) * g.B.y + 2 * (1 - u) * u * g.C.y + u * u * g.T.y });
+function drawRodShadow(g) {
+  fx.save();
+  if ('filter' in fx) fx.filter = `blur(${3 * K}px)`;
+  fx.strokeStyle = 'rgba(0,0,0,.3)'; fx.lineCap = 'round';
+  const N = 12; let prev = null;
+  for (let i = 0; i <= N; i++) {
+    const u = i / N, X = lerp(g.bw.X, g.tw.X, u), Y = lerp(g.bw.Y, g.tw.Y, u), Z = lerp(g.bw.Z, g.tw.Z, u);
+    const p = groundShadow(X, Y, Z);
+    if (prev) { fx.lineWidth = lerp(10, 2, u) * K; fx.beginPath(); fx.moveTo(prev.x, prev.y); fx.lineTo(p.x, p.y); fx.stroke(); }
+    prev = p;
+  }
+  fx.restore();
+}
 function drawRod() {
   const g = rodGeom(), N = 26;
   const pts = []; for (let i = 0; i <= N; i++) pts.push(qpt(g, i / N));
-  // 그림자 (끝으로 갈수록 높이 떠 있어서 멀리 떨어짐)
-  fx.save();
-  if ('filter' in fx) fx.filter = `blur(${3 * K}px)`;
-  fx.strokeStyle = 'rgba(0,0,0,.32)'; fx.lineCap = 'round';
-  for (let i = 0; i < N; i++) {
-    const u = i / N, o = (0.25 + u) * 0.05 * H;
-    fx.lineWidth = lerp(12, 2.5, u) * K;
-    fx.beginPath(); fx.moveTo(pts[i].x + o * 0.6, pts[i].y + o * 0.4); fx.lineTo(pts[i + 1].x + o * 0.6, pts[i + 1].y + o * 0.4); fx.stroke();
-  }
-  fx.restore();
   // 릴
-  const ru = 0.24, rp = qpt(g, ru), rp2 = qpt(g, ru + 0.02);
+  const ru = 0.2, rp = qpt(g, ru), rp2 = qpt(g, ru + 0.02);
   let ax = rp2.x - rp.x, ay = rp2.y - rp.y; const al = Math.hypot(ax, ay) || 1; ax /= al; ay /= al;
-  const nx = -ay, ny = ax;
   fx.save(); fx.translate(rp.x, rp.y); fx.rotate(Math.atan2(ay, ax));
   const sw = 34 * K, sh = 24 * K;
-  fx.fillStyle = 'rgba(0,0,0,.35)'; fx.beginPath(); fx.ellipse(6 * K, 10 * K, sw * 0.7, sh * 0.8, 0, 0, TAU); fx.fill();
+  fx.fillStyle = 'rgba(0,0,0,.3)'; fx.beginPath(); fx.ellipse(6 * K, 12 * K, sw * 0.7, sh * 0.8, 0, 0, TAU); fx.fill();
   const bg = fx.createLinearGradient(0, -sh, 0, sh); bg.addColorStop(0, '#5b6168'); bg.addColorStop(0.5, '#23272b'); bg.addColorStop(1, '#0e1012');
   fx.fillStyle = bg; fx.beginPath(); fx.ellipse(-2 * K, sh * 0.25, sw * 0.55, sh * 0.75, 0, 0, TAU); fx.fill();
   const sg = fx.createLinearGradient(0, -sh * 0.9, 0, sh * 0.2);
@@ -708,24 +732,23 @@ function drawRod() {
   fx.restore();
   // 손잡이(코르크)와 대
   fx.lineCap = 'round';
-  const wAt = u => u < 0.2 ? 20 * K : lerp(12, 3, (u - 0.2) / 0.8) * K;
+  const wAt = u => u < 0.16 ? 19 * K : lerp(12, 2.6, (u - 0.16) / 0.84) * K;
   for (let i = 0; i < N; i++) {
     const u = i / N, p = pts[i], q = pts[i + 1];
-    fx.strokeStyle = u < 0.2 ? '#9c7646' : '#14181b'; fx.lineWidth = wAt(u);
+    fx.strokeStyle = u < 0.16 ? '#9c7646' : '#14181b'; fx.lineWidth = wAt(u);
     fx.beginPath(); fx.moveTo(p.x, p.y); fx.lineTo(q.x, q.y); fx.stroke();
   }
   for (let i = 0; i < N; i++) {
     const u = i / N, p = pts[i], q = pts[i + 1], w = wAt(u), o = w * 0.22;
-    fx.strokeStyle = u < 0.2 ? 'rgba(236,206,150,.45)' : 'rgba(170,190,205,.5)'; fx.lineWidth = w * 0.25;
+    fx.strokeStyle = u < 0.16 ? 'rgba(236,206,150,.45)' : 'rgba(170,190,205,.5)'; fx.lineWidth = w * 0.25;
     fx.beginPath(); fx.moveTo(p.x - o, p.y - o * 0.3); fx.lineTo(q.x - o, q.y - o * 0.3); fx.stroke();
   }
-  for (let i = 0; i < 26; i++) { const u = (i * 0.618) % 1 * 0.2, p = qpt(g, u); fx.fillStyle = 'rgba(70,45,20,.55)'; fx.fillRect(p.x + ((i * 7) % 11 - 5) * K, p.y, 1.4 * K, 1.4 * K); }
+  for (let i = 0; i < 26; i++) { const u = (i * 0.618) % 1 * 0.16, p = qpt(g, u); fx.fillStyle = 'rgba(70,45,20,.55)'; fx.fillRect(p.x + ((i * 7) % 11 - 5) * K, p.y, 1.4 * K, 1.4 * K); }
   // 가이드(줄 고리)
-  for (const u of [0.42, 0.56, 0.68, 0.78, 0.86, 0.93, 0.995]) {
-    const p = qpt(g, u), r = lerp(7, 2.5, (u - 0.4) / 0.6) * K;
-    fx.strokeStyle = '#c9cdd1'; fx.lineWidth = Math.max(1, 1.6 * K);
-    fx.beginPath(); fx.arc(p.x - r * 0.9, p.y, r, 0, TAU); fx.stroke();
-    fx.fillStyle = '#7a8086'; fx.fillRect(p.x - r * 0.4, p.y - 1, r * 0.8, 2);
+  for (const u of [0.4, 0.55, 0.68, 0.78, 0.86, 0.93, 0.995]) {
+    const p = qpt(g, u), r = lerp(6, 2.2, (u - 0.4) / 0.6) * K;
+    fx.strokeStyle = '#c9cdd1'; fx.lineWidth = Math.max(1, 1.4 * K);
+    fx.beginPath(); fx.ellipse(p.x - r * 0.9, p.y, r, r * 0.8, 0, 0, TAU); fx.stroke();
   }
   return g;
 }
@@ -737,63 +760,95 @@ function lineColor() {
   }
   return 'white';
 }
-function drawLine(g) {
-  let end = null, bow = 0;
+const HANG = 0.055;
+function lineEnd() {
   const B = G.bob;
-  if (G.state === 'fight' && G.fight) { const f = G.fight.f; end = { x: f.X * H, y: f.Y * H }; }
-  else if (B.show) { end = { x: B.X * H, y: (B.Y - B.z * 0.9) * H }; bow = G.state === 'waiting' ? 1 : 0.2; }
-  else if (G.state === 'lifting' && G.lift) { const p = liftScreen(G.lift); end = { x: p.x, y: p.y - p.z }; }
-  else if (G.state === 'ready' || G.state === 'charging' || G.state === 'intro') {
-    end = { x: g.T.x + 2 * K, y: g.T.y + 26 * K };
-  }
-  if (!end) return;
-  const T = g.T;
-  const mx = (T.x + end.x) / 2 + bow * Math.min(60, Math.abs(end.y - T.y) * 0.12) * K, my = (T.y + end.y) / 2;
-  const col = lineColor();
+  if (G.state === 'fight' && G.fight) { const f = G.fight.f; return { X: f.X, Y: f.Y, Z: 0, sag: 0 }; }
+  if (B.show) return { X: B.X, Y: B.Y, Z: B.z + floatH(B), sag: G.state === 'waiting' ? 1 : 0.15 };
+  if (G.state === 'lifting' && G.lift) { const p = liftPos(G.lift); return { X: p.X, Y: p.Y, Z: p.Z, sag: 0 }; }
+  if (G.state === 'ready' || G.state === 'charging' || G.state === 'intro') { const t = tipPos(); return { X: t.X, Y: t.Y, Z: t.Z - HANG, sag: 0, hang: true }; }
+  return null;
+}
+function drawLine(g) {
+  const E = lineEnd(); if (!E) return;
+  const end = project(E.X, E.Y, E.Z), T = g.T;
+  const sag = E.sag * Math.min(40 * K, Math.hypot(end.x - T.x, end.y - T.y) * 0.1);
+  const mx = (T.x + end.x) / 2, my = (T.y + end.y) / 2 + sag;
+  // 물/땅 위 그림자
+  const ts = groundShadow(g.tw.X, g.tw.Y, g.tw.Z), es = groundShadow(E.X, E.Y, E.Z);
   fx.save();
-  fx.strokeStyle = 'rgba(0,0,0,.18)'; fx.lineWidth = 1.5 * K;
-  fx.beginPath(); fx.moveTo(T.x + 0.04 * H, T.y + 0.03 * H); fx.quadraticCurveTo(mx + 6 * K, my + 8 * K, end.x + 3 * K, end.y + 4 * K); fx.stroke();
+  fx.strokeStyle = 'rgba(0,0,0,.16)'; fx.lineWidth = 1.4 * K;
+  fx.beginPath(); fx.moveTo(ts.x, ts.y); fx.lineTo(es.x, es.y); fx.stroke();
+  const col = lineColor();
   if (col === 'red') { fx.shadowColor = 'rgba(255,40,20,.9)'; fx.shadowBlur = 8 * K; fx.strokeStyle = '#ff2a18'; fx.lineWidth = 2.4 * K; }
-  else { fx.strokeStyle = 'rgba(236,240,234,.82)'; fx.lineWidth = 1.2 * K; }
+  else { fx.strokeStyle = 'rgba(236,240,234,.8)'; fx.lineWidth = 1.1 * K; }
   fx.beginPath(); fx.moveTo(T.x, T.y); fx.quadraticCurveTo(mx, my, end.x, end.y); fx.stroke();
   fx.restore();
-  if (G.state === 'ready' || G.state === 'charging' || G.state === 'intro') drawBobber(end.x, end.y, 1, 0, false, 0.4);
+  if (E.hang) drawFloat(end.x, end.y, end.s, 0, 'hang');
 }
-function drawBobber(x, y, scale, dip, under, shadowOff) {
-  const r = 5.5 * K * scale * (1 - dip * 0.35);
-  if (under) {
-    fx.fillStyle = 'rgba(160,40,20,.35)'; fx.beginPath(); fx.arc(x, y, r * 0.8, 0, TAU); fx.fill();
+// 찌: 물 위로 나온 높이 (세계 단위)
+const floatH = B => B.z > 0 ? 0 : 0.018 * (1 - B.dip * 0.6);
+const fUnit = s => Math.max(3.2 * K, s * 0.011);
+function floatShape(x, yTop, u) {
+  // 위에서부터: 빨간 꼭지, 검은 띠, 노란 몸통 위, 흰 몸통, 아래 다리
+  const aw = u * 0.32, bw = u * 0.78;
+  fx.fillStyle = '#ff3d14'; fx.fillRect(x - aw / 2, yTop, aw, u * 0.9);
+  fx.fillStyle = '#111'; fx.fillRect(x - aw / 2, yTop + u * 0.9, aw, u * 0.25);
+  fx.fillStyle = '#ffd23a'; fx.fillRect(x - aw / 2, yTop + u * 1.15, aw, u * 0.7);
+  const by = yTop + u * 1.85;
+  const gr = fx.createLinearGradient(x - bw / 2, 0, x + bw / 2, 0);
+  gr.addColorStop(0, '#9a9d96'); gr.addColorStop(0.35, '#ffffff'); gr.addColorStop(1, '#a9aca5');
+  fx.fillStyle = gr; fx.beginPath(); fx.ellipse(x, by + u * 1.0, bw / 2, u * 1.0, 0, 0, TAU); fx.fill();
+  fx.fillStyle = '#3a3a36'; fx.fillRect(x - aw * 0.3, by + u * 2.0, aw * 0.6, u * 0.7);
+  fx.fillStyle = 'rgba(255,255,255,.7)'; fx.fillRect(x - aw / 2, yTop + u * 0.1, aw * 0.35, u * 0.6);
+}
+function drawFloat(x, y, s, dip, mode) {
+  const u = fUnit(s);
+  if (mode === 'hang') { floatShape(x, y + 2 * K, u); return; }
+  if (mode === 'air') { floatShape(x, y - u * 1.4, u); return; }
+  // 물에 떠 있음: y는 수면 위치. 수면 위만 보이게 자르기
+  const sq = squash(G.bob.Y);
+  fx.strokeStyle = 'rgba(255,255,255,.32)'; fx.lineWidth = 1;
+  fx.beginPath(); fx.ellipse(x, y, u * 1.5, u * 1.5 * sq, 0, 0, TAU); fx.stroke();
+  if (mode === 'under') {
+    fx.fillStyle = 'rgba(200,60,20,.35)'; fx.beginPath(); fx.ellipse(x, y + u * 0.3, u * 0.5, u * 0.35, 0, 0, TAU); fx.fill();
     return;
   }
-  fx.fillStyle = 'rgba(0,0,0,.28)'; fx.beginPath(); fx.ellipse(x + r * (0.5 + shadowOff * 10), y + r * (0.6 + shadowOff * 14), r * 1.05, r * 0.9, 0, 0, TAU); fx.fill();
-  if (shadowOff === 0) { fx.strokeStyle = 'rgba(255,255,255,.35)'; fx.lineWidth = 1; fx.beginPath(); fx.arc(x, y, r * 1.6, 0, TAU); fx.stroke(); }
-  const gw = fx.createRadialGradient(x - r * 0.35, y - r * 0.35, r * 0.1, x, y, r);
-  gw.addColorStop(0, '#ffffff'); gw.addColorStop(1, '#b9bdb8');
-  fx.fillStyle = gw; fx.beginPath(); fx.arc(x, y, r, 0, TAU); fx.fill();
-  const gr = fx.createRadialGradient(x - r * 0.25, y - r * 0.25, r * 0.05, x, y, r * 0.65);
-  gr.addColorStop(0, '#ff9a6a'); gr.addColorStop(0.6, '#ff4a1c'); gr.addColorStop(1, '#a8240c');
-  fx.fillStyle = gr; fx.beginPath(); fx.arc(x, y, r * 0.64, 0, TAU); fx.fill();
-  fx.fillStyle = '#111'; fx.beginPath(); fx.arc(x, y, r * 0.16, 0, TAU); fx.fill();
-  fx.fillStyle = 'rgba(255,255,255,.85)'; fx.beginPath(); fx.arc(x - r * 0.38, y - r * 0.38, r * 0.18, 0, TAU); fx.fill();
+  const vis = u * 2.1 * (1 - dip * 0.65);
+  fx.save(); fx.beginPath(); fx.rect(x - u * 2, y - u * 6, u * 4, u * 6); fx.clip();
+  floatShape(x, y - vis, u);
+  fx.restore();
+  fx.fillStyle = 'rgba(255,255,255,.4)'; fx.beginPath(); fx.ellipse(x, y, u * 0.55, u * 0.55 * sq, 0, 0, TAU); fx.fill();
 }
-function liftScreen(L) {
-  const u = Math.min(1, L.t / 0.6), e = 1 - Math.pow(1 - u, 3);
-  const g = rodGeom();
-  const x = lerp(L.X * H, g.T.x, e * 0.6), y = lerp(L.Y * H, g.T.y + 60 * K, e * 0.6);
-  return { x, y, z: e * 70 * K };
+function drawBobber() {
+  const B = G.bob;
+  if (!B.show || G.state === 'fight') return;
+  if (B.z > 0.001) {
+    const sh = groundShadow(B.X, B.Y, B.z), u = fUnit(sh.s);
+    fx.fillStyle = 'rgba(0,0,0,.22)'; fx.beginPath(); fx.ellipse(sh.x, sh.y, u * 0.6, u * 1.2 * squash(B.Y), 0, 0, TAU); fx.fill();
+    const p = project(B.X, B.Y, B.z); drawFloat(p.x, p.y, p.s, 0, 'air');
+  } else {
+    const p = project(B.X, B.Y, 0); drawFloat(p.x, p.y, p.s, B.dip, B.under ? 'under' : 'float');
+  }
+}
+// 끌어올리는 물고기: 줄이 묶인 입 위치 (세계)
+function liftPos(L) {
+  const u = Math.min(1, L.t / 0.6), e = 1 - Math.pow(1 - u, 3), t = tipPos();
+  return { X: lerp(L.X, t.X, e * 0.75), Y: lerp(L.Y, t.Y, e * 0.75), Z: lerp(0, Math.max(0.07, t.Z - 0.03), e) };
 }
 function drawLift() {
   const L = G.lift; if (!L || L.t > 3.4) return;
-  const p = liftScreen(L), f = L.f;
-  const len = f.len * H / 800 * 1.15 * (1 + Math.min(1, L.t / 0.6) * 0.25);
+  const w = liftPos(L), p = project(w.X, w.Y, w.Z), f = L.f;
+  const lw = f.len / 800 * FS * 1.1 * (1 + Math.min(1, L.t / 0.6) * 0.25), len = lw * p.s;
   const sw = Math.sin(G.t * 5) * 0.25;
+  const sp = groundShadow(w.X, w.Y, Math.max(0, w.Z - lw * 0.5));
   fx.save();
-  fx.fillStyle = 'rgba(0,0,0,.25)';
+  fx.fillStyle = 'rgba(0,0,0,.22)';
   if ('filter' in fx) fx.filter = `blur(${4 * K}px)`;
-  fx.beginPath(); fx.ellipse(p.x + p.z * 0.5, p.y + p.z * 0.35 + len * 0.4, len * 0.18, len * 0.45, sw, 0, TAU); fx.fill();
+  fx.beginPath(); fx.ellipse(sp.x, sp.y, len * 0.16, len * 0.4 * squash(w.Y), sw, 0, TAU); fx.fill();
   fx.restore();
   fx.save();
-  fx.translate(p.x, p.y - p.z);
+  fx.translate(p.x, p.y);
   fx.rotate(-Math.PI / 2 + sw);
   fx.translate(-len * 0.42, 0);
   FG.drawRealFish(fx, f.sp, len, G.t * 1.4, 0.07);
@@ -801,53 +856,100 @@ function drawLift() {
 }
 function drawLeaves() {
   for (const l of G.leaves) {
-    const x = l.X * H, y = l.Y * H, s = l.s * K;
-    fx.save(); fx.globalAlpha = 0.25;
-    FG.drawLeaf(fx, x + 3 * K, y + 5 * K, s, l.a, [0, 0, 0], 1);
+    const p = project(l.X, l.Y), s = l.s / 800 * p.s * 1.3, q = squash(l.Y);
+    if (p.x < -20 || p.x > W + 20) continue;
+    fx.save(); fx.translate(p.x, p.y); fx.scale(1, q);
+    fx.globalAlpha = 0.22; FG.drawLeaf(fx, s * 0.4, s * 0.9, s, l.a, [0, 0, 0], 1);
+    fx.globalAlpha = 1; FG.drawLeaf(fx, 0, 0, s, l.a, l.c, 0.95);
     fx.restore();
-    FG.drawLeaf(fx, x, y, s, l.a, l.c, 0.95);
   }
 }
 function drawSpecks() {
   for (const s of G.specks) {
-    const a = Math.min(1, s.t / 0.4, (s.life - s.t) / 0.6) * 0.75;
+    const a = Math.min(1, s.t / 0.4, (s.life - s.t) / 0.6) * 0.7;
     if (a <= 0 || dep(s.X, s.Y) < 0.02) continue;
+    const p = project(s.X, s.Y), r = s.r / 800 * p.s;
     fx.fillStyle = `rgba(240,248,245,${a})`;
-    fx.beginPath(); fx.arc(s.X * H, s.Y * H, s.r * K, 0, TAU); fx.fill();
+    fx.beginPath(); fx.ellipse(p.x, p.y, r, r * squash(s.Y), 0, 0, TAU); fx.fill();
   }
 }
 function drawParticles() {
-  for (const p of G.parts) {
-    const a = clamp(1 - p.t / 1.2, 0, 1);
-    fx.fillStyle = `rgba(0,0,0,${0.12 * a})`; fx.beginPath(); fx.arc(p.x + p.z * 0.3, p.y + p.z * 0.2, p.r, 0, TAU); fx.fill();
-    fx.fillStyle = `rgba(225,240,245,${0.9 * a})`; fx.beginPath(); fx.arc(p.x, p.y - p.z, p.r, 0, TAU); fx.fill();
-    fx.fillStyle = `rgba(255,255,255,${a})`; fx.beginPath(); fx.arc(p.x - p.r * 0.3, p.y - p.z - p.r * 0.3, p.r * 0.35, 0, TAU); fx.fill();
+  for (const q of G.parts) {
+    const a = clamp(1 - q.t / 1.2, 0, 1), p = project(q.X, q.Y, q.Z), r = Math.max(0.6, q.r * p.s);
+    const sh = groundShadow(q.X, q.Y, q.Z);
+    fx.fillStyle = `rgba(0,0,0,${0.1 * a})`; fx.beginPath(); fx.arc(sh.x, sh.y, r, 0, TAU); fx.fill();
+    fx.fillStyle = `rgba(225,240,245,${0.85 * a})`; fx.beginPath(); fx.arc(p.x, p.y, r, 0, TAU); fx.fill();
+    fx.fillStyle = `rgba(255,255,255,${a})`; fx.beginPath(); fx.arc(p.x - r * 0.3, p.y - r * 0.3, r * 0.35, 0, TAU); fx.fill();
   }
 }
 let frameAcc = 0, frameN = 0;
 function render(dt) {
   drawShadows();
-  const rips = G.ripples.map(r => ({ u: r.X / A, v: r.Y, age: r.age, amp: r.amp }));
-  R.render(G.t, A, shc, rips, G.mode === 'menu' ? 0.12 : G.paused ? 0.35 : 0);
+  R.render(G.t, W / H, shc, G.ripples, G.mode === 'menu' ? 0.12 : G.paused ? 0.35 : 0);
   fx.setTransform(DPR, 0, 0, DPR, 0, 0);
   fx.clearRect(0, 0, W, H);
   drawSpecks();
   drawLeaves();
+  drawParticles();
   if (G.mode === 'play' && G.state !== 'over') {
     const g = rodGeom();
-    drawLine(g);
-    const B = G.bob;
-    if (B.show && G.state !== 'fight') drawBobber(B.X * H, (B.Y - B.z * 0.9) * H, 1 + B.z * 4, B.dip, B.under, B.z);
+    drawRodShadow(g);
+    drawBobber();
     drawLift();
+    drawLine(g);
     drawRod();
   }
-  drawParticles();
   drawCardFish();
+  drawParade(dt);
   // 느리면 물 해상도를 낮춤
   frameAcc += dt; frameN++;
   if (frameN >= 90) {
     if (frameAcc / frameN > 1 / 38 && quality > 0.5) { quality = Math.max(0.5, quality - 0.15); R.resize(W, H, glScale()); }
     frameAcc = 0; frameN = 0;
+  }
+}
+
+// ---------- 결과 화면: 잡은 물고기 행진 (왼쪽에서 나와 오른쪽으로 헤엄쳐 감) ----------
+const parade = { c: $('parade'), list: [], t: 0, on: false };
+parade.ctx = parade.c.getContext('2d');
+function startParade(list) {
+  parade.list = list.map((c, i) => ({ c, sp: FG.SPECIES.find(s => s.name === c.name) || FG.SPECIES[0], delay: i * 1.1 }));
+  parade.t = 0; parade.on = true;
+  const r = parade.c.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1);
+  parade.c.width = Math.round((r.width || 800) * d); parade.c.height = Math.round((r.height || 150) * d); parade.d = d;
+}
+function drawParade(dt) {
+  if (!parade.on) return;
+  if (!UI.cur || UI.cur.id !== 'scr-result') { parade.on = false; return; }
+  parade.t += dt;
+  const g = parade.ctx, d = parade.d, w = parade.c.width / d, h = parade.c.height / d;
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, parade.c.width, parade.c.height);
+  g.setTransform(d, 0, 0, d, 0, 0);
+  if (!parade.list.length) {
+    g.fillStyle = 'rgba(242,245,240,.75)'; g.font = '500 17px "Noto Sans KR", sans-serif'; g.textAlign = 'center';
+    g.fillText('잡은 물고기가 없어요', w / 2, h / 2 + 6); return;
+  }
+  const speed = Math.max(120, w / 5.5), n = parade.list.length;
+  const cycle = Math.max(n * 1.1, (w + 500) / speed) + 1.2; // 다 지나가면 처음부터 다시
+  for (const it of parade.list) {
+    const c = it.c, len = clamp(56 + c.cm * 3.2, 64, 230);
+    const tt = ((parade.t - it.delay) % cycle + cycle) % cycle;
+    if (parade.t < it.delay) continue;
+    const x = -len * 0.6 + tt * speed;
+    if (x > w + len * 0.6) continue;
+    const y = h * 0.42 + Math.sin(tt * 2.2 + it.delay) * 5;
+    const fade = clamp(Math.min(tt * 2.5, (w + len * 0.6 - x) / 60), 0, 1);
+    g.save(); g.globalAlpha = fade;
+    g.fillStyle = 'rgba(0,0,0,.22)'; g.beginPath(); g.ellipse(x, h * 0.42 + len * 0.16 + 10, len * 0.42, 5, 0, 0, TAU); g.fill();
+    g.translate(x, y); g.rotate(Math.sin(tt * 3 + it.delay) * 0.05);
+    FG.drawRealFish(g, it.sp, len, tt * 1.3, 0.06);
+    g.restore();
+    g.save(); g.globalAlpha = fade; g.textAlign = 'center';
+    g.fillStyle = '#f2f5f0'; g.font = '700 15px "Noto Sans KR", sans-serif';
+    g.fillText(c.name, x, h - 26);
+    g.fillStyle = 'rgba(242,245,240,.75)'; g.font = '500 12px "Noto Sans KR", sans-serif';
+    g.fillText(`${c.cm.toFixed(1)} cm · ${fmtW(c.kg)}`, x, h - 9);
+    g.restore();
   }
 }
 
@@ -1033,22 +1135,29 @@ function updateDebug() {
 
 // ---------- 시작 ----------
 function layout() {
-  W = innerWidth; H = innerHeight; DPR = Math.min(2, devicePixelRatio || 1); A = W / H; K = clamp(H / 800, 0.6, 1.6);
+  W = innerWidth; H = innerHeight; DPR = Math.min(2, devicePixelRatio || 1); K = clamp(H / 800, 0.6, 1.6);
   fxc.width = Math.round(W * DPR); fxc.height = Math.round(H * DPR);
-  shc.width = Math.max(2, Math.round(W * 0.75)); shc.height = Math.max(2, Math.round(H * 0.75));
+  shc.width = 1400; shc.height = Math.round(1400 / A);
   R.resize(W, H, glScale());
-  FG.genTerrain(A);
-  const bw = Math.round(clamp(W * Math.min(DPR, 1.5), 900, 2200)), bh = Math.round(bw / A);
-  const dw = 480, dh = Math.max(2, Math.round(480 / A));
-  R.setTextures(FG.genBed(bw, bh), FG.genDepthTex(dw, dh));
+  if (!texReady) {
+    FG.genTerrain(A);
+    const bh = W * DPR > 1300 ? 1024 : 768;
+    bedTex = FG.genBed(Math.round(A * bh), bh); depthTex = FG.genDepthTex(512, Math.round(512 / A));
+    texReady = true;
+  }
+  // 건너편 숲: 화면 공간 그림 (땅 끝 선 아래로 조금 내려와 흐려짐)
+  const edge = project(A / 2, 0, 0).y, bH = Math.min(H, edge + 0.06 * H), bW = Math.min(1280, Math.round(W)), f = bW / W;
+  const back = FG.genBackdrop(bW, Math.max(2, Math.round(bH * f)), edge * f);
+  R.setTextures(bedTex, depthTex, back);
+  R.setCamera({ pos: [CAM.X, CAM.Y, CAM.Z], fw: CAM.fw, up: CAM.up, fn: CAM.fn, ww: A, wallY: -0.03, backH: bH / H });
   if (R.invalidate2d) R.invalidate2d();
   initWorld();
-  G.rodX = SLOTS[G.slot] * A;
+  G.rodX = SLOTS[G.slot];
   if (G.mode === 'play' && !['over', 'intro'].includes(G.state)) {
     G.fight = null; G.lift = null; G.bob.show = false; hideCard(true); setState('ready');
   }
 }
-let resizeTO = 0, lastSize = '';
+let resizeTO = 0, lastSize = '', texReady = false, bedTex = null, depthTex = null;
 addEventListener('resize', () => {
   clearTimeout(resizeTO);
   resizeTO = setTimeout(() => { const s = `${innerWidth}x${innerHeight}`; if (s !== lastSize) { lastSize = s; layout(); } }, 300);
