@@ -77,7 +77,35 @@ const Tex = (() => {
   function patFill(ctx, im, scale, ox = 0, oy = 0, rot = 0) {
     const p = ctx.createPattern(im, 'repeat'); p.setTransform(new DOMMatrix().translate(ox, oy).rotate(rot).scale(scale)); return p;
   }
-  return { wood, planks, fabric, carpet, knit, plane, patFill, cache };
+  // 사진 같은 바깥 바닥: 보도블록, 시멘트
+  function paving() {
+    return img('paving', 512, 512, (d, w, h) => {
+      const n = U.tileFbm(w, h, 32, 32, 3, 21), m = U.tileFbm(w, h, 8, 8, 2, 22), BW = 128, BH = 64;
+      for (let i = 0; i < w * h; i++) {
+        const x = i % w, y = (i / w) | 0, row = (y / BH) | 0, ox = (x + (row % 2) * 64) % w, col = (ox / BW) | 0;
+        const u = ox - col * BW, v = y - row * BH, e = Math.min(u, v, BW - 1 - u, BH - 1 - v);
+        const hb = Math.sin((row * 7 + col * 13) * 12.9898) * 43758.5453, bh = hb - Math.floor(hb);
+        let r, g, b;
+        if (e < 3) { const moss = m[i] > 0.55 ? 1 : 0; r = 52 + 20 * moss; g = 50 + 38 * moss; b = 44 + 6 * moss; }
+        else {
+          const k = (0.82 + 0.26 * bh) * (0.86 + 0.32 * n[i]) * (e < 7 ? 1 + (u < v ? 0.08 : -0.1) * (7 - e) / 4 : 1) + (Math.random() - 0.5) * 0.08;
+          r = 132 * k; g = 130 * k; b = 124 * k;
+        }
+        d[i * 4] = r; d[i * 4 + 1] = g; d[i * 4 + 2] = b; d[i * 4 + 3] = 255;
+      }
+    });
+  }
+  function concrete() {
+    return img('concrete', 512, 512, (d, w, h) => {
+      const a = U.tileFbm(w, h, 4, 4, 4, 31), n = U.tileFbm(w, h, 48, 48, 2, 32), sw = U.tileFbm(w, h, 12, 12, 3, 33);
+      for (let i = 0; i < w * h; i++) {
+        const stain = 0.45 * U.sstep(0.5, 0.85, a[i]), sp = Math.random() < 0.012 ? (Math.random() < 0.5 ? 0.7 : 1.25) : 1;
+        const k = (1 - 0.42 * stain) * (0.88 + 0.24 * n[i]) * (0.94 + 0.12 * Math.sin(sw[i] * 40)) * sp + (Math.random() - 0.5) * 0.1;
+        d[i * 4] = 124 * k; d[i * 4 + 1] = 114 * k; d[i * 4 + 2] = 100 * k; d[i * 4 + 3] = 255;
+      }
+    });
+  }
+  return { wood, planks, fabric, carpet, knit, plane, patFill, paving, concrete, cache };
 })();
 
 const Scenes = (() => {
@@ -373,6 +401,16 @@ const Scenes = (() => {
       beams(c, -0.1 * W, -0.1 * H, 0.6, Math.hypot(W, H) * 1.1, S * 0.6, 8, 0.08);
       plant(c, cx + 1.85 * S, cy - 0.5 * S, 0.4 * S, 6);
       vignette(c, W, H, 0.32);
+    } },
+    { id: 'street', name: '보도블록', draw(c, W, H, cx, cy, S) {
+      Tex.plane(c, Tex.paving(), 0, W, 0, H, 0.55, W / 2, S / 330);
+      sunPatch(c, cx - 2.0 * S, cy - 1.0 * S, S * 1.8, S * 1.1, S * 0.6, 0.22);
+      vignette(c, W, H, 0.5);
+    } },
+    { id: 'yard', name: '시멘트 마당', draw(c, W, H, cx, cy, S) {
+      Tex.plane(c, Tex.concrete(), 0, W, 0, H, 0.55, W / 2, S / 560);
+      radial(c, cx + 1.6 * S, cy - 0.9 * S, S * 1.6, [[0, 'rgba(20,14,8,0.4)'], [1, 'rgba(20,14,8,0)']], 1, 0.6);
+      vignette(c, W, H, 0.55);
     } },
     { id: 'grass', name: '잔디밭', draw(c, W, H, cx, cy, S) {
       c.fillStyle = lin(c, 0, 0, 0, H, [[0, '#5d8a3c'], [1, '#76a44a']]); c.fillRect(0, 0, W, H);

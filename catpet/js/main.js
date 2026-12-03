@@ -1,7 +1,7 @@
 'use strict';
 (() => {
   const $ = s => document.querySelector(s);
-  const cv = $('#scene'), ctx = cv.getContext('2d');
+  const cv = $('#scene'), ctx = cv.getContext('2d'), fx = $('#fx'), fctx = fx.getContext('2d');
   const menu = $('#menu'), hud = $('#hud'), settings = $('#settings'), toastEl = $('#toast'), hintEl = $('#hint');
   const bgPanel = $('#bgPanel'), catPanel = $('#catPanel'), countEl = $('#countNum'), counter = $('#counter');
   const store = {
@@ -18,6 +18,8 @@
     { key: 'dust', label: '햇살 먼지', desc: '공기 중에 반짝이는 먼지', def: true },
     { key: 'shadow', label: '손 그림자', desc: '손이 드리우는 부드러운 그림자', def: true },
     { key: 'hq', label: '고화질 털', desc: '끄면 더 가볍게 움직여요', def: true },
+    { key: 'real', label: '실사 3D 그래픽', desc: '끄면 가벼운 그림 모드로 바뀌어요', def: true },
+    { key: 'cam', label: '카메라 손 인식', desc: '웹캠이 내 손을 인식해서 직접 쓰다듬어요', def: false },
     { key: 'haptic', label: '진동', desc: '모바일에서 쓰담할 때 톡', def: true },
     { key: 'weird', label: '이상한 모드..?', desc: '켜면... 얼굴을 막 만지고 꼬집을 수 있어요', def: false, weird: true },
   ];
@@ -28,7 +30,7 @@
 
   let W = 0, H = 0, DPR = 1, S = 1, CX = 0, CY = 0, T = 0, last = performance.now();
   let cat = null, bgCv = null, bgOld = null, bgT = 1, catOld = null, catT = 1, layer = null, lctx = null;
-  let screen = 'menu', camT = 0, camTarget = 0, region = null, petDist = 0, scratchT = 0, hintT = -99, touchLinger = 0;
+  let camDown = false, screen = 'menu', camT = 0, camTarget = 0, region = null, petDist = 0, scratchT = 0, hintT = -99, touchLinger = 0;
   const ptr = { x: -999, y: -999, down: false, inside: false, type: 'mouse' };
   const hand = { x: 0, y: 0, vx: 0, vy: 0, vis: 0, press: 0, pinch: 0, scratch: 0 };
   const parts = [], dust = [];
@@ -36,7 +38,7 @@
   // ── 레이아웃 ──
   function layout() {
     W = innerWidth; H = innerHeight; DPR = Math.min(devicePixelRatio || 1, cfg.hq ? 2 : 1.25);
-    cv.width = (W * DPR) | 0; cv.height = (H * DPR) | 0;
+    cv.width = fx.width = (W * DPR) | 0; cv.height = fx.height = (H * DPR) | 0;
     S = Math.min(W * 0.86 / 1.72, H * 0.6); CX = W * 0.5 - 0.05 * S; CY = H * 0.56;
     layer = null;
   }
@@ -49,6 +51,12 @@
   // ── 카메라 ──
   function cam() { const e = U.ease.inOut(camT); return { z: U.lerp(0.86, 1, e), sy: U.lerp(H * 0.07, 0, e) }; }
   function applyCam(c, extra = 1) { const { z, sy } = cam(), k = z * extra; c.setTransform(DPR * k, 0, 0, DPR * k, DPR * CX * (1 - k), DPR * (CY * (1 - k) + sy)); }
+  const G3 = () => cfg.real && window.World3D && window.World3D.catReady;
+  const camHand = () => cfg.cam && window.Webcam && window.Webcam.state.hand;
+  function regionAt(x, y) {
+    if (G3()) { const h = window.World3D.hit(x, y); return h ? { r: h.r, lx: 0, ly: 0 } : null; }
+    const [wx, wy] = toWorld(x, y); return cat.region((wx - CX) / S, (wy - CY) / S);
+  }
   function toWorld(x, y) { const { z, sy } = cam(); return [CX + (x - CX) / z, CY + (y - sy - CY) / z]; }
 
   // ── 파티클 ──
@@ -92,22 +100,22 @@
       const a = Math.min(1, p.life * 4) * (1 - Math.max(0, (p.life - p.max * 0.6) / (p.max * 0.4)));
       if (p.k === 'h') {
         const s = p.s * (0.6 + 0.4 * U.ease.back(Math.min(1, p.life * 3)));
-        ctx.save(); ctx.globalAlpha = a; ctx.translate(p.x, p.y); ctx.rotate(p.rot + Math.sin(p.life * 3 + p.ph) * 0.15); ctx.drawImage(heartImg, -s / 2, -s / 2, s, s); ctx.restore();
+        fctx.save(); fctx.globalAlpha = a; fctx.translate(p.x, p.y); fctx.rotate(p.rot + Math.sin(p.life * 3 + p.ph) * 0.15); fctx.drawImage(heartImg, -s / 2, -s / 2, s, s); fctx.restore();
       } else {
-        ctx.save(); ctx.globalAlpha = a * 0.9; ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.strokeStyle = p.col; ctx.lineWidth = Math.max(0.8, S * 0.0022); ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.moveTo(-p.len / 2, 0); ctx.quadraticCurveTo(0, p.len * 0.15, p.len / 2, 0); ctx.stroke(); ctx.restore();
+        fctx.save(); fctx.globalAlpha = a * 0.9; fctx.translate(p.x, p.y); fctx.rotate(p.rot); fctx.strokeStyle = p.col; fctx.lineWidth = Math.max(0.8, S * 0.0022); fctx.lineCap = 'round';
+        fctx.beginPath(); fctx.moveTo(-p.len / 2, 0); fctx.quadraticCurveTo(0, p.len * 0.15, p.len / 2, 0); fctx.stroke(); fctx.restore();
       }
     }
   }
   function drawDust() {
     if (!cfg.dust) return;
-    ctx.save(); ctx.globalCompositeOperation = 'screen';
+    fctx.save(); fctx.globalCompositeOperation = 'screen';
     for (const d of dust) {
       const lightZone = Math.max(0, 1 - Math.hypot(d.x - W * 0.2, d.y - H * 0.2) / (Math.max(W, H) * 0.9));
-      ctx.globalAlpha = (0.25 + 0.6 * lightZone) * (0.5 + 0.5 * Math.sin(T * 1.3 + d.ph * 3));
-      ctx.drawImage(moteImg, d.x - d.s, d.y - d.s, d.s * 2, d.s * 2);
+      fctx.globalAlpha = (0.25 + 0.6 * lightZone) * (0.5 + 0.5 * Math.sin(T * 1.3 + d.ph * 3));
+      fctx.drawImage(moteImg, d.x - d.s, d.y - d.s, d.s * 2, d.s * 2);
     }
-    ctx.restore();
+    fctx.restore();
   }
 
   // ── UI 도우미 ──
@@ -128,8 +136,17 @@
   }, true);
 
   // ── 화면 전환 ──
+  function toggleCam() {
+    if (!cfg.cam) { if (window.Webcam) window.Webcam.stop(); return; }
+    if (location.protocol === 'file:') toast('카메라는 웹 서버(https 또는 localhost)로 열어야 켜져요', 3400);
+    (window.Webcam ? Promise.resolve() : import(new URL('js/webcam.js', document.baseURI).href))
+      .then(() => { if (cfg.cam) { window.Webcam.start(); if (screen === 'game') hint('손바닥을 펴서 카메라에 보여주세요 · 주먹을 쥐면 손을 떼요', 4500); } })
+      .catch(e => { console.warn(e); toast('카메라 기능을 불러오지 못했어요', 2600); });
+  }
+  window.addEventListener('camerror', e => { toast(e.detail, 3400); cfg.cam = false; store.set('set.cam', false); buildSettings(); });
   function goGame() {
     if (screen === 'game') return; screen = 'game';
+    if (cfg.cam) setTimeout(toggleCam, 900);
     Snd.init(); applyAudio(); Snd.ui.pop(); Snd.ui.whoosh();
     menu.classList.add('leave'); menu.classList.remove('show'); setTimeout(() => menu.classList.remove('leave'), 800);
     camTarget = 1; cat.sleepT = 0; cat.yawnT = 1.3; cat.idleMeowT = 6;
@@ -183,6 +200,7 @@
     if (['music', 'sfx', 'meow', 'purr'].includes(k)) { Snd.init(); applyAudio(); }
     if (k === 'hq') { layout(); cat = makeCat(cat.bi, cat); bgCv = renderBg(bgIdx); bgThumbs = null; }
     if (k === 'dust' && !cfg.dust) dust.length = 0;
+    if (k === 'cam') toggleCam();
     if (k === 'weird') {
       if (cfg.weird) { Snd.ui.boing(); const m = $('.modal-card'); m.classList.remove('shake'); void m.offsetWidth; m.classList.add('shake'); toast('이상한 모드 ON... 고양이 얼굴을 꾹 눌러보세요'); }
       else { cat.grabEnd(); toast('이상한 모드 OFF'); }
@@ -206,7 +224,7 @@
     const open = !p.classList.contains('open'); closePanels(); Snd.ui.pop();
     if (!open) return;
     if (p === bgPanel) fillGrid(bgPanel, Scenes.list.map(s => s.name), bgIdx, i => Scenes.render(i, 132, 84, 66 - 2, 84 * 0.56, Math.min(132 * 0.86 / 1.72, 84 * 0.6), 2), pickBg);
-    else fillGrid(catPanel, Cat.BREEDS.map(b => b.name), catIdx, i => Cat.thumb(i, 264, 168), pickCat);
+    else fillGrid(catPanel, Cat.BREEDS.map(b => b.name), catIdx, i => G3() ? window.World3D.thumb(i, 264, 168) : Cat.thumb(i, 264, 168), pickCat);
     requestAnimationFrame(() => p.classList.add('open'));
   }
   $('#btnBg').onclick = e => { e.stopPropagation(); togglePanel(bgPanel); };
@@ -220,7 +238,7 @@
   function pickCat(i) {
     closePanels(); if (i === catIdx) return; catIdx = i; store.set('cat', i);
     for (let k = 0; k < 40; k++) spawnFur(CX + (Math.random() - 0.4) * S * 0.9, CY + (Math.random() - 0.5) * S * 0.4, cat.randomFur(), 1, 160);
-    catOld = cat; cat = makeCat(i); cat.sleep = cat.sleepT = 0; cat.st.eyeL = cat.st.eyeR = 1; cat.mood = 0.45; catT = 0;
+    catOld = G3() ? null : cat; cat = makeCat(i); cat.sleep = cat.sleepT = 0; cat.st.eyeL = cat.st.eyeR = 1; cat.mood = 0.45; catT = 0;
     Snd.ui.poof(); setTimeout(() => cat.emit('meow'), 450);
     toast(`${Cat.BREEDS[i].name}가 왔어요!`, 1800);
   }
@@ -236,12 +254,15 @@
     if (!inGame()) return;
     if (hand.vis < 0.2) { hand.x = ptr.x; hand.y = ptr.y; hand.vx = hand.vy = 0; }
     ptr.down = true; try { cv.setPointerCapture(e.pointerId); } catch (err) { /* 무시 */ }
-    const [wx, wy] = toWorld(ptr.x, ptr.y), r = cat.region((wx - CX) / S, (wy - CY) / S);
+    pressStart();
+  });
+  function pressStart() {
+    const r = regionAt(ptr.x, ptr.y);
     if (r && r.r === 'head') {
       if (cfg.weird) cat.grabStart(r.lx, r.ly);
       else { cat.refuse(); if (T - hintT > 5) { hintT = T; hint("얼굴은 설정의 '이상한 모드..?'를 켜야 만질 수 있어요", 3200); } }
     } else if (r && r.r !== 'back' && T - hintT > 4) { hintT = T; hint('등만 쓰다듬어 주세요', 2600); }
-  });
+  }
   const up = () => { if (!ptr.down) return; ptr.down = false; cat.grabEnd(); touchLinger = 0.5; };
   window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
   cv.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') ptr.inside = false; });
@@ -264,24 +285,30 @@
     bgT = Math.min(1, bgT + dt / 0.9); if (bgT >= 1) bgOld = null;
     catT = Math.min(1, catT + dt / 0.75); if (catT >= 1) catOld = null;
     touchLinger = Math.max(0, touchLinger - dt);
+    const wc = camHand();
+    if (wc) {
+      ptr.type = 'cam'; ptr.x = wc.x * W; ptr.y = wc.y * H; ptr.inside = true; hand.camAng = wc.ang;
+      if (wc.touch && !camDown && inGame() && !blocked()) { camDown = true; pressStart(); }
+      else if (!wc.touch && camDown) { camDown = false; cat.grabEnd(); }
+    } else if (camDown) { camDown = false; cat.grabEnd(); }
     const k = 1 - Math.exp(-dt * 26), nx = hand.x + (ptr.x - hand.x) * k, ny = hand.y + (ptr.y - hand.y) * k;
     hand.vx = U.lerp(hand.vx, (nx - hand.x) / dt, Math.min(1, dt * 14)); hand.vy = U.lerp(hand.vy, (ny - hand.y) / dt, Math.min(1, dt * 14));
     hand.x = nx; hand.y = ny;
-    const game = inGame(), want = game && !blocked() && (ptr.type === 'mouse' ? ptr.inside : (ptr.down || touchLinger > 0));
+    const game = inGame(), want = game && !blocked() && (ptr.type === 'mouse' ? ptr.inside : ptr.type === 'cam' ? !!wc : (ptr.down || touchLinger > 0));
     hand.vis += U.clamp((want ? 1 : 0) - hand.vis, -dt * 3, dt * 5);
-    const pressing = ptr.down && game;
+    const pressing = (ptr.down || camDown) && game;
     hand.press += U.clamp((pressing ? 1 : 0) - hand.press, -dt * 6, dt * 8);
     const [wx, wy] = toWorld(hand.x, hand.y), ux = (wx - CX) / S, uy = (wy - CY) / S;
     const z = cam().z, hvx = hand.vx / (S * z), hvy = hand.vy / (S * z), speed = Math.hypot(hvx, hvy);
     region = null;
     if (pressing) {
       if (cat.grab.on) { const [lx, ly] = cat.toHeadLocal(ux, uy); cat.grabMove(lx, ly); region = 'head'; }
-      else { const r = cat.region(ux, uy); region = r ? r.r : null; }
+      else { const r = regionAt(hand.x, hand.y); region = r ? r.r : null; }
     }
     const petReg = region === 'back' || (region === 'head' && cfg.weird) ? region : null;
     hand.pinch += U.clamp((cat.grab.on && cat.grab.pinch ? 1 : 0) - hand.pinch, -dt * 5, dt * 6);
-    hand.scratch += U.clamp((petReg && speed < 0.25 ? 1 : 0) - hand.scratch, -dt * 3, dt * 3);
-    cat.update(dt, { press: !!petReg, region: petReg, weird: cfg.weird, hasHand: hand.vis > 0.3, hx: ux, hy: uy, hvx, hvy });
+    hand.scratch += U.clamp((petReg && (speed < 0.25 || (wc && wc.scratch)) ? 1 : 0) - hand.scratch, -dt * 3, dt * 3);
+    cat.update(dt, { skipFur: G3(), press: !!petReg, region: petReg, weird: cfg.weird, hasHand: hand.vis > 0.3, hx: ux, hy: uy, hvx, hvy });
     if (catOld) catOld.update(dt, { press: false, hx: 0, hy: 0, hvx: 0, hvy: 0 });
     if (petReg && !cat.grab.pinch) {
       petDist += speed * dt; if (speed < 0.2) scratchT += dt;
@@ -310,21 +337,29 @@
       ctx.drawImage(bgOld, bx, by, bw, bh);
       const e = U.ease.out(bgT); applyCam(ctx, 1 + 0.06 * (1 - e)); ctx.globalAlpha = e; ctx.drawImage(bgCv, bx, by, bw, bh); ctx.globalAlpha = 1; applyCam(ctx);
     } else if (bgCv) ctx.drawImage(bgCv, bx, by, bw, bh);
-    if (catOld) { drawCatTo(catOld, ctx, 1 - U.ease.out(catT), 1 - 0.15 * catT); drawCatTo(cat, ctx, U.ease.out(catT), 0.88 + 0.12 * U.ease.back(catT)); applyCam(ctx); }
-    else { cat.shadow(ctx, CX, CY, S); cat.draw(ctx, CX, CY, S); }
-    drawParts();
+    const g3 = G3(), W3 = window.World3D;
+    if (!g3) {
+      if (catOld) { drawCatTo(catOld, ctx, 1 - U.ease.out(catT), 1 - 0.15 * catT); drawCatTo(cat, ctx, U.ease.out(catT), 0.88 + 0.12 * U.ease.back(catT)); applyCam(ctx); }
+      else { cat.shadow(ctx, CX, CY, S); cat.draw(ctx, CX, CY, S); }
+    }
+    fctx.setTransform(1, 0, 0, 1, 0, 0); fctx.clearRect(0, 0, fx.width, fx.height);
+    applyCam(fctx); drawParts();
+    fctx.setTransform(DPR, 0, 0, DPR, 0, 0); drawDust();
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-    drawDust();
+    let hs = null;
     if (hand.vis > 0.01) {
       const shx = W * 0.82, shy = H * 1.5, ang = Math.atan2(shy - hand.y, shx - hand.x) - Math.PI / 2 + U.clamp(-hand.vx * 0.00012, -0.12, 0.12);
-      const ca = Math.cos(-ang), sa = Math.sin(-ang);
+      const ca = Math.cos(-ang), sa = Math.sin(-ang), off = (1 - hand.vis) * S * 0.6, wc = camHand();
       const st = { press: hand.press, pinch: hand.pinch, t: T, lvx: hand.vx * ca - hand.vy * sa, lvy: hand.vx * sa + hand.vy * ca, scratch: hand.scratch };
-      const off = (1 - hand.vis) * S * 0.6, H3 = window.Hand3D;
-      if (H3 && H3.ready && cfg.hand3d !== false) {
-        H3.render({ W, H, dpr: DPR, S: S * cam().z, x: hand.x + off * 0.5, y: hand.y + off, ang, press: hand.press, pinch: hand.pinch, scratch: hand.scratch, t: T,
-          lag: U.clamp(st.lvx / 120, -10, 10), drag: U.clamp(st.lvy / 900, -1, 1), vis: Math.min(1, hand.vis * 1.6) });
-      } else Hand.draw(ctx, hand.x + off * 0.5, hand.y + off, S * 0.165, ang, st, DPR, cfg.shadow, Math.min(1, hand.vis * 1.6));
-    } else if (window.Hand3D && window.Hand3D.ready) window.Hand3D.hide();
+      hs = { x: hand.x + off * 0.5, y: hand.y + off, ang: wc ? hand.camAng : ang, press: hand.press, pinch: hand.pinch, scratch: hand.scratch, vis: hand.vis,
+        lag: U.clamp(st.lvx / 120, -10, 10), drag: U.clamp(st.lvy / 900, -1, 1), curls: wc ? wc.curls : null };
+      if (!(g3 && W3.handReady)) Hand.draw(g3 ? fctx : ctx, hs.x, hs.y, S * 0.165, hs.ang, st, DPR, cfg.shadow, Math.min(1, hand.vis * 1.6));
+    }
+    if (g3) {
+      const { z, sy } = cam();
+      W3.render({ W, H, dpr: Math.min(DPR, cfg.hq ? 1.5 : 1), hq: cfg.hq, breed: catIdx, t: T, ax: CX + 0.03 * S * z, ay: CY + 0.16 * S * z + sy, k: S * z / W3.UNIT,
+        hand: W3.handReady ? hs : null, cat: { mood: cat.mood, content: cat.content, sleep: cat.sleep, grab: cat.grab.on, pinch: cat.grab.pinch, touch: !!region && hand.press > 0.3 } });
+    } else if (W3) W3.hide();
   }
   function frame(now) {
     const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000)); last = now;

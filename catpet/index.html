@@ -12,6 +12,7 @@
 </head>
 <body>
 <canvas id="scene"></canvas>
+<canvas id="fx"></canvas>
 
 <svg width="0" height="0" style="position:absolute">
   <defs>
@@ -61,6 +62,7 @@
   </div>
 </div>
 
+<div id="camBox" class="glass"><div class="cam-view"><canvas></canvas></div><div class="cam-msg"></div></div>
 <div id="toast" class="glass"></div>
 <div id="fader"></div>
 <div id="curtain"></div>
@@ -73,6 +75,6 @@
 <script src="js/title.js"></script>
 <script src="js/main.js"></script>
 <script type="importmap">{ "imports": { "three": "../vendor/three/three.module.min.js", "three/addons/": "../vendor/three/addons/" } }</script>
-<script type="module" src="js/hand3d.js"></script>
+<script type="module" src="js/world3d.js"></script>
 </body>
 </html>

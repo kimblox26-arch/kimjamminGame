@@ -12,6 +12,7 @@ const Cat = (() => {
     { id: 'persian', name: '페르시안', pat: 'solid', base: [248, 245, 240], shade: [222, 214, 204], tip: [255, 255, 255], fur: 1.7, eye: [[236, 168, 76], [166, 94, 30]], nose: [232, 158, 160], pitch: 0.92 },
     { id: 'black', name: '까망이', pat: 'solid', base: [34, 30, 32], shade: [26, 22, 24], tip: [78, 68, 66], eye: [[236, 196, 64], [176, 114, 20]], nose: [54, 44, 44], pitch: 1.02 },
   ];
+  BREEDS.push(Object.assign({}, BREEDS[3], { id: 'bicolor', name: '회색 얼룩이', base: [118, 116, 120], eye: [[214, 200, 120], [150, 130, 50]] }));
   const BODY_PTS = [[-0.30, -0.25], [-0.13, -0.305], [0.07, -0.318], [0.26, -0.29], [0.40, -0.22], [0.50, -0.10], [0.535, 0.03], [0.50, 0.145], [0.40, 0.215], [0.2, 0.238], [0, 0.243], [-0.2, 0.238], [-0.34, 0.205], [-0.425, 0.11], [-0.445, -0.01], [-0.405, -0.15]];
   const HEAD_C = [-0.43, -0.2], NECK = [-0.36, -0.1], HS = 0.7;
   const HEAD_PTS = [[-0.17, -0.07], [-0.12, -0.14], [0, -0.165], [0.12, -0.14], [0.17, -0.07], [0.205, 0.03], [0.17, 0.10], [0.09, 0.155], [0, 0.17], [-0.09, 0.155], [-0.17, 0.10], [-0.205, 0.03]];
@@ -385,6 +386,7 @@ const Cat = (() => {
     // ── 업데이트 (털 물리) ──
     update(dt, inp) {
       this.t += dt; this.behave(dt, inp); this.computeT(); this.computeTail();
+      if (inp.skipFur) return;
       const { part, ox, oy, ddx, ddy, len, offx, offy, vlx, vly, wx, wy, wdx, wdy } = this;
       const Mb = this.Mb, Mh = this.Mh, Ml = this.Ml, TP = this.TP, TT = this.TT, er = this.er, g = this.grab, hasG = this.hasG;
       const press = inp.press && !g.on, R2 = 0.075 * 0.075, hx = inp.hx, hy = inp.hy;
