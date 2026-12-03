@@ -24,18 +24,15 @@ R.init($('gl'));
 const fxc = $('fx'), fx = fxc.getContext('2d');
 const shc = document.createElement('canvas'), shx = shc.getContext('2d');
 let W = 0, H = 0, DPR = 1, K = 1, quality = 1;
-const A = FG.WW, LY = FG.LY; // 세계: X 0..A (왼쪽→오른쪽), Y 0..LY (먼 상류 → 발밑 하류, 물은 +Y로 흐름), Z 위
-const dep = (X, Y) => FG.depthAt(X, Y);
-const flow = (X, Y) => FG.flowAt(X, Y);
-const SLOTS = [1.62, 1.9, 2.18, 2.46];
-const TIP_Y = 2.7, TIP_Z = 0.42, ENTRY_Y = 2.76, STEP = 0.018, FISH_N = 14;
-// 물고기 그림자 캔버스가 덮는 세계 범위 [x0, y0, w, h]와 1단위당 픽셀
-const SHR = [0.5, 0.7, 3.4, 2.3], SHK = 360;
-const inPlay = (X, Y, m = 0.05) => X > SHR[0] + m && X < SHR[0] + SHR[2] - m && Y > SHR[1] + m && Y < LY - 0.04;
+const A = FG.WW; // 세계: X 0..A (하류 방향), Y 0..1 (먼 쪽 → 가까운 쪽), Z 위
+const dep = (X, Y) => FG.depthAt(X / A, Y);
+const flow = (X, Y) => FG.flowAt(X / A, Y);
+const SLOTS = [-0.33, -0.11, 0.11, 0.33].map(v => A / 2 + v);
+const TIP_Y = 0.73, TIP_Z = 0.13, ENTRY_Y = 0.72, STEP = 0.007, FISH_N = 14;
 const glScale = () => Math.min(DPR, 1.5) * quality;
 
 // ---------- 카메라 (물가에 서서 비스듬히 내려다봄) ----------
-const CAM = { X: 2.1, Y: 3.9, Z: 0.9, pitch: 14.3 * Math.PI / 180, fov: 60 * Math.PI / 180 };
+const CAM = { X: A / 2, Y: 1.2, Z: 0.55, pitch: 38 * Math.PI / 180, fov: 50 * Math.PI / 180 };
 CAM.fw = [0, -Math.cos(CAM.pitch), -Math.sin(CAM.pitch)];
 CAM.up = [0, -Math.sin(CAM.pitch), Math.cos(CAM.pitch)];
 CAM.fn = 0.5 / Math.tan(CAM.fov / 2);
@@ -56,11 +53,9 @@ function hidden(p) {
   if (!rockL) return false;
   const x = Math.floor(p.x * rockL.k), y = Math.floor(p.y * rockL.k);
   if (x < 0 || y < 0 || x >= rockL.w || y >= rockL.h) return false;
-  const m = rockL.mask;
-  if (m) { const mx = Math.floor(p.x * m.k), my = Math.floor(p.y * m.k); if (mx >= 0 && my >= 0 && mx < m.w && my < m.h && m.a[my * m.w + mx] > 140) return true; }
   return rockL.zbuf[y * rockL.w + x] < p.zc - 0.004;
 }
-const FS = 1.7; // 물고기를 조금 크게 보이게 // 높이 Z인 물체의 그림자가 땅에서 밀리는 방향 (Z당)
+const FS = 1.35; // 물고기를 조금 크게 보이게 // 높이 Z인 물체의 그림자가 땅에서 밀리는 방향 (Z당)
 
 // ---------- 상태 ----------
 const G = {
@@ -262,8 +257,8 @@ function rumble(strong, weak, ms) {
 // ---------- 세상 (물고기, 부츠, 나뭇잎) ----------
 function randWater(dmin, dmax, near, rad = 0.4) {
   for (let i = 0; i < 80; i++) {
-    const X = near ? near.X + rand(-rad, rad) : rand(SHR[0], SHR[0] + SHR[2]), Y = near ? near.Y + rand(-rad * 0.6, rad * 0.6) : rand(1.15, LY - 0.06);
-    if (!inPlay(X, Y) || !onScreen(X, Y, 20)) continue;
+    const X = near ? near.X + rand(-rad, rad) : rand(0.03, A - 0.03), Y = near ? near.Y + rand(-rad * 0.6, rad * 0.6) : rand(0.12, 0.78);
+    if (X < 0.03 || X > A - 0.03 || !onScreen(X, Y, 20)) continue;
     const d = dep(X, Y); if (d >= dmin && d <= dmax) return { X, Y };
   }
   return null;
@@ -280,7 +275,7 @@ function makeFish(sp, X, Y) {
   const cm = Math.round(lerp(sp.min, sp.max, sizeN) * 10) / 10;
   const kg = 1.1e-5 * sp.kf * cm * cm * cm;
   const p = clamp((Math.log10(kg) - Math.log10(0.002)) / (Math.log10(5) - Math.log10(0.002)), 0, 1);
-  return { sp, cm, kg, p, sizeN, X, Y, a: -Math.PI / 2 + rand(-0.3, 0.3), v: 0, st: 'hold', timer: rand(0.5, 4), tx: X, ty: Y,
+  return { sp, cm, kg, p, sizeN, X, Y, a: Math.PI + rand(-0.3, 0.3), v: 0, st: 'hold', timer: rand(0.5, 4), tx: X, ty: Y,
     phase: rand(0, TAU), amp: 0.05, alpha: 0, len: 24 + cm * 1.9, req: 0.5 + 2.1 * Math.pow(p, 1.4), cruise: lerp(0.09, 0.05, p) * rand(0.8, 1.2), cool: 0, dart: 0, appA: 0 };
 }
 function spawnFish() {
@@ -294,18 +289,17 @@ function spawnBoot() {
 }
 const LEAF_COLS = [[176, 118, 40], [150, 86, 36], [196, 150, 52], [120, 132, 52], [168, 70, 40]];
 function newLeaf(anywhere) {
-  let pt = anywhere ? randWater(0.05, 1, null) : null;
-  if (!pt) { const Y = rand(0.95, 1.15); pt = { X: FG.xcAt(Y) + rand(-0.7, 0.7) * FG.hwAt(Y), Y }; }
-  return { X: pt.X, Y: pt.Y, a: rand(0, TAU), va: rand(-0.6, 0.6), s: rand(5, 9), c: LEAF_COLS[Math.floor(Math.random() * LEAF_COLS.length)] };
+  const pt = randWater(0.05, 1, null) || { X: 0, Y: 0.45 };
+  return { X: anywhere ? pt.X : -0.03, Y: pt.Y, a: rand(0, TAU), va: rand(-0.6, 0.6), s: rand(5, 9), c: LEAF_COLS[Math.floor(Math.random() * LEAF_COLS.length)] };
 }
 function newSpeck() {
   if (Math.random() < 0.5) { // 여울 턱에서 생기는 거품 방울
-    const X = FG.xcAt(1.25) + rand(-0.9, 0.9) * FG.hwAt(1.25);
-    return { X, Y: FG.lipAt(X) + rand(-0.01, 0.25), t: 0, life: rand(1.5, 4), r: rand(0.6, 1.8) };
+    const Y = rand(0.2, 0.72);
+    return { X: FG.lipAt(Y) * A + rand(-0.01, 0.2), Y, t: 0, life: rand(1.5, 4), r: rand(0.6, 1.8) };
   }
-  const wet = FG.T.boulders.filter(b => b.dry && dep(b.x, b.y + b.r * 1.25) > 0.02);
-  const b = wet[Math.floor(Math.random() * wet.length)];
-  const X = b.x + rand(-b.r, b.r) * 0.9, Y = b.y + b.r * rand(0.7, 1.3);
+  const dry = FG.T.boulders.filter(b => b.dry);
+  const b = dry[Math.floor(Math.random() * dry.length)];
+  const X = b.x * A + b.r * rand(0.7, 1.3), Y = b.y + rand(-b.r, b.r) * 0.9;
   return { X, Y, t: 0, life: rand(1.5, 4), r: rand(0.6, 1.8) };
 }
 function newStrider() {
@@ -313,7 +307,7 @@ function newStrider() {
     const pt = randWater(0.05, 0.45); if (!pt) break;
     if (flow(pt.X, pt.Y) < 0.1) return { X: pt.X, Y: pt.Y, a: rand(0, TAU), vX: 0, vY: 0, t: rand(0.3, 2), leg: rand(0, TAU) };
   }
-  return { X: 2.05, Y: 2.2, a: 0, vX: 0, vY: 0, t: 1, leg: 0 };
+  return { X: A / 2, Y: 0.6, a: 0, vX: 0, vY: 0, t: 1, leg: 0 };
 }
 function updateNature(dt) {
   for (const s of G.striders) {
@@ -321,7 +315,7 @@ function updateNature(dt) {
       s.t = rand(0.5, 2.6); s.a = rand(0, TAU); const sp = rand(0.12, 0.3);
       s.vX = Math.cos(s.a) * sp; s.vY = Math.sin(s.a) * sp; addRipple(s.X, s.Y, 0.05);
     }
-    const nX = s.X + s.vX * dt, nY = s.Y + (s.vY + flow(s.X, s.Y) * 0.4) * dt;
+    const nX = s.X + (s.vX + flow(s.X, s.Y) * 0.4) * dt, nY = s.Y + s.vY * dt;
     if (dep(nX, nY) > 0.04 && flow(nX, nY) < 0.12) { s.X = nX; s.Y = nY; } else { s.vX *= -1; s.vY *= -1; s.a += Math.PI; }
     const k = Math.exp(-dt * 4); s.vX *= k; s.vY *= k;
   }
@@ -352,8 +346,8 @@ function initWorld() {
 function addRipple(X, Y, amp) { G.ripples.push({ X, Y, age: 0, amp: amp * 0.75 }); if (G.ripples.length > 24) G.ripples.shift(); }
 function splash(X, Y, n, pow = 1, Z = 0) {
   for (let i = 0; i < n; i++) {
-    const a = rand(0, TAU), s = rand(0.04, 0.18) * pow;
-    G.parts.push({ X, Y, Z, vX: Math.cos(a) * s, vY: Math.sin(a) * s, vZ: rand(0.15, 0.5) * pow, r: rand(0.0026, 0.0066) * (0.7 + pow * 0.3), t: 0, life: 2 });
+    const a = rand(0, TAU), s = rand(0.025, 0.11) * pow;
+    G.parts.push({ X, Y, Z, vX: Math.cos(a) * s, vY: Math.sin(a) * s, vZ: rand(0.1, 0.32) * pow, r: rand(0.0013, 0.0033) * (0.7 + pow * 0.3), t: 0, life: 2 });
   }
 }
 function pickTarget(f) {
@@ -377,7 +371,7 @@ function updateFish(f, dt) {
   }
   let spd = 0, desired = f.a;
   if (f.st === 'hold') {
-    desired = -Math.PI / 2 + Math.sin(G.t * 0.7 + f.phase * 0.1) * 0.15;
+    desired = Math.PI + Math.sin(G.t * 0.7 + f.phase * 0.1) * 0.15;
     spd = fl * 0.92 + 0.004;
     if ((f.timer -= dt) <= 0) pickTarget(f);
   } else if (f.st === 'move') {
@@ -399,9 +393,9 @@ function updateFish(f, dt) {
   const tr = (f.st === 'flee' || f.dart > 0 ? 7 : 2.4) * (1.2 - f.p * 0.5);
   f.a += clamp(angDiff(desired, f.a), -tr * dt, tr * dt);
   f.v += (spd - f.v) * Math.min(1, dt * 3);
-  const nX = f.X + Math.cos(f.a) * f.v * dt, nY = f.Y + Math.sin(f.a) * f.v * dt + fl * dt;
+  const nX = f.X + Math.cos(f.a) * f.v * dt + fl * dt, nY = f.Y + Math.sin(f.a) * f.v * dt;
   const d = dep(nX, nY);
-  if (d < Math.max(0.035, f.sp.depth[0] * 0.5) || !inPlay(nX, nY, 0.03)) {
+  if (d < Math.max(0.035, f.sp.depth[0] * 0.5) || nX < 0.02 || nX > A - 0.02) {
     if (f.st === 'flee') f.fleeA += 2; else if (f.st !== 'interest') pickTarget(f);
   } else { f.X = nX; f.Y = nY; }
   f.phase += dt * (5 + f.v * 70);
@@ -416,19 +410,19 @@ function updateWorld(dt) {
   // 가끔 물고기가 수면을 톡 건드림
   if (Math.random() < dt * 0.25 && G.fish.length) { const f = G.fish[Math.floor(Math.random() * G.fish.length)]; if (f.st === 'hold' || f.st === 'move') addRipple(f.X + 0.01, f.Y, 0.12); }
   for (let i = G.ripples.length - 1; i >= 0; i--) {
-    const r = G.ripples[i]; r.age += dt; r.Y += flow(r.X, r.Y) * dt * 0.8;
+    const r = G.ripples[i]; r.age += dt; r.X += flow(r.X, r.Y) * dt * 0.8;
     if (r.age > 2.2) G.ripples.splice(i, 1);
   }
   for (const l of G.leaves) {
     const fl = flow(l.X, l.Y);
-    const nX = l.X + Math.sin(G.t * 0.8 + l.s) * 0.004 * dt, nY = l.Y + (fl * 0.95 + 0.004) * dt;
-    if (dep(nX, nY) > 0.01) { l.X = nX; l.Y = nY; } else { l.X += (FG.xcAt(l.Y) - l.X) * dt * 0.5; l.Y += 0.01 * dt; }
+    const nX = l.X + (fl * 0.95 + 0.004) * dt, nY = l.Y + Math.sin(G.t * 0.8 + l.s) * 0.004 * dt;
+    if (dep(nX, nY) > 0.01) { l.X = nX; l.Y = nY; } else { l.Y += (0.47 - l.Y) * dt * 0.5; }
     l.a += l.va * dt * (0.4 + fl * 8);
-    if (l.Y > LY + 0.04) Object.assign(l, newLeaf(false));
+    if (l.X > A + 0.04) Object.assign(l, newLeaf(false));
   }
   for (let i = 0; i < G.specks.length; i++) {
-    const s = G.specks[i]; s.t += dt; s.Y += flow(s.X, s.Y) * 1.15 * dt; s.X += Math.sin(G.t * 2 + i) * 0.003 * dt;
-    if (s.t > s.life || s.Y > LY + 0.02) G.specks[i] = newSpeck();
+    const s = G.specks[i]; s.t += dt; s.X += flow(s.X, s.Y) * 1.15 * dt; s.Y += Math.sin(G.t * 2 + i) * 0.003 * dt;
+    if (s.t > s.life || s.X > A + 0.02) G.specks[i] = newSpeck();
   }
   for (let i = G.parts.length - 1; i >= 0; i--) {
     const p = G.parts[i]; p.t += dt;
@@ -492,11 +486,11 @@ function endGame() {
 
 function cast() {
   const tip = tipPos();
-  const dist = lerp(0.25, 1.45, G.power);
-  const tx = tip.X + rand(-0.03, 0.03);
-  let ty = Math.max(tip.Y - dist, 1.15);
-  for (let i = 0; i < 80 && dep(tx, ty) < 0.04; i++) ty += 0.02;
-  G.cast = { x0: tip.X, y0: tip.Y, z0: tip.Z - 0.08, x1: tx, y1: Math.min(ty, ENTRY_Y), t: 0, dur: 0.5 + G.power * 0.5, peak: 0.18 + G.power * 0.4 };
+  const dist = lerp(0.1, 0.52, G.power);
+  const tx = tip.X + rand(-0.015, 0.015);
+  let ty = Math.max(tip.Y - dist, 0.17);
+  for (let i = 0; i < 60 && dep(tx, ty) < 0.04; i++) ty += 0.01;
+  G.cast = { x0: tip.X, y0: tip.Y, z0: tip.Z - 0.04, x1: tx, y1: Math.min(ty, ENTRY_Y), t: 0, dur: 0.45 + G.power * 0.45, peak: 0.08 + G.power * 0.16 };
   G.bob.show = true; G.bob.under = false; G.bob.dip = 0;
   G.tipVel = -2.6;
   setState('flying'); sfx.whoosh();
@@ -630,7 +624,7 @@ function update(dt) {
 function updateRod(dt) {
   const target = SLOTS[G.slot];
   G.rodX += (target - G.rodX) * Math.min(1, dt * 7);
-  const tb = G.state === 'charging' ? G.power * 0.15 : 0;
+  const tb = G.state === 'charging' ? G.power * 0.075 : 0;
   G.tipVel += (-(G.tipBack - tb) * 140 - G.tipVel * 11) * dt;
   G.tipBack += G.tipVel * dt;
 }
@@ -638,8 +632,8 @@ function updateWaiting(dt) {
   const B = G.bob;
   G.waitT += dt;
   const fl = flow(B.X, B.Y);
-  const ny = B.Y + fl * 0.22 * dt;
-  if (!B.under && dep(B.X, ny) > 0.03 && Math.abs(ny - B.land.Y) < 0.12) B.Y = ny;
+  const nx = B.X + fl * 0.22 * dt;
+  if (!B.under && dep(nx, B.Y) > 0.03 && Math.abs(nx - B.land.X) < 0.1) B.X = nx;
   if (Math.random() < dt * 0.4) addRipple(B.X, B.Y, 0.08);
   if (inp.steps > 0) {
     const E = entry(), dx = E.X - B.X, dy = E.Y - B.Y, d = Math.hypot(dx, dy);
@@ -648,14 +642,14 @@ function updateWaiting(dt) {
     if (Math.random() < 0.25) addRipple(B.X, B.Y, 0.1);
     for (let i = 0; i < G.boots.length; i++) {
       const b = G.boots[i];
-      if (Math.hypot(b.X - B.X, b.Y - B.Y) < 0.05 && !G.interested) {
+      if (Math.hypot(b.X - B.X, b.Y - B.Y) < 0.035 && !G.interested) {
         G.boots.splice(i, 1);
         const kg = rand(0.6, 1.3);
         hook({ sp: FG.BOOT, cm: rand(25, 31), kg, p: 0.25, sizeN: 0, X: b.X, Y: b.Y, a: b.a, len: b.len, req: 0.6, phase: 0, amp: 0 }, true);
         return;
       }
     }
-    if (d - m < 0.05) {
+    if (d - m < 0.03) {
       B.show = false;
       if (G.interested) { G.interested.st = 'hold'; G.interested.cool = 3; G.interested = null; }
       setState('ready'); return;
@@ -724,14 +718,14 @@ function updateFight(dt) {
   if ((F.ripT -= dt) <= 0) { F.ripT = surging ? 0.18 : 0.45; addRipple(f.X, f.Y, F.boot ? 0.15 : 0.25 + f.p * 0.5 * (surging ? 1.5 : 1)); }
   if ((F.rumT -= dt) <= 0) { F.rumT = 0.15; if (surging || F.meter > 0) rumble(surging ? 0.4 + f.p * 0.4 : 0, clamp(F.meter, 0.1, 1), 140); }
   if (F.meter >= 1) escapeFish();
-  else if (F.r < 0.05) liftFish();
+  else if (F.r < 0.03) liftFish();
 }
 
 // ---------- 화면 그리기 ----------
 const dbg = $('dbg');
 function drawShadows() {
-  const k = SHK, sc = k / 800 * FS;
-  shx.setTransform(1, 0, 0, 1, -SHR[0] * k, -SHR[1] * k); shx.clearRect(SHR[0] * k, SHR[1] * k, shc.width, shc.height);
+  const k = shc.height, sc = k / 800 * FS;
+  shx.setTransform(1, 0, 0, 1, 0, 0); shx.clearRect(0, 0, shc.width, shc.height);
   for (const b of G.boots) FG.drawFishShadow(shx, b.X * k, b.Y * k, b.a, b.len * sc, 0, 0, FG.BOOT);
   if (G.fight && G.fight.boot) { const f = G.fight.f; FG.drawFishShadow(shx, f.X * k, f.Y * k, f.a, f.len * sc, 0, 0, FG.BOOT); }
   for (const f of G.fish) {
@@ -741,7 +735,7 @@ function drawShadows() {
   shx.globalAlpha = 1;
 }
 const groundShadow = (X, Y, Z) => project(X + SUN[0] * Z, Y + SUN[1] * Z, 0);
-const rodBase = () => ({ X: G.rodX + 0.1, Y: 3.74, Z: 0.5 });
+const rodBase = () => ({ X: G.rodX + 0.06, Y: 0.95, Z: 0.09 });
 function rodGeom() {
   const tw = tipPos(), bw = rodBase();
   const tp = project(tw.X, tw.Y, tw.Z), bp = project(bw.X, bw.Y, bw.Z);
@@ -826,7 +820,7 @@ function lineColor() {
   }
   return 'white';
 }
-const HANG = 0.1;
+const HANG = 0.055;
 function lineEnd() {
   const B = G.bob;
   if (G.state === 'fight' && G.fight) { const f = G.fight.f; return { X: f.X, Y: f.Y, Z: 0, sag: 0 }; }
@@ -854,7 +848,7 @@ function drawLine(g) {
 }
 // 찌: 물 위로 나온 높이 (세계 단위)
 const floatH = B => B.z > 0 ? 0 : 0.018 * (1 - B.dip * 0.6);
-const fUnit = s => Math.max(4.4 * K, s * 0.03);
+const fUnit = s => Math.max(3.2 * K, s * 0.011);
 function floatShape(x, yTop, u) {
   // 위에서부터: 빨간 꼭지, 검은 띠, 노란 몸통 위, 흰 몸통, 아래 다리
   const aw = u * 0.32, bw = u * 0.78;
@@ -922,7 +916,7 @@ function drawLift() {
 }
 function drawLeaves() {
   for (const l of G.leaves) {
-    const p = project(l.X, l.Y), s = l.s / 800 * p.s * 2.6, q = squash(l.Y);
+    const p = project(l.X, l.Y), s = l.s / 800 * p.s * 1.3, q = squash(l.Y);
     if (p.x < -20 || p.x > W + 20 || hidden(p)) continue;
     fx.save(); fx.translate(p.x, p.y); fx.scale(1, q);
     fx.globalAlpha = 0.22; FG.drawLeaf(fx, s * 0.4, s * 0.9, s, l.a, [0, 0, 0], 1);
@@ -934,7 +928,7 @@ function drawSpecks() {
   for (const s of G.specks) {
     const a = Math.min(1, s.t / 0.4, (s.life - s.t) / 0.6) * 0.7;
     if (a <= 0 || dep(s.X, s.Y) < 0.02) continue;
-    const p = project(s.X, s.Y), r = s.r / 800 * p.s * 2.2;
+    const p = project(s.X, s.Y), r = s.r / 800 * p.s;
     if (hidden(p)) continue;
     fx.fillStyle = `rgba(240,248,245,${a})`;
     fx.beginPath(); fx.ellipse(p.x, p.y, r, r * squash(s.Y), 0, 0, TAU); fx.fill();
@@ -953,7 +947,7 @@ function drawParticles() {
 // 소금쟁이: 물 위 다리 자국이 바닥에 동그란 그림자(밝은 테두리)로 비친다
 const STRIDER_LEGS = [[0.55, 0.28], [0.55, -0.28], [-0.05, 1.05], [-0.05, -1.05], [-0.85, 0.9], [-0.85, -0.9]];
 function drawStriders() {
-  const S = 0.016;
+  const S = 0.009;
   for (const s of G.striders) {
     const p = project(s.X, s.Y); if (hidden(p) || p.x < -10 || p.x > W + 10) continue;
     const sq = squash(s.Y), c = Math.cos(s.a), sn = Math.sin(s.a), d = Math.max(0.01, dep(s.X, s.Y) * 0.12);
@@ -976,7 +970,7 @@ function drawStriders() {
 function drawFallingLeaves() {
   for (const l of G.fall) {
     const p = project(l.X, l.Y, l.Z); if (hidden(p)) continue;
-    const sh = groundShadow(l.X, l.Y, l.Z), s = l.s / 800 * p.s * 2.6, flip = 0.25 + 0.75 * Math.abs(Math.cos(l.ph * 2.6));
+    const sh = groundShadow(l.X, l.Y, l.Z), s = l.s / 800 * p.s * 1.3, flip = 0.25 + 0.75 * Math.abs(Math.cos(l.ph * 2.6));
     fx.save(); fx.globalAlpha = 0.16; fx.translate(sh.x, sh.y); fx.scale(1, squash(l.Y)); FG.drawLeaf(fx, 0, 0, s, l.a, [0, 0, 0], 1); fx.restore();
     fx.save(); fx.translate(p.x, p.y); fx.rotate(Math.sin(l.ph * 1.7) * 0.6); fx.scale(1, flip); FG.drawLeaf(fx, 0, 0, s, l.a, l.c, 0.95); fx.restore();
   }
@@ -1004,6 +998,7 @@ function render(dt) {
   drawLeaves();
   drawParticles();
   drawFallingLeaves();
+  drawRays();
   if (G.mode === 'play' && G.state !== 'over') {
     const g = rodGeom();
     drawRodShadow(g);
@@ -1251,25 +1246,23 @@ function updateDebug() {
 function layout() {
   W = innerWidth; H = innerHeight; DPR = Math.min(2, devicePixelRatio || 1); K = clamp(H / 800, 0.6, 1.6);
   fxc.width = Math.round(W * DPR); fxc.height = Math.round(H * DPR);
-  shc.width = Math.round(SHR[2] * SHK); shc.height = Math.round(SHR[3] * SHK);
+  shc.width = 1400; shc.height = Math.round(1400 / A);
   R.resize(W, H, glScale());
   if (!texReady) {
-    FG.genTerrain();
-    const bs = W * DPR > 1000 ? 2048 : 1024;
-    bedTex = FG.genBed(bs, bs, R.ok); depthTex = FG.genDepthTex(512, 512);
-    R.setTextures(bedTex, depthTex);
+    FG.genTerrain(A);
+    const bh = W * DPR > 1000 ? 1024 : 768;
+    bedTex = FG.genBed(bh * 2, bh, R.ok); depthTex = FG.genDepthTex(512, Math.round(512 / A));
     texReady = true;
   }
-  const cam = { pos: [CAM.X, CAM.Y, CAM.Z], fw: CAM.fw, up: CAM.up, fn: CAM.fn, shR: SHR };
-  R.setCamera(cam);
-  // 산·숲·하늘 배경과 바닥 햇빛 지도 (GPU로 굽기, 안 되면 그림으로)
-  const bw = Math.round(Math.min(W * DPR, 1600)), bh = Math.round(bw * H / W);
-  const tb = R.bakeTerrain(bw, bh, 512, Math.round(512 * LY / A));
-  const sun = tb ? { vis: tb.vis, sw: tb.sw, sh: tb.sh } : null;
-  if (!tb) R.setBack(FG.genBackdrop2D(bw, bh, project(CAM.X, 0, 0).y * bh / H));
-  const rk = clamp(DPR, 1, 1.5), rl = FG.genRockLayers(Math.round(W * rk), Math.round(H * rk), cam, sun);
-  if (sun) R.setSun(sun.vis, sun.sw, sun.sh);
-  rockL = { zbuf: rl.zbuf, w: rl.w, h: rl.h, k: rl.w / W, mask: tb ? { a: tb.mask, w: tb.w, h: tb.h, k: tb.w / W } : null };
+  // 건너편 숲: 화면 공간 그림 (땅 끝 선 아래로 조금 내려와 흐려짐)
+  const edge = project(A / 2, 0, 0).y, bH = Math.min(H, edge + 0.06 * H), bW = Math.min(1280, Math.round(W)), f = bW / W;
+  R.setCamera({ pos: [CAM.X, CAM.Y, CAM.Z], fw: CAM.fw, up: CAM.up, fn: CAM.fn, ww: A, wallY: -0.03, backH: bH / H });
+  R.setTextures(bedTex, depthTex);
+  // WebGL이면 숲을 3D로 굽고, 안 되면 그림으로 그린다
+  const fW = Math.min(1600, Math.round(W * clamp(DPR, 1, 1.5))), fH = Math.max(2, Math.round(bH * fW / W));
+  if (!R.bakeForest || !R.bakeForest(fW, fH, W / H)) R.setBack(FG.genBackdrop(bW, Math.max(2, Math.round(bH * f)), edge * f));
+  const rk = clamp(DPR, 1, 1.5), rl = FG.genRockLayers(Math.round(W * rk), Math.round(H * rk), { pos: [CAM.X, CAM.Y, CAM.Z], fw: CAM.fw, up: CAM.up, fn: CAM.fn });
+  rockL = { zbuf: rl.zbuf, w: rl.w, h: rl.h, k: rl.w / W };
   R.setRocks(rl.rock, rl.refl);
   if (R.invalidate2d) R.invalidate2d();
   initWorld();
