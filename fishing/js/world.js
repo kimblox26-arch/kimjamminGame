@@ -46,15 +46,16 @@ function genTerrain(A) {
   T.A = A;
   const R = mulberry32(20261203);
   T.pools = [
-    { x: 0.31, y: 0.44, r: 0.15, a: 0.36 },
+    { x: 0.37, y: 0.46, r: 0.13, a: 0.38 },
     { x: 0.5, y: 0.36, r: 0.17, a: 0.46 },
     { x: 0.69, y: 0.47, r: 0.14, a: 0.36 },
   ];
   // [u, v, 반지름(세로 기준), 물 위로 나옴?, 큰 바위 높이]
   const spots = [
-    [0.08, 0.30, 0.06, 1], [0.17, 0.24, 0.05, 1], [0.27, 0.21, 0.045, 1], [0.39, 0.25, 0.055, 1],
-    [0.53, 0.205, 0.05, 1], [0.77, 0.22, 0.05, 1], [0.88, 0.29, 0.065, 1], [0.96, 0.22, 0.05, 1],
-    [0.235, 0.37, 0.085, 1, 0.085], [0.605, 0.3, 0.07, 1, 0.07], [0.765, 0.56, 0.095, 1, 0.1],
+    [0.08, 0.30, 0.06, 1, 0.042], [0.17, 0.24, 0.05, 1, 0.036], [0.27, 0.21, 0.045, 1, 0.03], [0.39, 0.25, 0.055, 1, 0.04],
+    [0.53, 0.205, 0.05, 1, 0.035], [0.77, 0.22, 0.05, 1, 0.036], [0.88, 0.29, 0.065, 1, 0.048], [0.96, 0.22, 0.05, 1, 0.035],
+    [0.33, 0.885, 0.042, 1, 0.03], [0.69, 0.865, 0.05, 1, 0.036],
+    [0.335, 0.285, 0.075, 1, 0.075], [0.605, 0.3, 0.07, 1, 0.07], [0.765, 0.56, 0.095, 1, 0.1],
     [0.6, 0.52, 0.028, 0], [0.13, 0.6, 0.035, 0], [0.9, 0.62, 0.035, 0],
   ];
   T.boulders = spots.map(([x, y, r, dry, ht]) => ({
@@ -62,6 +63,10 @@ function genTerrain(A) {
     h: [2, 3, 4, 5, 7].map(k => ({ k, a: (0.05 + R() * 0.1) / (k * (ht ? 0.7 : 0.45)), p: R() * TAU })),
   }));
 }
+// 여울 턱 위치 (u). 이보다 상류는 얕고 빠르다
+const lipAt = y => 0.255 + 0.018 * Math.sin(y * 9 + 1) + 0.008 * Math.sin(y * 23);
+FG.lipAt = lipAt;
+function riffle(x, y) { return smooth(lipAt(y) + 0.015, lipAt(y) - 0.035, x); }
 function depthAt(x, y) {
   const A = T.A, t = T.bankTop(x), b = T.bankBot(x);
   let d;
@@ -72,6 +77,7 @@ function depthAt(x, y) {
     d = Math.pow(Math.sin(Math.PI * v), 0.55) * (0.32 + 0.06 * Math.sin(x * 9.1 + 0.5)) * (1 - 0.22 * v);
     const edge = Math.min(1, d * 6);
     for (const p of T.pools) { const dx = (x - p.x) * A, dy = y - p.y; d += p.a * Math.exp(-(dx * dx + dy * dy) / (p.r * p.r)) * edge; }
+    d *= 1 - 0.62 * riffle(x, y);
   }
   for (const bo of T.boulders) {
     const dx = (x - bo.x) * A, dy = y - bo.y;
@@ -94,12 +100,19 @@ function foamAt(x, y, d) {
     f = Math.max(f, Math.exp(-e / 0.008) * (bo.dry ? 0.85 : 0.2));
   }
   f = Math.max(f, smooth(0.05, 0.0, d) * 0.35);
+  // 여울: 턱에서 하얗게 부서지고, 아래로 거품 줄이 길게 흘러감
+  const lx = (x - lipAt(y)) * T.A, wv = 0.6 + 0.4 * vnoise(y * 45, 3.1);
+  f = Math.max(f, Math.exp(-Math.pow((lx + 0.004) / 0.022, 2)) * wv);
+  if (lx > 0 && lx < 0.5) f = Math.max(f, smooth(0.5, 0.78, vnoise(lx * 7, y * 70)) * Math.exp(-lx / 0.16) * 0.75);
+  f = Math.max(f, riffle(x, y) * smooth(0.48, 0.75, fbm(x * T.A * 24, y * 34, 3)) * 0.55);
   return clamp(f, 0, 1);
 }
 // 물살 속도 (세로 길이 단위 / 초, +x 방향)
 function flowAt(x, y) {
   const d = depthAt(x, y);
-  return d <= 0 ? 0 : 0.05 + 0.08 * (1 - smooth(0, 0.6, d));
+  if (d <= 0) return 0;
+  const lx = (x - lipAt(y)) * T.A;
+  return (0.05 + 0.08 * (1 - smooth(0, 0.6, d))) * (1 + 1.3 * riffle(x, y)) + 0.09 * Math.exp(-Math.pow((lx - 0.03) / 0.07, 2));
 }
 Object.assign(FG, { T, genTerrain, depthAt, foamAt, flowAt });
 
@@ -111,7 +124,7 @@ FG.genDepthTex = function (dw, dh) {
     const u = (x + 0.5) / dw, v = (y + 0.5) / dh, d = depthAt(u, v), i = (y * dw + x) * 4;
     D[i] = clamp(0.25 + d * 0.75, 0, 1) * 255;
     D[i + 1] = foamAt(u, v, d) * 255;
-    D[i + 2] = 0; D[i + 3] = 255;
+    D[i + 2] = clamp(flowAt(u, v) / 0.4, 0, 1) * 255; D[i + 3] = 255;
   }
   g.putImageData(img, 0, 0);
   return c;

@@ -40,3 +40,12 @@ http://localhost:8080/fishing/      (fishing/index.html 을 바로 열어도 실
 - `js/gl.js` 물 셰이더 (흐르는 물결, 굴절, 물빛 무늬, 거품, 나뭇잎 그늘)
 - `js/fish.js` 물고기 9종 + 부츠, 그림자와 실제 모습 그리기
 - `js/game.js` 게임 진행, 입력, 소리, 메뉴
+
+## 안드로이드 앱 (APK)
+
+- 내려받기: [valley-fishing.apk](https://github.com/kimblox26-arch/kimjamminGame/raw/ccr-2e281f05-cr6zfn/fishing/apk/valley-fishing.apk)
+- 설치: 휴대폰에서 파일을 열고 "출처를 알 수 없는 앱 설치"를 허용하면 됩니다. (안드로이드 5.0 이상)
+- 게임패드/아케이드 스틱: USB-OTG 또는 블루투스로 연결하면 스틱과 버튼이 바로 동작합니다. 휴대폰 뒤로 버튼은 START(일시정지)와 같습니다.
+- 터치: 화면 왼쪽/오른쪽 끝을 눌러 자리 옮기기, 꾹 눌렀다 떼서 던지기, 손가락으로 원을 그려 릴 감기.
+- 직접 만들기: Ubuntu에서 `apt install aapt apksigner zipalign dalvik-exchange android-sdk-platform-23` 후 `fishing/android/build.sh` 실행.
+  서명 키(`fishing/android/debug.keystore`, 비밀번호 android)는 테스트용 디버그 키입니다.

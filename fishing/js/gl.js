@@ -80,13 +80,13 @@ void main(){
   vec4 D = texture2D(uDepth, tuv);
   float dep = (D.r - 0.25)/0.75;
   float water = smoothstep(0.0, 0.035, dep)*step(0.0, wp.y);
-  float spd = (0.05 + 0.08*(1.0 - smoothstep(0.0, 0.6, dep)))*7.0;
+  float spd = D.b*0.4*7.0;
   float lod = smoothstep(1.45, 0.75, t);
   float e = 0.0012 + t*0.0006;
   float h0 = surf(wp, spd, lod) + ripples(wp);
   float hx = surf(wp + vec2(e, 0.0), spd, lod) + ripples(wp + vec2(e, 0.0));
   float hy = surf(wp + vec2(0.0, e), spd, lod) + ripples(wp + vec2(0.0, e));
-  float amp = mix(0.35, 0.85, smoothstep(0.6, 0.0, dep))*water*0.028/e;
+  float amp = mix(0.35, 0.85, smoothstep(0.6, 0.0, dep))*(1.0 + D.g*1.6 + D.b*0.8)*water*0.028/e;
   vec3 n = normalize(vec3(-(hx - h0)*amp, -(hy - h0)*amp, 1.0));
 
   vec2 refr = n.xy*(0.004 + max(dep, 0.0)*0.02)*water;
@@ -117,8 +117,8 @@ void main(){
 
   float fn = fbm3(vec2(wp.x*15.0 - mod(uT, 600.0)*2.3, wp.y*58.0));
   float fn2 = vn(vec2(wp.x*60.0 - mod(uT, 600.0)*6.0, wp.y*160.0))*lod;
-  float foam = smoothstep(0.5, 0.95, D.g*(0.45 + 0.8*fn) + fn2*0.18*D.g)*water;
-  col = mix(col, vec3(0.88, 0.93, 0.92)*mix(0.7, 1.0, canopy), foam*0.55);
+  float foam = smoothstep(0.4, 0.9, D.g*(0.45 + 0.8*fn) + fn2*0.2*D.g)*water;
+  col = mix(col, vec3(0.9, 0.94, 0.93)*mix(0.72, 1.0, canopy), foam*0.72);
 
   // 프레넬 반사 (멀리 볼수록 숲이 비침)
   vec3 V = -ray;

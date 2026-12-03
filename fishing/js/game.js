@@ -62,7 +62,7 @@ const G = {
   mode: 'menu', state: 'idle', paused: false, t: 0,
   slot: 0, rodX: 0.13, tipBack: 0, tipVel: 0, power: 0, chargeT: 0, reelAngle: 0,
   bob: { X: 0, Y: 0, z: 0, dip: 0, under: false, show: false, moveT: 0, land: null },
-  fish: [], boots: [], leaves: [], specks: [], ripples: [], parts: [],
+  fish: [], boots: [], leaves: [], specks: [], ripples: [], parts: [], striders: [], fall: [],
   interested: null, waitT: 0, fight: null, lift: null, cast: null, lostT: 0,
   score: 0, catches: [], timeLeft: 60, lastBeep: 99, stateT: 0,
 };
@@ -147,7 +147,12 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('blur', () => { keys.clear(); mouseDown = false; });
 addEventListener('wheel', e => { if (G.mode === 'play') { e.preventDefault(); if (e.deltaY) wheelAcc += clamp(Math.abs(e.deltaY) / 50, 1, 4); } }, { passive: false });
-const gStart = (x, y) => { initAudio(); mouseDown = true; gest = { x, y, h: null, acc: 0 }; };
+const gStart = (x, y) => {
+  initAudio();
+  // 터치: 던지기 전 화면 왼쪽/오른쪽 끝을 누르면 자리 옮기기
+  if (G.mode === 'play' && G.state === 'ready' && !G.paused && (x < W * 0.14 || x > W * 0.86)) { G.slot = clamp(G.slot + (x < W / 2 ? -1 : 1), 0, 3); sfx.tick(); return; }
+  mouseDown = true; gest = { x, y, h: null, acc: 0 };
+};
 const gMove = (x, y) => {
   if (!mouseDown || !gest) return;
   const dx = x - gest.x, dy = y - gest.y; if (dx * dx + dy * dy < 64) return;
@@ -164,6 +169,15 @@ fxc.addEventListener('touchend', e => { if (!e.touches.length) mouseDown = false
 addEventListener('gamepadconnected', () => { sfx.tick(); updatePadInfo(); });
 addEventListener('gamepaddisconnected', () => updatePadInfo());
 
+// 안드로이드 앱: 자바 쪽에서 받은 게임패드 상태 ("축,축,..|0101...")
+function nativePad() {
+  if (!window.AndroidPad) return null;
+  let st = ''; try { st = window.AndroidPad.state(); } catch (e) { return null; }
+  if (!st) return null;
+  const [ax, bt] = st.split('|');
+  return { id: '게임패드 (안드로이드)', index: 9, connected: true, mapping: 'standard', axes: ax.split(',').map(Number),
+    buttons: [...bt].map(c => ({ pressed: c === '1', value: c === '1' ? 1 : 0 })) };
+}
 function xyToDir(x, y) {
   if (Math.hypot(x, y) < 0.5) return -1;
   return ((Math.round(Math.atan2(x, -y) / (Math.PI / 4)) % 8) + 8) % 8; // 0=위, 시계방향
@@ -188,7 +202,8 @@ function repeatEdge(r, v, dt) {
 function pollInput(dt) {
   let dir = -1, act = false, start = false, select = false;
   inp.pads = [];
-  const gps = navigator.getGamepads ? navigator.getGamepads() : [];
+  const gps = [...(navigator.getGamepads ? navigator.getGamepads() : [])];
+  const nat = nativePad(); if (nat) gps.push(nat);
   for (const p of gps) {
     if (!p || !p.connected) continue;
     inp.pads.push(p);
@@ -278,12 +293,48 @@ function newLeaf(anywhere) {
   return { X: anywhere ? pt.X : -0.03, Y: pt.Y, a: rand(0, TAU), va: rand(-0.6, 0.6), s: rand(5, 9), c: LEAF_COLS[Math.floor(Math.random() * LEAF_COLS.length)] };
 }
 function newSpeck() {
+  if (Math.random() < 0.5) { // 여울 턱에서 생기는 거품 방울
+    const Y = rand(0.2, 0.72);
+    return { X: FG.lipAt(Y) * A + rand(-0.01, 0.2), Y, t: 0, life: rand(1.5, 4), r: rand(0.6, 1.8) };
+  }
   const dry = FG.T.boulders.filter(b => b.dry);
   const b = dry[Math.floor(Math.random() * dry.length)];
   const X = b.x * A + b.r * rand(0.7, 1.3), Y = b.y + rand(-b.r, b.r) * 0.9;
   return { X, Y, t: 0, life: rand(1.5, 4), r: rand(0.6, 1.8) };
 }
+function newStrider() {
+  for (let i = 0; i < 60; i++) {
+    const pt = randWater(0.05, 0.45); if (!pt) break;
+    if (flow(pt.X, pt.Y) < 0.1) return { X: pt.X, Y: pt.Y, a: rand(0, TAU), vX: 0, vY: 0, t: rand(0.3, 2), leg: rand(0, TAU) };
+  }
+  return { X: A / 2, Y: 0.6, a: 0, vX: 0, vY: 0, t: 1, leg: 0 };
+}
+function updateNature(dt) {
+  for (const s of G.striders) {
+    if ((s.t -= dt) <= 0) {
+      s.t = rand(0.5, 2.6); s.a = rand(0, TAU); const sp = rand(0.12, 0.3);
+      s.vX = Math.cos(s.a) * sp; s.vY = Math.sin(s.a) * sp; addRipple(s.X, s.Y, 0.05);
+    }
+    const nX = s.X + (s.vX + flow(s.X, s.Y) * 0.4) * dt, nY = s.Y + s.vY * dt;
+    if (dep(nX, nY) > 0.04 && flow(nX, nY) < 0.12) { s.X = nX; s.Y = nY; } else { s.vX *= -1; s.vY *= -1; s.a += Math.PI; }
+    const k = Math.exp(-dt * 4); s.vX *= k; s.vY *= k;
+  }
+  if (Math.random() < dt * 0.1) {
+    const pt = randWater(0.03, 1);
+    if (pt) G.fall.push({ X: pt.X - 0.03, Y: pt.Y, Z: rand(0.3, 0.42), a: rand(0, TAU), va: rand(-2, 2), s: rand(5, 8), ph: rand(0, TAU), c: LEAF_COLS[Math.floor(Math.random() * LEAF_COLS.length)] });
+  }
+  for (let i = G.fall.length - 1; i >= 0; i--) {
+    const l = G.fall[i]; l.ph += dt;
+    l.Z -= dt * (0.05 + 0.02 * Math.sin(l.ph * 3)); l.X += (0.012 + Math.sin(l.ph * 1.7) * 0.03) * dt; l.a += l.va * dt;
+    if (l.Z <= 0) {
+      G.fall.splice(i, 1);
+      if (dep(l.X, l.Y) > 0.01) { addRipple(l.X, l.Y, 0.08); G.leaves.push({ X: l.X, Y: l.Y, a: l.a, va: rand(-0.6, 0.6), s: l.s, c: l.c }); if (G.leaves.length > 14) G.leaves.shift(); }
+    }
+  }
+}
 function initWorld() {
+  G.striders = []; G.fall = [];
+  for (let i = 0; i < 5; i++) G.striders.push(newStrider());
   G.fish = []; G.boots = []; G.leaves = []; G.specks = []; G.ripples = []; G.parts = [];
   for (let i = 0; i < FISH_N; i++) spawnFish();
   for (const f of G.fish) f.alpha = 1;
@@ -352,6 +403,7 @@ function updateFish(f, dt) {
 }
 
 function updateWorld(dt) {
+  updateNature(dt);
   for (const f of G.fish) updateFish(f, dt);
   if (G.fish.length < FISH_N && Math.random() < dt * 0.4) { spawnFish(); }
   if (G.boots.length < 3 && Math.random() < dt * 0.05) spawnBoot();
@@ -892,6 +944,49 @@ function drawParticles() {
     fx.fillStyle = `rgba(255,255,255,${a})`; fx.beginPath(); fx.arc(p.x - r * 0.3, p.y - r * 0.3, r * 0.35, 0, TAU); fx.fill();
   }
 }
+// 소금쟁이: 물 위 다리 자국이 바닥에 동그란 그림자(밝은 테두리)로 비친다
+const STRIDER_LEGS = [[0.55, 0.28], [0.55, -0.28], [-0.05, 1.05], [-0.05, -1.05], [-0.85, 0.9], [-0.85, -0.9]];
+function drawStriders() {
+  const S = 0.009;
+  for (const s of G.striders) {
+    const p = project(s.X, s.Y); if (hidden(p) || p.x < -10 || p.x > W + 10) continue;
+    const sq = squash(s.Y), c = Math.cos(s.a), sn = Math.sin(s.a), d = Math.max(0.01, dep(s.X, s.Y) * 0.12);
+    const foot = ([fx_, fy_], dx = 0, dy = 0) => project(s.X + (fx_ * c - fy_ * sn) * S + dx, s.Y + (fx_ * sn + fy_ * c) * S + dy);
+    const rr = Math.max(1.4, 0.0028 * p.s);
+    for (const L of STRIDER_LEGS) {
+      const q = foot(L, SUN[0] * d, SUN[1] * d);
+      fx.fillStyle = 'rgba(0,0,0,.42)'; fx.beginPath(); fx.ellipse(q.x, q.y, rr, rr * sq, 0, 0, TAU); fx.fill();
+      fx.strokeStyle = 'rgba(255,250,225,.4)'; fx.lineWidth = Math.max(0.8, rr * 0.35); fx.beginPath(); fx.ellipse(q.x, q.y, rr * 1.15, rr * 1.15 * sq, 0, 0, TAU); fx.stroke();
+    }
+    const bs = project(s.X + SUN[0] * d, s.Y + SUN[1] * d);
+    fx.fillStyle = 'rgba(0,0,0,.3)'; fx.beginPath(); fx.ellipse(bs.x, bs.y, rr * 1.6, rr * 0.7 * sq, s.a, 0, TAU); fx.fill();
+    fx.strokeStyle = 'rgba(30,26,20,.85)'; fx.lineWidth = Math.max(0.6, 0.0007 * p.s);
+    for (const L of STRIDER_LEGS) { const q = foot(L); fx.beginPath(); fx.moveTo(p.x, p.y); fx.lineTo(q.x, q.y); fx.stroke(); fx.fillStyle = 'rgba(255,255,255,.35)'; fx.fillRect(q.x - 0.7, q.y - 0.5, 1.4, 1); }
+    fx.lineWidth = Math.max(1.4, 0.0018 * p.s); fx.lineCap = 'round';
+    const h1 = foot([0.45, 0]), t1 = foot([-0.5, 0]);
+    fx.beginPath(); fx.moveTo(h1.x, h1.y); fx.lineTo(t1.x, t1.y); fx.stroke();
+  }
+}
+function drawFallingLeaves() {
+  for (const l of G.fall) {
+    const p = project(l.X, l.Y, l.Z); if (hidden(p)) continue;
+    const sh = groundShadow(l.X, l.Y, l.Z), s = l.s / 800 * p.s * 1.3, flip = 0.25 + 0.75 * Math.abs(Math.cos(l.ph * 2.6));
+    fx.save(); fx.globalAlpha = 0.16; fx.translate(sh.x, sh.y); fx.scale(1, squash(l.Y)); FG.drawLeaf(fx, 0, 0, s, l.a, [0, 0, 0], 1); fx.restore();
+    fx.save(); fx.translate(p.x, p.y); fx.rotate(Math.sin(l.ph * 1.7) * 0.6); fx.scale(1, flip); FG.drawLeaf(fx, 0, 0, s, l.a, l.c, 0.95); fx.restore();
+  }
+}
+// 숲 사이로 비스듬히 내려오는 빛줄기 (아주 옅게)
+function drawRays() {
+  fx.save(); fx.globalCompositeOperation = 'screen';
+  for (let i = 0; i < 4; i++) {
+    const x0 = W * (0.04 + i * 0.24) + Math.sin(G.t * 0.07 + i) * W * 0.02, w = W * (0.04 + 0.025 * (i % 3));
+    const a = 0.03 + 0.022 * Math.sin(G.t * 0.21 + i * 1.7), dx = H * 0.55;
+    const gr = fx.createLinearGradient(x0, 0, x0 + dx * 0.6, H * 0.85);
+    gr.addColorStop(0, `rgba(255,244,210,${a})`); gr.addColorStop(1, 'rgba(255,244,210,0)');
+    fx.fillStyle = gr; fx.beginPath(); fx.moveTo(x0, 0); fx.lineTo(x0 + w, 0); fx.lineTo(x0 + w * 2 + dx, H * 0.85); fx.lineTo(x0 + dx, H * 0.85); fx.closePath(); fx.fill();
+  }
+  fx.restore();
+}
 let frameAcc = 0, frameN = 0;
 function render(dt) {
   drawShadows();
@@ -899,8 +994,11 @@ function render(dt) {
   fx.setTransform(DPR, 0, 0, DPR, 0, 0);
   fx.clearRect(0, 0, W, H);
   drawSpecks();
+  drawStriders();
   drawLeaves();
   drawParticles();
+  drawFallingLeaves();
+  drawRays();
   if (G.mode === 'play' && G.state !== 'over') {
     const g = rodGeom();
     drawRodShadow(g);
@@ -1127,6 +1225,7 @@ document.querySelectorAll('[data-nav]').forEach(el => {
 function updateMainInfo() { $('m-time').textContent = `제한 시간 ${timeLabel()}`; updatePadInfo(); }
 function updatePadInfo() {
   const gps = navigator.getGamepads ? [...navigator.getGamepads()].filter(p => p && p.connected) : [];
+  const nat = nativePad(); if (nat) gps.push(nat);
   $('m-pad').textContent = gps.length ? `컨트롤러 연결됨: ${gps[0].id.slice(0, 50)}   ·   스틱 위/아래로 고르고 버튼으로 결정`
     : '컨트롤러가 안 보이면 버튼을 한 번 눌러 주세요   ·   키보드: 방향키와 Space';
 }
