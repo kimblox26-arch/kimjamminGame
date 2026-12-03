@@ -207,7 +207,7 @@ const Uf = {
 };
 const GLSL_COMMON = `
 uniform vec3 uC0, uC1, uC2, uTip; uniform float uPat, uDens;
-varying vec3 vBase; varying float vH, vT, vFur; varying vec4 vW;
+varying vec3 vBase, vComb, vViewComb; varying float vH, vT, vFur; varying vec4 vW;
 float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
 float h13(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
 vec3 h33(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
@@ -268,7 +268,7 @@ function furMaterial(skin) {
       #endif
       uniform mat3 uHeadM, uEarML, uEarMR; uniform vec3 uNeck, uEarBL, uEarBR, uHand, uHandV, uComb;
       uniform float uBreath, uFurLen, uPress, uHandR;
-      varying vec3 vBase; varying float vH, vT, vFur; varying vec4 vW;`)
+      varying vec3 vBase, vComb, vViewComb; varying float vH, vT, vFur; varying vec4 vW;`)
       .replace('#include <beginnormal_vertex>', `
       vec3 dP = position, dN = normal;
       vBase = aRest; vW = aW; vT = aT; vFur = aFur; vH = aLayer;
@@ -281,34 +281,53 @@ function furMaterial(skin) {
       float fl = uFurLen * aFur * (1.0 - 0.72 * fall);
       vec3 comb = uComb - dN * dot(uComb, dN), hv = (uHandV - dN * dot(uHandV, dN)) * fall;
       dP += dN * (aLayer * fl) + (comb * 0.62 + hv * 1.5) * (aLayer * aLayer * fl);
+      vComb = normalize(comb * 0.62 + hv * 1.5 + dN * 1e-3); vViewComb = normalMatrix * vComb;
       vec3 objectNormal = dN;`)
       .replace('#include <begin_vertex>', 'vec3 transformed = dP;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + GLSL_COMMON)
       .replace('#include <color_fragment>', `
       vec3 cq = vBase * uDens / max(vFur, 0.6), ci = floor(cq), cf = fract(cq);
-      float sh = h13(ci + 7.13), sl = 0.55 + 0.45 * sh;
+      float sh = h13(ci + 7.13), sl = 0.42 + 0.36 * sh; float guard = 0.0;
       #ifndef SKIN
       vec3 cq2 = vBase * uDens * 1.37 / max(vFur, 0.6) + 0.5, ci2 = floor(cq2), cf2 = fract(cq2);
-      float sh2 = h13(ci2 + 3.7), sl2 = 0.5 + 0.5 * sh2;
+      float sh2 = h13(ci2 + 3.7), sl2 = 0.38 + 0.36 * sh2;
       float d1 = length(cf - (0.25 + 0.5 * h33(ci))) / max(1e-3, 1.0 - vH / sl);
       float d2 = length(cf2 - (0.25 + 0.5 * h33(ci2 + 9.0))) / max(1e-3, 1.0 - vH / sl2);
       float r1 = vH < sl ? d1 : 9.0, r2 = vH < sl2 ? d2 : 9.0;
-      float dd = min(r1, r2); float aa = fwidth(dd) + 1e-3;
+      vec3 cq3 = vBase * uDens * 0.62 / max(vFur, 0.6) + 0.27, ci3 = floor(cq3), cf3 = fract(cq3);
+      float sh3 = h13(ci3 + 5.3), sl3 = 0.78 + 0.22 * h13(ci3 + 1.1);
+      float d3 = length(cf3 - (0.3 + 0.4 * h33(ci3 + 4.0))) / max(1e-3, 1.0 - vH / sl3) * 1.75;
+      float r3 = (vH < sl3 && sh3 < 0.42) ? d3 : 9.0;
+      float dd = min(min(r1, r2), r3); float aa = fwidth(dd) + 1e-3; if (r3 <= min(r1, r2)) { guard = 1.0; sh = sh3; }
       float cov = 1.0 - smoothstep(0.42 - aa, 0.42 + aa, dd);
       if (cov < 0.02) discard;
       diffuseColor.a = cov; if (r2 < r1) sh = sh2;
       #endif
-      vec3 col = coat(vBase) * (0.8 + 0.4 * sh);
+      vec3 col = coat(vBase) * (0.82 + 0.36 * sh);
+      vec3 Tt = normalize(vComb + 1e-4), sp = vBase * 950.0, qq = sp - Tt * dot(sp, Tt) * 0.94;
+      col *= 0.84 + 0.32 * vn(qq * 0.55);
+      float tlA = step(0.001, vT);
+      col *= mix(0.5, 1.0, ss(0.0, 0.07, vBase.y) * (1.0 - tlA) + tlA);
+      col *= 1.0 - 0.22 * (1.0 - abs(vW.x * 2.0 - 1.0)) * (1.0 - tlA);
       #ifdef SKIN
       col *= 0.3;
       #else
       col *= mix(0.32, 1.0, ss(0.0, 0.85, vH));
-      col = mix(col, col * uTip, ss(0.55, 1.0, vH));
+      col = mix(col, col * uTip, ss(0.45, 0.8, vH / max(0.5, guard * 0.9 + 0.75)) * (0.6 + 0.4 * guard));
       #endif
       diffuseColor.rgb = col;`)
       .replace('#include <opaque_fragment>', `
       float rimF = 1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0);
       outgoingLight += diffuseColor.rgb * pow(rimF, 3.0) * (0.2 + 0.7 * vH) * 0.9;
+      #if NUM_DIR_LIGHTS > 0
+      vec3 Hh = normalize(directionalLights[0].direction + normalize(vViewPosition));
+      vec3 Tv = normalize(vViewComb);
+      float t1 = dot(normalize(Tv + normal * 0.12), Hh), t2 = dot(normalize(Tv - normal * 0.18), Hh);
+      float kk1 = pow(sqrt(max(0.0, 1.0 - t1 * t1)), 90.0), kk2 = pow(sqrt(max(0.0, 1.0 - t2 * t2)), 22.0);
+      float ndl = clamp(dot(normal, directionalLights[0].direction) * 0.5 + 0.5, 0.0, 1.0);
+      outgoingLight += directionalLights[0].color * ndl * (kk1 * 0.07 + kk2 * 0.09 * diffuseColor.rgb) * (0.25 + vH);
+      #endif
+      outgoingLight += vec3(0.9, 0.32, 0.24) * max(vW.y, vW.z) * pow(rimF, 1.6) * 0.3;
       #include <opaque_fragment>`);
   };
   return m;
@@ -328,7 +347,7 @@ function shellGeo(base) {
   return g;
 }
 function buildCat(hq) {
-  if (builtHQ === hq) return; builtHQ = hq; SHELLS = hq ? (MOBILE ? 20 : 32) : (MOBILE ? 12 : 18);
+  if (builtHQ === hq) return; builtHQ = hq; SHELLS = hq ? (MOBILE ? 24 : 40) : (MOBILE ? 14 : 22);
   catGroup.clear();
   const bg = buildBody(hq);
   if (!tail.geo) tail.geo = buildTailGeo();
@@ -337,13 +356,23 @@ function buildCat(hq) {
   tailSkin = new THREE.Mesh(tail.geo, skinMat); tailSkin.castShadow = tailSkin.receiveShadow = true;
   tailShell = new THREE.Mesh(shellGeo(tail.geo), shellMat); tailShell.receiveShadow = true;
   bodyShell.renderOrder = tailShell.renderOrder = 1;
-  catGroup.add(bodySkin, bodyShell, tailSkin, tailShell);
+  catGroup.add(bodySkin, bodyShell, tailSkin, tailShell, whiskers);
 }
+const whiskers = (() => {
+  const pts = [];
+  for (const sd of [-1, 1]) for (let k = 0; k < 6; k++) {
+    const a = headW(V(sd * 0.019, 0.299 - k * 0.0028, -0.128 + k * 0.001)), len = 0.07 + 0.012 * Math.sin(k * 2.3), dir = V(sd, -0.05 - k * 0.06, 0.42 - k * 0.05).normalize();
+    let prev = a;
+    for (let j = 1; j <= 8; j++) { const u = j / 8, p = a.clone().addScaledVector(dir, len * u); p.y -= 0.014 * u * u; pts.push(prev, p); prev = p; }
+  }
+  const g = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xf6f2ea, transparent: true, opacity: 0.8 }));
+  g.matrixAutoUpdate = false; return g;
+})();
 let breed = -1;
 function applyBreed(i) {
   const b = BREEDS[i] || BREEDS[0]; breed = i;
   Uf.uC0.value.fromArray(L(b.c0)); Uf.uC1.value.fromArray(L(b.c1)); Uf.uC2.value.fromArray(L(b.c2)); Uf.uTip.value.fromArray(b.tip);
-  Uf.uPat.value = b.pat; Uf.uFurLen.value = b.len; Uf.uDens.value = b.dens;
+  Uf.uPat.value = b.pat; Uf.uFurLen.value = b.len * 1.3; Uf.uDens.value = b.dens;
 }
 
 // ── 동작 ──
@@ -369,6 +398,7 @@ function animate(dt, c) {
   const hq = new THREE.Quaternion().setFromEuler(new THREE.Euler(A.pitch, A.yaw, A.roll, 'YXZ'));
   _m4.makeRotationFromQuaternion(hq).scale(V(1 + A.squash * 0.5, 1 - A.squash, 1 + A.squash * 0.3));
   Uf.uHeadM.value.setFromMatrix4(_m4);
+  { const n = Uf.uNeck.value; whiskers.matrix.makeTranslation(n.x, n.y, n.z).multiply(_m4).multiply(_m4b.makeTranslation(-n.x, -n.y, -n.z)); }
   // 귀: 가끔 쫑긋, 편안하면 살짝 옆으로, 꼬집으면 납작
   A.nextTw -= dt;
   if (A.nextTw < 0) { A.nextTw = 2 + Math.random() * 5; if (Math.random() < 0.5) A.twL = 1; else A.twR = 1; }

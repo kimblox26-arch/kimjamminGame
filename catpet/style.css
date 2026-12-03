@@ -11,13 +11,6 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #1b140f; c
   font-family: 'Jua', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; }
 #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 #gl, #fx { position: fixed; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
-#camBox { position: fixed; left: max(14px, env(safe-area-inset-left)); bottom: max(14px, env(safe-area-inset-bottom)); width: 188px; padding: 0; border-radius: 16px; overflow: hidden; display: none; }
-body.game #camBox.on { display: block; animation: camIn .6s cubic-bezier(.3, 1.4, .5, 1) both; }
-@keyframes camIn { from { opacity: 0; transform: translateY(30px) scale(.85); } }
-.cam-view { position: relative; background: rgba(0,0,0,.25); min-height: 60px; }
-.cam-view video { display: block; width: 100%; height: auto; transform: scaleX(-1); opacity: .9; }
-.cam-view canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.cam-msg { font-size: 11.5px; line-height: 1.35; padding: 6px 10px 8px; }
 body.game #scene { cursor: none; }
 
 /* ── 반투명 유리 UI + 흰 테두리 ── */
