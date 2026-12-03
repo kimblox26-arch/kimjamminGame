@@ -15,7 +15,7 @@ index.html 을 로컬 웹서버로 열면 바로 실행됩니다.
 
 > 🖐 **새 게임: HAND VR** — 웹캠으로 내 손을 인식해 게임 속 손을 그대로 움직이는 VR 스타일 게임은 [`handvr/`](handvr/README.md) 에 있습니다. (`http://localhost:8080/handvr/`)
 
-> 🎣 **새 게임: 빙글빙글 낚시왕** — 아케이드 스틱 버튼으로 낚싯줄을 던지고 스틱을 돌려 릴을 감는 물고기 잡기 게임은 [`fishing/`](fishing/README.md) 에 있습니다. (`http://localhost:8080/fishing/`)
+> **새 게임: 계곡 낚시** — 아케이드 스틱 버튼으로 찌를 던지고 스틱을 돌려 릴을 감는 계곡 물고기 잡기 게임은 [`fishing/`](fishing/README.md) 에 있습니다. (`http://localhost:8080/fishing/`)
 
 ---
 

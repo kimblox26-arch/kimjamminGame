@@ -3,17 +3,109 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
-<title>빙글빙글 낚시왕</title>
-<style>
-  html,body{margin:0;height:100%;overflow:hidden;background:#0b2a44;touch-action:none;user-select:none}
-  canvas{display:block}
-  #dbg{position:fixed;left:8px;top:8px;background:rgba(0,0,0,.78);color:#9f9;font:12px/1.45 monospace;
-       padding:8px 10px;border-radius:6px;white-space:pre;display:none;pointer-events:none;max-width:92vw;z-index:2}
-</style>
+<title>계곡 낚시</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@700&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-<canvas id="game"></canvas>
+<canvas id="gl"></canvas>
+<canvas id="fx"></canvas>
+
+<div id="hud">
+  <div class="pill" id="hud-left"><div class="lbl">점수</div><div id="h-score">0</div><div class="sub" id="h-count">0마리</div></div>
+  <div class="pill" id="hud-timer"><div id="h-time">1:00</div></div>
+  <div class="pill" id="hud-right"><div class="lbl">자리</div><div id="h-slots"><i></i><i></i><i></i><i></i></div></div>
+  <div id="reel">
+    <div class="reel-top"><span>릴 회전 속도</span><span id="reel-val">0.0 바퀴/초</span></div>
+    <div class="bar"><div class="fill"></div><div class="mark"></div></div>
+    <div class="reel-need" id="reel-need"></div>
+  </div>
+  <div id="hint"></div>
+</div>
+<div id="banner"></div>
+
+<div id="card">
+  <canvas id="cardc"></canvas>
+  <div class="cn" id="c-name"></div>
+  <div class="cs">
+    <div><span>무게</span><b id="c-w"></b></div>
+    <div><span>길이</span><b id="c-l"></b></div>
+  </div>
+  <div class="cp" id="c-pts"></div>
+</div>
+
+<section class="screen" id="scr-main">
+  <div class="title-wrap">
+    <div class="title">계곡 낚시</div>
+    <div class="subtitle">맑은 산골 물속, 그림자로만 보이는 물고기를 낚아 보세요</div>
+  </div>
+  <div class="menu">
+    <button class="btn primary" data-nav data-act="play">플레이</button>
+    <div class="menu-info" id="m-time"></div>
+    <button class="btn" data-nav data-act="how">게임 방법</button>
+    <button class="btn" data-nav data-act="set">설정</button>
+  </div>
+  <div class="foot" id="m-pad"></div>
+</section>
+
+<section class="screen" id="scr-how">
+  <h2>게임 방법</h2>
+  <div class="panel how">
+    <div class="hrow"><b>자리 고르기</b><p>던지기 전에 스틱을 왼쪽, 오른쪽으로 꺾으면 낚싯대가 옆자리로 옮겨갑니다. 자리는 모두 4곳이고, 처음에는 왼쪽 아래에서 시작해요.</p></div>
+    <div class="hrow"><b>던지기</b><p>버튼을 꾹 누르면 힘이 모이고, 손을 떼면 찌가 날아갑니다. 오래 누를수록 멀리, 깊은 곳까지 날아가요.</p></div>
+    <div class="hrow"><b>입질과 챔질</b><p>찌가 톡톡 흔들리는 건 아직 간을 보는 중이에요. 찌가 쑥 들어가면 바로 버튼을 누르세요. 너무 빨리 누르면 물고기가 도망갑니다.</p></div>
+    <div class="hrow"><b>릴 감기</b><p>스틱을 한 방향으로 빙글빙글 돌리면 릴이 감깁니다. 아무것도 안 걸렸을 때 돌려도 줄이 감겨 돌아와요.</p></div>
+    <div class="hrow"><b>큰 물고기</b><p>큰 물고기일수록 더 빨리 돌려야 합니다. 느리게 돌리면 줄이 빨갛게 깜빡이고, 깜빡임이 점점 빨라지다가 물고기를 놓쳐요. 큰 물고기는 금방 깜빡이기 시작하고, 작은 물고기는 천천히 시작합니다.</p></div>
+    <div class="hrow"><b>끌어올리기</b><p>끝까지 감으면 물고기가 물을 튀기며 올라오고, 무게와 길이를 보여줍니다.</p></div>
+    <div class="hrow"><b>그림자</b><p>물속 물고기는 크든 작든 모두 검은 그림자로만 보여요. 무엇인지는 낚아 올려야 알 수 있고, 가끔 바닥에 가라앉은 부츠가 걸리기도 합니다.</p></div>
+    <div class="hrow"><b>버튼</b><p>START: 일시정지 &nbsp;·&nbsp; SELECT: 입력 확인<br>키보드: Space 던지기, 방향키 이동과 돌리기, 마우스 휠 감기</p></div>
+  </div>
+  <button class="btn" data-nav data-act="back">뒤로</button>
+</section>
+
+<section class="screen" id="scr-set">
+  <h2>설정</h2>
+  <div class="row" data-nav data-key="time"><div class="rl">제한 시간</div><div class="chips" data-opts="time"></div></div>
+  <div class="row" data-nav data-key="custom"><div class="rl">직접 설정</div>
+    <div class="stepper"><button class="sb" data-step="-1">-</button><span id="custom-val">2:00</span><button class="sb" data-step="1">+</button></div></div>
+  <div class="row" data-nav data-key="unit"><div class="rl">무게 단위</div><div class="chips" data-opts="unit"></div></div>
+  <div class="row" data-nav data-key="sound"><div class="rl">소리</div><div class="chips" data-opts="sound"></div></div>
+  <div class="row" data-nav data-key="vibe"><div class="rl">진동</div><div class="chips" data-opts="vibe"></div></div>
+  <button class="btn" data-nav data-act="back">뒤로</button>
+  <div class="note">스틱 위/아래: 항목 선택 &nbsp;·&nbsp; 스틱 왼쪽/오른쪽: 값 바꾸기</div>
+</section>
+
+<section class="screen" id="scr-pause">
+  <h2>일시정지</h2>
+  <div class="menu">
+    <button class="btn primary" data-nav data-act="resume">계속하기</button>
+    <button class="btn" data-nav data-act="restart">처음부터 다시</button>
+    <button class="btn" data-nav data-act="home">메인 화면</button>
+  </div>
+</section>
+
+<section class="screen" id="scr-result">
+  <h2>시간 종료</h2>
+  <div class="panel result">
+    <div class="rs"><span>점수</span><b id="r-score">0</b></div>
+    <div class="rs"><span>잡은 수</span><b id="r-count">0</b></div>
+    <div class="rs"><span>총 무게</span><b id="r-weight">0</b></div>
+    <div class="rs wide"><span>가장 큰 물고기</span><b id="r-best">-</b></div>
+    <div class="rs wide" id="r-high"></div>
+  </div>
+  <div class="menu">
+    <button class="btn primary" data-nav data-act="restart">다시 하기</button>
+    <button class="btn" data-nav data-act="home">메인 화면</button>
+  </div>
+</section>
+
+<div id="loading"><div>계곡으로 가는 중</div></div>
 <div id="dbg"></div>
-<script src="game.js"></script>
+<script src="js/world.js"></script>
+<script src="js/gl.js"></script>
+<script src="js/fish.js"></script>
+<script src="js/game.js"></script>
 </body>
 </html>
