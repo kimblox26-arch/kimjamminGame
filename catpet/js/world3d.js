@@ -2,6 +2,7 @@
 // 2D 배경 캔버스 위에 투명 WebGL 캔버스로 겹친다. 팔 모델: handvr/models (CC BY 4.0).
 import * as THREE from 'three';
 import { loadHandRigs, setSkinTone } from '../../handvr/js/hand-rig.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const MOBILE = matchMedia('(pointer: coarse)').matches;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -31,6 +32,7 @@ renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.A
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.setClearColor(0, 0);
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(FOV, 1, 0.05, 30);
 scene.add(new THREE.HemisphereLight(0xfff2e2, 0x6e5040, 1.15));
+{ const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose(); }
 const key = new THREE.DirectionalLight(0xfff0dc, 2.5); key.position.set(-0.85, 1.7, 1.05); key.castShadow = true;
 key.shadow.mapSize.set(MOBILE ? 1024 : 2048, MOBILE ? 1024 : 2048); key.shadow.radius = 4; key.shadow.bias = -0.0004; key.shadow.normalBias = 0.003;
 Object.assign(key.shadow.camera, { left: -0.6, right: 0.6, top: 0.6, bottom: -0.6, near: 0.5, far: 4.5 });
@@ -531,7 +533,17 @@ loadHandRigs().then(r => {
   setSkinTone('light');
   for (const H of HANDS) {
     const rg = H.side === 'R' ? r.R : r.L;
-    if (rg.mesh.material.map) rg.mesh.material.map.anisotropy = 8;
+    const o = rg.mesh.material; if (o.map) o.map.anisotropy = 8;
+    const m = new THREE.MeshPhysicalMaterial({ map: o.map, normalMap: o.normalMap, aoMap: o.aoMap, aoMapIntensity: 0.7, roughnessMap: o.aoMap, roughness: 1, metalness: 0,
+      specularIntensity: 0.5, sheen: 0.4, sheenRoughness: 0.55, sheenColor: new THREE.Color(0xffb8a0), envMapIntensity: 0.32 });
+    m.color.copy(o.color);
+    m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
+      #if NUM_DIR_LIGHTS > 0
+      { float nl = dot(normal, directionalLights[0].direction), sss = max(0.0, (nl + 0.45) / 1.45) - max(0.0, nl);
+        outgoingLight += diffuseColor.rgb * directionalLights[0].color * sss * vec3(0.75, 0.24, 0.13) * 0.55; }
+      #endif
+      #include <opaque_fragment>`); };
+    rg.mesh.material = m;
     rg.mesh.castShadow = true; rg.group.visible = false; scene.add(rg.group);
     const P = rg.bindP; H.bindJ = [P.wrist.clone()]; CHAIN.forEach(ch => ch.forEach(n => H.bindJ.push(P[n].clone())));
     H.rig = rg;
@@ -595,11 +607,17 @@ function placeHand(hs, H, i, dt, t) {
   }
   if (!H.ok) { H.P.copy(P); H.N.copy(N); H.ok = true; }
   H.P.lerp(P, Math.min(1, k * 1.6)); H.N.lerp(N, k).normalize();
-  // 손가락 방향: 화면의 ang 방향을 표면 접평면에 투영
-  const a = hs.ang, r2 = screenRay(hs.x + Math.sin(a) * 40, hs.y - Math.cos(a) * 40), den = r2.direction.dot(H.N); let Ft;
-  if (Math.abs(den) > 1e-4) { const tt = H.P.clone().sub(r2.origin).dot(H.N) / den; Ft = r2.origin.clone().addScaledVector(r2.direction, tt).sub(H.P); }
-  else Ft = V(0, 0, -1);
-  Ft.addScaledVector(H.N, -Ft.dot(H.N)).normalize();
+  // 팔 방향: 어깨는 화면 아래 모서리 바깥 (그 광선 위에서 손목과 팔 길이만큼 떨어진 점), 팔은 한 직선
+  const L = rig.armB ? rig.armB.lenU + rig.armB.lenF : 0.6;
+  const cr = screenRay(H.side === 'R' ? vw * 0.96 : vw * 0.04, vh * 1.22), OW = cr.origin.clone().sub(H.P);
+  const bq = cr.direction.dot(OW), dq = bq * bq - (OW.lengthSq() - L * L);
+  const Sh = cr.origin.clone().addScaledVector(cr.direction, dq > 0 ? -bq + Math.sqrt(dq) : -bq);
+  const D = Sh.sub(H.P).normalize(), up = D.dot(H.N), Dt = D.clone().addScaledVector(H.N, -up).normalize();
+  const amax = (38 + 16 * hs.pinch) * Math.PI / 180, amin = 10 * Math.PI / 180, ae = Math.min(amax, Math.max(amin, Math.asin(Math.max(-1, Math.min(1, up)))));
+  if (isFinite(Dt.x)) D.copy(Dt).multiplyScalar(Math.cos(ae)).addScaledVector(H.N, Math.sin(ae)).normalize();
+  if (!H.D) H.D = D.clone(); H.D.lerp(D, Math.min(1, k * 1.2)).normalize();
+  // 손가락 방향 = 팔이 뻗은 방향을 표면 접평면에 투영 (손목이 거의 꺾이지 않게)
+  const Ft = H.D.clone().negate(); Ft.addScaledVector(H.N, -Ft.dot(H.N)).normalize();
   if (!isFinite(Ft.x) || Ft.lengthSq() < 0.5) Ft.set(0, 0, -1);
   const pitch = (10 - 6 * hs.press + 38 * hs.pinch) * Math.PI / 180;
   const F = Ft.clone().multiplyScalar(Math.cos(pitch)).addScaledVector(H.N, -Math.sin(pitch)).normalize();
@@ -626,8 +644,7 @@ function placeHand(hs, H, i, dt, t) {
   }
   pose.thumb = { dir: B.thumb.dir.clone(), t1: B.thumb.t1 + 8 + pn * 32 + Math.sin(t * 0.8) * 3, t2: B.thumb.t2 + 6 + pn * 26 };
   // 팔: 손목에서 어깨까지 곧게 (팔꿈치가 이상하게 꺾이지 않도록)
-  const sr = screenRay(H.side === 'R' ? vw * 0.97 : vw * 0.03, vh * 1.3), Sh = sr.origin.clone().addScaledVector(sr.direction, camera.position.length() * 0.8);
-  H.arm.toS.subVectors(Sh, J[0]); H.arm.toE.copy(H.arm.toS).multiplyScalar(0.45);
+  H.arm.toS.copy(H.D); H.arm.toE.copy(H.D).multiplyScalar(0.45); H.arm.rigid = true;
   rig.update(J, bindJ, pose, H.arm, dt, null, true);
   // 털 반응
   H.vel.subVectors(H.P, H.lastP).divideScalar(Math.max(dt, 1e-3)); H.lastP.copy(H.P);

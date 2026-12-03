@@ -279,7 +279,7 @@ const Cat = (() => {
       if (this.sleep > 0.5 && k !== 'yawn') return;
       this.events.push(k); const m = MOUTH[k];
       if (m) { this.mouthT = m[0]; this.mouthDur = m[0]; this.mouthAmp = m[1]; }
-      this.meowCool = 2.2;
+      this.meowCool = 1.8;
     }
     // ── 행동/표정 ──
     behave(dt, inp) {
@@ -373,7 +373,7 @@ const Cat = (() => {
       if (this.meowCool > 0) return;
       const r = Math.random();
       if (region === 'tail') { if (r < 0.3) { this.emit(r < 0.15 ? 'mew' : 'mrrp'); this.tail.flick = 1; } }
-      else if (r < 0.09) this.emit(this.mood > 0.6 ? 'mrrp' : 'meow');
+      else if (r < 0.15) this.emit(this.mood > 0.6 ? 'mrrp' : 'meow');
     }
     refuse() { this.dodge = 1; if (this.meowCool <= 0 && Math.random() < 0.5) this.emit('mew'); }
     grabStart(lx, ly) { const g = this.grab; Object.assign(g, { on: true, ax: lx, ay: ly, pinch: false, k: 1 / (0.12 * 0.12), hold: 0, moved: 0, tx: 0, ty: 0 }); this.surprise = Math.max(this.surprise, 0.25); }

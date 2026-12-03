@@ -167,3 +167,9 @@ input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border-radius: 
   .card canvas { width: 118px; height: 76px; }
   #btnPlay { font-size: 26px; padding: 13px 48px; }
 }
+
+/* 사진 같은 느낌: 화면 전체(3D 고양이·손 포함)에 비네트와 필름 그레인 */
+#vig { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse 75% 70% at 50% 46%, transparent 58%, rgba(18, 10, 4, 0.28) 100%); }
+#grain { position: fixed; left: -50%; top: -50%; width: 200%; height: 200%; pointer-events: none; opacity: 0.1; mix-blend-mode: overlay; background-size: 220px 220px; animation: grain 0.7s steps(6) infinite; }
+body.lowfx #grain { display: none; }
+@keyframes grain { 0% { transform: translate(0, 0); } 20% { transform: translate(-3%, 2%); } 40% { transform: translate(2%, -4%); } 60% { transform: translate(-4%, -1%); } 80% { transform: translate(3%, 3%); } 100% { transform: translate(1%, -2%); } }

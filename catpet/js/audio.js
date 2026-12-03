@@ -54,40 +54,69 @@ const Snd = (() => {
   }
   function setRustle(v) { if (!ac) return; rustleGain.gain.setTargetAtTime(on.sfx ? Math.min(0.11, v * 0.09) : 0, ac.currentTime, 0.05); }
 
-  // ── 고양이 울음 (포먼트 합성) ──
+  // ── 고양이 울음: 성대 펄스(배음) + 지터 + 세 포먼트(F1·F2·F3)가 '므-이-아-오' 로 움직이는 입 모양 ──
+  // 각 곡선은 [시간(초), 값]. f = 음높이, F1~F3 = 포먼트, o = 입 벌림(0 닫힘 'm' ~ 1 활짝)
   const MEOWS = {
-    meow: { d: 0.95, g: 0.5, f: [[0, 440], [0.2, 650], [0.5, 610], [0.95, 400]], F: [[0, 450], [0.25, 1150], [0.6, 980], [0.95, 560]] },
-    mew: { d: 0.4, g: 0.42, f: [[0, 720], [0.12, 940], [0.4, 640]], F: [[0, 700], [0.12, 1350], [0.4, 820]] },
-    mrrp: { d: 0.5, g: 0.45, trill: 1, f: [[0, 290], [0.22, 430], [0.5, 380]], F: [[0, 380], [0.3, 760], [0.5, 480]] },
-    nya: { d: 0.62, g: 0.55, f: [[0, 760], [0.08, 1080], [0.62, 540]], F: [[0, 950], [0.08, 1600], [0.62, 700]] },
-    yawn: { d: 1.4, g: 0.25, breathy: 1, f: [[0, 360], [0.45, 560], [1.4, 280]], F: [[0, 380], [0.5, 1000], [1.4, 420]] },
+    meow: { d: 0.92, g: 0.55, f: [[0, 520], [0.12, 700], [0.38, 770], [0.65, 690], [0.92, 430]],
+      F1: [[0, 420], [0.1, 620], [0.32, 1050], [0.62, 960], [0.92, 560]], F2: [[0, 1950], [0.1, 2150], [0.32, 1750], [0.62, 1450], [0.92, 950]],
+      F3: [[0, 3300], [0.3, 3500], [0.92, 2700]], o: [[0, 0.05], [0.07, 0.55], [0.25, 1], [0.66, 0.85], [0.92, 0.12]] },
+    meow2: { d: 1.25, g: 0.5, rough: 0.5, f: [[0, 430], [0.2, 610], [0.55, 650], [0.95, 560], [1.25, 360]],
+      F1: [[0, 380], [0.15, 700], [0.5, 1000], [0.95, 820], [1.25, 480]], F2: [[0, 1800], [0.15, 2000], [0.5, 1600], [0.95, 1200], [1.25, 850]],
+      F3: [[0, 3100], [0.5, 3300], [1.25, 2600]], o: [[0, 0.05], [0.12, 0.6], [0.4, 1], [0.95, 0.75], [1.25, 0.08]] },
+    mew: { d: 0.42, g: 0.45, f: [[0, 820], [0.1, 1080], [0.42, 760]],
+      F1: [[0, 700], [0.1, 1100], [0.42, 800]], F2: [[0, 2200], [0.1, 2300], [0.42, 1700]], F3: [[0, 3600], [0.42, 3200]], o: [[0, 0.2], [0.05, 0.9], [0.3, 0.8], [0.42, 0.1]] },
+    nya: { d: 0.6, g: 0.6, rough: 0.35, f: [[0, 760], [0.07, 1120], [0.3, 980], [0.6, 560]],
+      F1: [[0, 600], [0.07, 1250], [0.35, 1100], [0.6, 700]], F2: [[0, 2300], [0.07, 1900], [0.6, 1150]], F3: [[0, 3500], [0.6, 2900]], o: [[0, 0.3], [0.04, 1], [0.4, 0.9], [0.6, 0.1]] },
+    mrrp: { d: 0.5, g: 0.5, trill: 1, f: [[0, 300], [0.22, 440], [0.5, 390]],
+      F1: [[0, 350], [0.25, 650], [0.5, 480]], F2: [[0, 1500], [0.25, 1700], [0.5, 1300]], F3: [[0, 2800], [0.5, 2700]], o: [[0, 0.15], [0.2, 0.5], [0.5, 0.2]] },
+    yawn: { d: 1.4, g: 0.3, breathy: 1, f: [[0, 360], [0.45, 560], [1.4, 280]],
+      F1: [[0, 400], [0.5, 1000], [1.4, 450]], F2: [[0, 1500], [0.5, 1400], [1.4, 900]], F3: [[0, 2800], [1.4, 2500]], o: [[0, 0.2], [0.5, 1], [1.4, 0.1]] },
   };
-  function curve(param, pts, t0, mul) { param.setValueAtTime(pts[0][1] * mul, t0); for (let i = 1; i < pts.length; i++) param.linearRampToValueAtTime(pts[i][1] * mul, t0 + pts[i][0]); }
+  let glottal = null;
+  function curve(param, pts, t0, mul, add = 0) { param.setValueAtTime(pts[0][1] * mul + add, t0); for (let i = 1; i < pts.length; i++) param.linearRampToValueAtTime(pts[i][1] * mul + add, t0 + pts[i][0]); }
   function meow(kind = 'meow', pitch = 1) {
-    if (!ac || !on.meow || !MEOWS[kind]) return;
-    const M = MEOWS[kind], t = ac.currentTime + 0.02, p = pitch * (0.94 + Math.random() * 0.12), end = t + M.d + 0.05;
-    const o = ac.createOscillator(); o.type = 'sawtooth'; curve(o.frequency, M.f, t, p);
-    const vib = ac.createOscillator(); vib.frequency.value = 5.5 + Math.random() * 2;
-    const vg = ac.createGain(); vg.gain.value = 9 * p; vib.connect(vg); vg.connect(o.frequency);
-    const env = ac.createGain();
-    env.gain.setValueAtTime(0.0001, t); env.gain.exponentialRampToValueAtTime(M.g, t + 0.06);
-    env.gain.setValueAtTime(M.g, t + M.d * 0.6); env.gain.exponentialRampToValueAtTime(0.0001, t + M.d);
-    const mouth = ac.createBiquadFilter(); mouth.type = 'lowpass'; mouth.Q.value = 1; curve(mouth.frequency, M.F, t, 3.2);
-    [[1, 5, 1], [1.85, 7, 0.55], [3.1, 9, 0.22]].forEach(([fm, q, g]) => {
-      const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = q; curve(bp.frequency, M.F, t, fm);
-      const gg = ac.createGain(); gg.gain.value = g * 2.2; o.connect(bp); bp.connect(gg); gg.connect(mouth);
+    if (!ac || !on.meow) return;
+    if (kind === 'meow' && Math.random() < 0.35) kind = 'meow2';
+    const M = MEOWS[kind]; if (!M) return;
+    if (!glottal) { // 성대 펄스 스펙트럼: 배음이 -12dB/oct 로 줄고 짝수 배음이 약간 약함
+      const n = 48, re = new Float32Array(n), im = new Float32Array(n);
+      for (let k = 1; k < n; k++) im[k] = Math.pow(k, -1.25) * (k % 2 ? 1 : 0.75);
+      glottal = ac.createPeriodicWave(re, im);
+    }
+    const sp = 0.95 + Math.random() * 0.1, t = ac.currentTime + 0.02, p = pitch * (0.93 + Math.random() * 0.14), d = M.d * sp, end = t + d + 0.08;
+    const sc = pts => pts.map(([a, v]) => [a * sp, v]);
+    const o = ac.createOscillator(); o.setPeriodicWave(glottal); curve(o.frequency, sc(M.f), t, p);
+    // 비브라토 + 불규칙한 떨림(지터)
+    const vib = ac.createOscillator(); vib.frequency.value = 5 + Math.random() * 2.5;
+    const vg = ac.createGain(); vg.gain.value = 7 * p; vib.connect(vg); vg.connect(o.frequency);
+    const jn = ac.createBufferSource(); jn.buffer = noiseBuf; const jl = ac.createBiquadFilter(); jl.type = 'lowpass'; jl.frequency.value = 45;
+    const jg = ac.createGain(); jg.gain.value = 40 * p * (1 + (M.rough || 0) * 2); jn.connect(jl); jl.connect(jg); jg.connect(o.frequency);
+    // 거친 소리: 성대 진동을 70Hz 로 약간 흔듦
+    const src = ac.createGain(); src.gain.value = 1; o.connect(src);
+    if (M.rough) { const r = ac.createOscillator(); r.frequency.value = 62 + Math.random() * 20; const rg = ac.createGain(); rg.gain.value = 0.35 * M.rough; r.connect(rg); rg.connect(src.gain); r.start(t); r.stop(end); }
+    // 숨소리(기식음): 성대 소리와 같은 포먼트를 통과
+    const ns = ac.createBufferSource(); ns.buffer = noiseBuf; const nh = ac.createBiquadFilter(); nh.type = 'highpass'; nh.frequency.value = 900;
+    const ng = ac.createGain(); ng.gain.setValueAtTime(M.breathy ? 0.5 : 0.05, t); ng.gain.linearRampToValueAtTime(M.breathy ? 0.6 : 0.16, t + d);
+    ns.connect(nh); nh.connect(ng);
+    // 입 모양: 포먼트 3개 병렬 + 입 벌림에 따른 저역통과·음량
+    const mouth = ac.createBiquadFilter(); mouth.type = 'lowpass'; mouth.Q.value = 0.7; curve(mouth.frequency, sc(M.o), t, 5200, 450);
+    [[M.F1, 110, 1.0], [M.F2, 170, 0.55], [M.F3, 260, 0.28]].forEach(([F, bw, g]) => {
+      const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; curve(bp.frequency, sc(F), t, p > 1.15 ? 1.08 : 1);
+      bp.Q.value = (F[1] ? F[1][1] : F[0][1]) / bw;
+      const gg = ac.createGain(); gg.gain.value = g * 3.2; src.connect(bp); ng.connect(bp); bp.connect(gg); gg.connect(mouth);
     });
+    const env = ac.createGain(); curve(env.gain, sc(M.o).map(([a, v]) => [a, Math.max(0.0001, Math.pow(v, 0.8))]), t, M.g);
+    env.gain.linearRampToValueAtTime(0.0001, t + d + 0.06);
     mouth.connect(env);
     if (M.trill) {
-      const tr = ac.createOscillator(); tr.frequency.value = 30; const tg = ac.createGain();
-      tg.gain.setValueAtTime(0.45 * M.g, t); tg.gain.linearRampToValueAtTime(0, t + 0.25);
+      const tr = ac.createOscillator(); tr.frequency.value = 28; const tg = ac.createGain();
+      tg.gain.setValueAtTime(0.5 * M.g, t); tg.gain.linearRampToValueAtTime(0, t + 0.25 * sp);
       tr.connect(tg); tg.connect(env.gain); tr.start(t); tr.stop(end);
     }
-    const ns = ac.createBufferSource(); ns.buffer = noiseBuf;
-    const nb = ac.createBiquadFilter(); nb.type = 'bandpass'; nb.frequency.value = 2600; nb.Q.value = 0.8;
-    const ng = ac.createGain(); ng.gain.value = M.breathy ? 0.35 : 0.07; ns.connect(nb); nb.connect(ng); ng.connect(env);
-    const out = ac.createGain(); out.gain.value = 0.55; env.connect(out); out.connect(voiceBus);
-    o.start(t); vib.start(t); ns.start(t, Math.random()); o.stop(end); vib.stop(end); ns.stop(end);
+    const out = ac.createGain(); out.gain.value = 0.62; env.connect(out); out.connect(voiceBus);
+    jn.loop = ns.loop = true;
+    o.start(t); vib.start(t); jn.start(t, Math.random() * 2); ns.start(t, Math.random() * 2);
+    for (const n of [o, vib, jn, ns]) n.stop(end);
   }
 
   // ── UI / 효과음 ──

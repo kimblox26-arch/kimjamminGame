@@ -469,7 +469,8 @@ class HandRig {
     let k = 1;
     if (arm?.toE && arm?.toS) { const pl = arm.toE.length() + arm.toS.distanceTo(arm.toE); if (pl > 0.2) k = (L1 + L2) / pl; }
     const Sg = arm?.toS ? V().copy(Wp).addScaledVector(arm.toS, k) : V().set(SHOULDER.x * sd, SHOULDER.y, SHOULDER.z);
-    this.S = !this.S || snap ? Sg : this.S.lerp(Sg, ease(5));
+    const rigid = !!arm?.rigid; // 곧은 팔: 어깨·팔꿈치·손목이 한 직선, 늦게 따라오지 않음
+    this.S = !this.S || snap || rigid ? Sg : this.S.lerp(Sg, ease(5));
     // 팔꿈치: 몸 인식 팔꿈치 방향. 없으면 어깨에서 IK 한 팔꿈치와 손목이 편하게 펴진 방향(손 반대쪽)을 섞고,
     // 팔꿈치가 어깨-손목 축 둘레 어느 쪽을 향할지는 팔뚝이 가장 덜 비틀리는 쪽으로 고른다 (손을 돌리면 팔꿈치도 따라 돎)
     let Eg;
@@ -487,11 +488,11 @@ class HandRig {
       this.swivel = snap ? best : this.swivel + (best - this.swivel) * ease(4);
       Eg = guess(this.swivel);
     }
-    this.E = !this.E || snap ? Eg : this.E.lerp(Eg, ease(arm?.toE ? 12 : 6));
-    const aF = foreDir(this.E), Eb = V().copy(Wp).addScaledVector(aF, -L2);
+    this.E = !this.E || snap || rigid ? Eg : this.E.lerp(Eg, ease(arm?.toE ? 12 : 6));
+    const aF = rigid ? V().subVectors(Wp, this.S).normalize() : foreDir(this.E), Eb = V().copy(Wp).addScaledVector(aF, -L2);
     this.E.copy(Eb);
     // 위팔: 팔꿈치에서 어깨 쪽으로 (어깨 끝은 화면 밖)
-    const aU = V().subVectors(Eb, this.S);
+    const aU = rigid ? aF.clone() : V().subVectors(Eb, this.S);
     if (aU.lengthSq() < 1e-6) aU.copy(aF);
     aU.normalize();
     const Sh = V().copy(Eb).addScaledVector(aU, -L1);

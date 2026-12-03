@@ -33,11 +33,15 @@
   const ptr = { x: -999, y: -999, down: false, inside: false, type: 'mouse' };
   const mkH = side => ({ side, x: 0, y: 0, vx: 0, vy: 0, vis: 0, press: 0, pinch: 0, scratch: 0, tx: -999, ty: -999, down: false, id: null, mouse: false,
     linger: 0, region: null, pet: null, petDist: 0, hold: 0, moved: 0, pinchOn: false });
+  { const g = document.createElement('canvas'); g.width = g.height = 220; const gc = g.getContext('2d'), id = gc.createImageData(220, 220);
+    for (let i = 0; i < id.data.length; i += 4) { const v = 128 + (Math.random() + Math.random() + Math.random() - 1.5) * 120; id.data[i] = id.data[i + 1] = id.data[i + 2] = v; id.data[i + 3] = 255; }
+    gc.putImageData(id, 0, 0); const el = document.getElementById('grain'); if (el) el.style.backgroundImage = `url(${g.toDataURL()})`; }
   const hands = [mkH('R'), mkH('L')], hand = hands[0]; // 0 = 오른손, 1 = 왼손
   const parts = [], dust = [];
 
   // ── 레이아웃 ──
   function layout() {
+    document.body.classList.toggle('lowfx', !cfg.hq);
     W = innerWidth; H = innerHeight; DPR = Math.min(devicePixelRatio || 1, cfg.hq ? 2 : 1.25);
     cv.width = fx.width = (W * DPR) | 0; cv.height = fx.height = (H * DPR) | 0;
     S = Math.min(W * 0.86 / 1.72, H * 0.6); CX = W * 0.5 - 0.05 * S; CY = H * 0.56;
@@ -140,7 +144,7 @@
     if (screen === 'game') return; screen = 'game';
     Snd.init(); applyAudio(); Snd.ui.pop(); Snd.ui.whoosh();
     menu.classList.add('leave'); menu.classList.remove('show'); setTimeout(() => menu.classList.remove('leave'), 800);
-    camTarget = 1; cat.sleepT = 0; cat.yawnT = 1.3; cat.idleMeowT = 6;
+    camTarget = 1; cat.sleepT = 0; cat.yawnT = 1.3; cat.idleMeowT = 6; setTimeout(() => { if (screen === 'game') cat.emit('meow'); }, 1100);
     setTimeout(() => {
       hud.classList.add('show'); document.body.classList.add('game');
       hint(cfg.weird ? '이상한 모드: 얼굴을 꾹 누르고 있으면 꼬집기!' : '등을 드래그해서 쓰다듬기 · 꾹 누르고 있으면 꼬집기 · 오른쪽 클릭이나 두 손가락으로 두 손', 5200);
