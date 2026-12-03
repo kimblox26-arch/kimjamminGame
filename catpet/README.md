@@ -8,6 +8,12 @@
 - **두 손**: 마우스 오른쪽 버튼(또는 Shift+드래그)은 왼손 · 터치 화면은 두 손가락으로 양손
 - **꼬집기**: 고양이를 누른 채 0.4초쯤 가만히 있으면 손가락으로 집어 당김 (얼굴은 '이상한 모드..?'에서만)
 
+## 안드로이드 앱 (APK)
+
+- 다운로드: https://github.com/kimblox26-arch/kimjamminGame/releases/download/catpet-apk/catpet.apk
+- 휴대폰에서 받아 설치합니다 ('출처를 알 수 없는 앱' 설치 허용 필요). 게임 파일을 고치고 이 브랜치에 푸시하면 GitHub Actions(`.github/workflows/catpet-apk.yml`)가 새 APK 를 같은 주소에 다시 올립니다.
+- 앱 소스: `catpet-android/` (전체 화면 WebView 가 앱 안의 게임 파일을 엽니다)
+
 ## 실행
 
 ```
