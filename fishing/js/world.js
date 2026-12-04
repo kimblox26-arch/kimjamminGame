@@ -318,7 +318,7 @@ FG.genBed = function (bw, bh, ov) {
     const k = 0.88 + n2 * 0.24;
     const i = (y * hw + x) * 4;
     D[i] = clamp(col[0] * k + gr * 16, 0, 255); D[i + 1] = clamp(col[1] * k + gr * 16, 0, 255); D[i + 2] = clamp(col[2] * k + gr * 16, 0, 255);
-    const tb = T.bankTop(u); D[i + 3] = ov ? (v < tb ? smooth(tb - 0.004, tb - 0.045, v) * 255 : 0) : 255;
+    const tb = T.bankTop(u); D[i + 3] = ov === 2 ? 0 : ov ? (v < tb ? smooth(tb - 0.004, tb - 0.045, v) * 255 : 0) : 255;
   }
   bg.putImageData(img, 0, 0);
   g.imageSmoothingEnabled = true; g.drawImage(bc, 0, 0, bw, bh);
@@ -374,6 +374,7 @@ FG.genBed = function (bw, bh, ov) {
   // 5) 큰 바위
   for (const bo of T.boulders) {
     if (ov && !bo.big) continue;
+    if (ov === 2) continue; // 3D로 그릴 때는 진짜 그림자가 생긴다
     const [x, y] = P(bo.x, bo.y), r = bo.r * S;
     const Rb = mulberry32(bo.seed);
     if (ov) { // 입체 바위 밑에는 부드러운 접촉 그림자만
@@ -490,6 +491,27 @@ function rockHeightFn(b) {
     return b.ht * (prof * (1 + lump) + fine * Math.min(1, Math.max(0, prof) * 3)) - 0.006;
   };
 }
+// 큰 바위 높이 지도 (세계 X 0..A, Y 0..1). R,G = 16비트 높이, B = 바위 번호+1, A = 바위 근처
+FG.genRockHeightTex = function (w, h) {
+  const A = T.A, c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d'), img = g.createImageData(w, h), D = img.data, info = [];
+  const big = T.boulders.filter(q => q.big);
+  big.forEach((b, k) => {
+    const H = rockHeightFn(b), cx = b.x * A, cy = b.y, E = b.r * 1.45;
+    info.push({ base: [[0.68, 0.66, 0.61], [0.72, 0.69, 0.63], [0.63, 0.63, 0.6]][b.seed % 3], sd: (b.seed % 997) * 0.37 });
+    const x0 = Math.max(0, Math.floor((cx - E) / A * w)), x1 = Math.min(w - 1, Math.ceil((cx + E) / A * w));
+    const y0 = Math.max(0, Math.floor((cy - E) * h)), y1 = Math.min(h - 1, Math.ceil((cy + E) * h));
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const X = (x + 0.5) / w * A, Y = (y + 0.5) / h, v = H(X, Y), i = (y * w + x) * 4;
+      const old = D[i + 3] ? (D[i] * 256 + D[i + 1]) / 65535 * 0.25 - 0.06 : -1;
+      if (v <= old) continue;
+      const q = Math.round(clamp((v + 0.06) / 0.25, 0, 1) * 65535);
+      D[i] = q >> 8; D[i + 1] = q & 255; D[i + 2] = k + 1; D[i + 3] = 255;
+    }
+  });
+  g.putImageData(img, 0, 0);
+  return { canvas: c, img, info };
+};
 FG.genRockLayers = function (w, h, cam) {
   const A = T.A, fw = cam.fw, up = cam.up, O = cam.pos, asp = w / h;
   const mk = () => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };

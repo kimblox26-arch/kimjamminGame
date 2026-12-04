@@ -1250,20 +1250,32 @@ function layout() {
   R.resize(W, H, glScale());
   if (!texReady) {
     FG.genTerrain(A);
-    const bh = W * DPR > 1000 ? 1024 : 768;
-    bedTex = FG.genBed(bh * 2, bh, R.ok); depthTex = FG.genDepthTex(512, Math.round(512 / A));
+    depthTex = FG.genDepthTex(512, Math.round(512 / A));
     texReady = true;
   }
-  // 건너편 숲: 화면 공간 그림 (땅 끝 선 아래로 조금 내려와 흐려짐)
-  const edge = project(A / 2, 0, 0).y, bH = Math.min(H, edge + 0.06 * H), bW = Math.min(1280, Math.round(W)), f = bW / W;
-  R.setCamera({ pos: [CAM.X, CAM.Y, CAM.Z], fw: CAM.fw, up: CAM.up, fn: CAM.fn, ww: A, wallY: -0.03, backH: bH / H });
-  R.setTextures(bedTex, depthTex);
-  // WebGL이면 숲을 3D로 굽고, 안 되면 그림으로 그린다
-  const fW = Math.min(1600, Math.round(W * clamp(DPR, 1, 1.5))), fH = Math.max(2, Math.round(bH * fW / W));
-  if (!R.bakeForest || !R.bakeForest(fW, fH, W / H)) R.setBack(FG.genBackdrop(bW, Math.max(2, Math.round(bH * f)), edge * f));
-  const rk = clamp(DPR, 1, 1.5), rl = FG.genRockLayers(Math.round(W * rk), Math.round(H * rk), { pos: [CAM.X, CAM.Y, CAM.Z], fw: CAM.fw, up: CAM.up, fn: CAM.fn });
-  rockL = { zbuf: rl.zbuf, w: rl.w, h: rl.h, k: rl.w / W };
-  R.setRocks(rl.rock, rl.refl);
+  const camR = { pos: [CAM.X, CAM.Y, CAM.Z], fw: CAM.fw, up: CAM.up, fn: CAM.fn, ww: A };
+  R.setCamera(camR);
+  const bh = W * DPR > 1000 ? 1024 : 768;
+  let zr = null;
+  if (R.ok) {
+    // 진짜 3D 장면 (자갈 한 알 한 알, 바위, 숲, 나무, 그림자)을 GPU로 한 번 굽는다
+    if (!overTex) overTex = FG.genBed(bh * 2, bh, 2);
+    if (!rockHT) rockHT = FG.genRockHeightTex(2048, 1024);
+    R.setTextures(overTex, depthTex);
+    zr = R.bakeScene(R.canvas.width, R.canvas.height, W / H, rockHT, Math.round(W), Math.round(H));
+  }
+  if (zr) rockL = { zbuf: zr.zbuf, w: zr.w, h: zr.h, k: zr.w / W };
+  else {
+    // WebGL이 안 되면 그림으로
+    if (!bedTex) bedTex = FG.genBed(bh * 2, bh, false);
+    R.setTextures(bedTex, depthTex);
+    const edge = project(A / 2, 0, 0).y, bH = Math.min(H, edge + 0.06 * H), bW = Math.min(1280, Math.round(W)), f = bW / W;
+    R.setCamera(Object.assign(camR, { wallY: -0.03, backH: bH / H }));
+    R.setBack(FG.genBackdrop(bW, Math.max(2, Math.round(bH * f)), edge * f));
+    const rk = clamp(DPR, 1, 1.5), rl = FG.genRockLayers(Math.round(W * rk), Math.round(H * rk), camR);
+    rockL = { zbuf: rl.zbuf, w: rl.w, h: rl.h, k: rl.w / W };
+    R.setRocks(rl.rock, rl.refl);
+  }
   if (R.invalidate2d) R.invalidate2d();
   initWorld();
   G.rodX = SLOTS[G.slot];
@@ -1271,7 +1283,7 @@ function layout() {
     G.fight = null; G.lift = null; G.bob.show = false; hideCard(true); setState('ready');
   }
 }
-let resizeTO = 0, lastSize = '', texReady = false, bedTex = null, depthTex = null;
+let resizeTO = 0, lastSize = '', texReady = false, bedTex = null, depthTex = null, overTex = null, rockHT = null;
 addEventListener('resize', () => {
   clearTimeout(resizeTO);
   resizeTO = setTimeout(() => { const s = `${innerWidth}x${innerHeight}`; if (s !== lastSize) { lastSize = s; layout(); } }, 300);
