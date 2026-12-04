@@ -1,0 +1,10 @@
+{
+  "name": "valley-fishing-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "계곡 낚시 서버: 랭킹과 실시간 1:1 대결",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" },
+  "dependencies": { "ws": "^8.18.0" }
+}

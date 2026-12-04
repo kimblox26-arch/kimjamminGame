@@ -7,16 +7,32 @@ const rand = (a, b) => a + Math.random() * (b - a);
 const angDiff = (a, b) => { let d = (a - b) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; };
 const $ = id => document.getElementById(id);
 
-// ---------- 설정 ----------
-const SKEY = 'kjm-valley-settings-v1', BKEY = 'kjm-valley-best-v1';
-const S = Object.assign({ timeMode: '60', custom: 120, unit: 'kg', sound: true, vibe: true },
-  (() => { try { return JSON.parse(localStorage.getItem(SKEY)) || {}; } catch (e) { return {}; } })());
+// ---------- 설정과 내 기록 ----------
+const SKEY = 'kjm-valley-settings-v1', PKEY = 'kjm-valley-profile-v1';
+const loadJ = k => { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch (e) { return {}; } };
+const S = Object.assign({ unit: 'kg', sound: true, vibe: true, name: '', server: '' }, loadJ(SKEY));
 const saveS = () => { try { localStorage.setItem(SKEY, JSON.stringify(S)); } catch (e) { /* 저장 불가 */ } };
-const TIME_OPTS = [['30', '30초'], ['60', '1분'], ['180', '3분'], ['600', '10분'], ['custom', '직접 설정']];
-const timeLimit = () => S.timeMode === 'custom' ? S.custom : +S.timeMode;
-const fmtTime = s => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+const rid = () => Array.from({ length: 16 }, () => '0123456789abcdef'[Math.floor(Math.random() * 16)]).join('');
+// money 보유 금액, earned 누적 수익(랭킹), best 혼자 모드 한 판 최고, rod 쓰는 낚싯대, owned 가진 낚싯대
+const P = Object.assign({ id: '', money: 0, earned: 0, best: 0, wins: 0, duels: 0, rod: 0, owned: [0] }, loadJ(PKEY));
+if (!P.id) P.id = rid();
+if (!S.name) S.name = '낚시꾼' + P.id.slice(0, 4).toUpperCase();
+const saveP = () => { try { localStorage.setItem(PKEY, JSON.stringify(P)); } catch (e) { /* 저장 불가 */ } };
+saveP(); saveS();
+const cleanName = v => String(v || '').replace(/[<>&"'`\\]/g, '').trim().slice(0, 12);
 const fmtW = kg => S.unit === 'g' ? `${Math.round(kg * 1000).toLocaleString('ko-KR')} g` : `${kg < 1 ? kg.toFixed(3) : kg.toFixed(2)} kg`;
-const timeLabel = () => S.timeMode === 'custom' ? fmtTime(S.custom) : TIME_OPTS.find(o => o[0] === S.timeMode)[1];
+const fmtWon = n => `${Math.round(n).toLocaleString('ko-KR')}원`;
+// 낚싯대 (가격은 실제 시중 가격대)
+// reel: 필요한 릴 감기 속도를 줄임, hold: 놓치는 속도를 줄임, luck: 큰 물고기·귀한 물고기, cast: 던지는 거리
+const RODS = [
+  { name: '대나무 낚싯대', price: 15000, note: '처음 받은 기본 대', reel: 0, hold: 0, luck: 0, cast: 0, col: '#9a7440' },
+  { name: '글라스 민장대 3.6m', price: 38000, note: '가볍고 튼튼한 입문용', reel: 0.1, hold: 0.1, luck: 0.1, cast: 0.08, col: '#2f6f55' },
+  { name: '카본 계류대 4.5m', price: 129000, note: '계곡 전용, 손맛이 좋아요', reel: 0.2, hold: 0.2, luck: 0.22, cast: 0.15, col: '#2a2d31' },
+  { name: '스피닝 루어 세트', price: 289000, note: '릴이 달려 큰 고기도 거뜬', reel: 0.3, hold: 0.3, luck: 0.36, cast: 0.25, col: '#1d4d86' },
+  { name: '고탄성 카본 루어 세트', price: 690000, note: '대물 쏘가리용 고급 장비', reel: 0.4, hold: 0.42, luck: 0.52, cast: 0.3, col: '#7a1f2b' },
+  { name: '수제 명품 계류대', price: 1580000, note: '장인이 만든 한정품', reel: 0.5, hold: 0.55, luck: 0.7, cast: 0.35, col: '#5e3d12' },
+];
+const ROD = () => RODS[P.rod] || RODS[0];
 
 // ---------- 캔버스 ----------
 const R = FG.GLR;
@@ -64,7 +80,7 @@ const G = {
   bob: { X: 0, Y: 0, z: 0, dip: 0, under: false, show: false, moveT: 0, land: null },
   fish: [], boots: [], leaves: [], specks: [], ripples: [], parts: [], striders: [], fall: [],
   interested: null, waitT: 0, fight: null, lift: null, cast: null, lostT: 0,
-  score: 0, catches: [], timeLeft: 60, lastBeep: 99, stateT: 0,
+  money: 0, oppMoney: 0, kind: 'solo', duel: null, net: null, catches: [], timeLeft: 0, lastBeep: 99, stateT: 0,
 };
 
 // ---------- 소리 ----------
@@ -140,6 +156,7 @@ const keys = new Set();
 let prevAct = false, prevStart = false, prevSelect = false, wheelAcc = 0, mouseDown = false, gest = null;
 const rep = { x: { v: 0, t: 0 }, y: { v: 0, t: 0 } };
 addEventListener('keydown', e => {
+  if (e.target && e.target.tagName === 'INPUT') { if (e.key === 'Enter' || e.key === 'Escape') e.target.blur(); return; }
   initAudio();
   if (['Space', 'Enter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
   keys.add(e.code);
@@ -266,17 +283,22 @@ function randWater(dmin, dmax, near, rad = 0.4) {
 function pickSpecies(filter) {
   const list = FG.SPECIES.filter(filter || (() => true));
   if (!list.length) return FG.SPECIES[0];
-  let r = Math.random() * list.reduce((a, s) => a + s.w, 0);
-  for (const s of list) { r -= s.w; if (r <= 0) return s; }
+  // 좋은 낚싯대일수록 귀한(점수 높은) 물고기가 잘 걸림
+  const wt = s => s.w * Math.pow(s.pts / 10, ROD().luck * 0.6);
+  let r = Math.random() * list.reduce((a, s) => a + wt(s), 0);
+  for (const s of list) { r -= wt(s); if (r <= 0) return s; }
   return list[0];
 }
+// 화면 속 크기(len)도 실제 몸길이에 비례
 function makeFish(sp, X, Y) {
-  const sizeN = Math.pow(Math.random(), 1.7);
+  const sizeN = Math.pow(Math.random(), 1.7 / (1 + ROD().luck * 0.8));
   const cm = Math.round(lerp(sp.min, sp.max, sizeN) * 10) / 10;
-  const kg = 1.1e-5 * sp.kf * cm * cm * cm;
+  // 실제 길이-무게 관계 (체형 계수 × 길이³, 개체마다 살짝 다름)
+  const kg = 1.1e-5 * sp.kf * cm * cm * cm * rand(0.92, 1.08);
+  const value = sp.protect ? 0 : Math.round(kg * (sp.won || 0) / 10) * 10;
   const p = clamp((Math.log10(kg) - Math.log10(0.002)) / (Math.log10(5) - Math.log10(0.002)), 0, 1);
-  return { sp, cm, kg, p, sizeN, X, Y, a: Math.PI + rand(-0.3, 0.3), v: 0, st: 'hold', timer: rand(0.5, 4), tx: X, ty: Y,
-    phase: rand(0, TAU), amp: 0.05, alpha: 0, len: 24 + cm * 1.9, req: 0.5 + 2.1 * Math.pow(p, 1.4), cruise: lerp(0.09, 0.05, p) * rand(0.8, 1.2), cool: 0, dart: 0, appA: 0 };
+  return { sp, cm, kg, value, p, sizeN, X, Y, a: Math.PI + rand(-0.3, 0.3), v: 0, st: 'hold', timer: rand(0.5, 4), tx: X, ty: Y,
+    phase: rand(0, TAU), amp: 0.05, alpha: 0, len: cm * 3.2, req: 0.5 + 2.1 * Math.pow(p, 1.4), cruise: lerp(0.09, 0.05, p) * rand(0.8, 1.2), cool: 0, dart: 0, appA: 0 };
 }
 function spawnFish() {
   const sp = pickSpecies();
@@ -437,60 +459,90 @@ const entry = () => ({ X: G.rodX, Y: ENTRY_Y });
 
 // ---------- 게임 진행 ----------
 function setState(s) { G.state = s; G.stateT = 0; }
-function startGame() {
-  hideCard(true);
-  G.mode = 'play'; G.paused = false; G.score = 0; G.catches = []; G.timeLeft = timeLimit(); G.lastBeep = 99;
-  G.slot = 0; G.rodX = SLOTS[0]; G.tipBack = 0; G.tipVel = 0;
+function clearFishing() {
   G.bob.show = false; G.fight = null; G.lift = null;
   if (G.interested) { G.interested.st = 'hold'; G.interested = null; }
   for (const f of G.fish) if (f.st === 'hooked') f.st = 'hold';
-  document.body.classList.add('playing');
+}
+// kind: 'solo' 혼자 돈 모으기 (시간 없음), 'duel' 대결 (duel = { opp, startAt, endAt, dur })
+function startGame(kind, duel) {
+  hideCard(true);
+  G.mode = 'play'; G.kind = kind; G.duel = duel || null; G.paused = false; G.money = 0; G.oppMoney = 0; G.catches = [];
+  G.lastBeep = 99; G.cd = 0; G.duelRes = null; G.timeLeft = duel ? duel.dur / 1000 : 0;
+  G.slot = 0; G.rodX = SLOTS[0]; G.tipBack = 0; G.tipVel = 0;
+  clearFishing();
+  document.body.classList.add('playing'); document.body.classList.toggle('duel', kind === 'duel');
+  $('p-quit').textContent = kind === 'duel' ? '기권하기' : '그만하기';
+  $('o-name').textContent = duel ? duel.opp.name : '';
   UI.show(null);
   setState('intro');
   updateHud(true);
   sfx.select();
 }
 function goHome() {
+  if (G.net) { G.net.close(); G.net = null; }
   G.mode = 'menu'; G.paused = false; hideCard(true);
-  document.body.classList.remove('playing');
-  G.bob.show = false; G.fight = null; G.lift = null;
-  if (G.interested) { G.interested.st = 'hold'; G.interested = null; }
-  for (const f of G.fish) if (f.st === 'hooked') f.st = 'hold';
+  document.body.classList.remove('playing', 'duel');
+  clearFishing();
   UI.show('scr-main');
 }
 function pauseGame() { G.paused = true; UI.show('scr-pause'); sfx.tick(); }
 function resumeGame() { G.paused = false; UI.show(null); sfx.select(); }
-function endGame() {
-  setState('over'); banner('TIME UP!', 1600, 'end', '시간 종료'); sfx.gong(); rumble(0.5, 0.5, 400);
+function submitScore() {
+  const base = FG.Net.base(S.server);
+  if (!base) return Promise.resolve(null);
+  return FG.Net.submit(base, { id: P.id, name: S.name, earned: P.earned, best: P.best }).catch(() => null);
+}
+// 혼자 모드 그만하기 → 잡은 물고기 정산 화면
+function quitSolo() {
+  clearFishing(); hideCard(true);
+  P.best = Math.max(P.best, G.money); saveP(); submitScore();
+  G.mode = 'menu'; G.paused = false;
+  document.body.classList.remove('playing', 'duel');
+  UI.show('scr-tally');
+  startTally();
+}
+// 대결 끝: res = 서버 결과 { result, me, opp, left } (없으면 잠깐 기다렸다가 내 계산으로)
+function endGame(res, note) {
+  if (res) G.duelRes = res;
+  if (note) G.endNote = note;
+  if (G.state === 'over') return;
+  setState('over'); G.overT = performance.now(); G.paused = false; UI.show(null);
+  if (res && res.left) banner('WIN!', 1600, 'hit', '상대가 나갔어요');
+  else if (res && res.forfeit) banner('기권', 1400, 'miss', '대결을 포기했어요');
+  else banner('TIME UP!', 1600, 'end', '시간 종료');
+  sfx.gong(); rumble(0.5, 0.5, 400);
   if (G.fight && G.fight.f.st === 'hooked') { G.fight.f.st = 'hold'; }
-  G.fight = null; G.bob.show = false;
-  if (G.interested) { G.interested.st = 'hold'; G.interested = null; }
-  setTimeout(() => {
-    if (G.mode !== 'play' || G.state !== 'over') return;
-    const fishes = G.catches.filter(c => !c.boot);
-    const total = fishes.reduce((a, c) => a + c.kg, 0);
-    const best = fishes.reduce((m, c) => (!m || c.kg > m.kg) ? c : m, null);
-    $('r-score').textContent = G.score;
-    $('r-count').textContent = `${fishes.length}마리`;
-    $('r-weight').textContent = fmtW(total);
-    $('r-best').textContent = best ? `${best.name}  ${best.cm.toFixed(1)} cm  ${fmtW(best.kg)}` : '없음';
-    let hi = 0; try { hi = +localStorage.getItem(BKEY) || 0; } catch (e) { /* 저장 불가 */ }
-    if (G.score > hi) { try { localStorage.setItem(BKEY, G.score); } catch (e) { /* 저장 불가 */ } $('r-high').textContent = G.score > 0 ? '최고 기록 달성!' : ''; }
-    else $('r-high').textContent = `최고 기록 ${hi}점`;
-    // 랭크: 1분당 점수로 매김
-    const per = G.score / Math.max(0.5, timeLimit() / 60);
-    const rk = per >= 250 ? 'S' : per >= 150 ? 'A' : per >= 70 ? 'B' : 'C';
-    $('r-rank').className = 'rank r-' + rk.toLowerCase(); $('r-rank').querySelector('b').textContent = rk;
-    document.body.classList.remove('playing');
-    G.mode = 'menu';
-    UI.show('scr-result');
-    startParade(fishes);
-  }, 1700);
+  clearFishing();
+  setTimeout(showDuelResult, 1700);
+}
+function showDuelResult() {
+  if (G.mode !== 'play' || G.state !== 'over') return;
+  if (!G.duelRes && G.net && performance.now() - G.overT < 5000) { setTimeout(showDuelResult, 300); return; }
+  const r = G.duelRes || { result: G.money > G.oppMoney ? 'win' : G.money < G.oppMoney ? 'lose' : 'draw', me: G.money, opp: G.oppMoney };
+  if (G.net) { G.net.close(); G.net = null; }
+  P.duels++; if (r.result === 'win') P.wins++; saveP(); submitScore();
+  const st = $('r-rank');
+  st.textContent = { win: '승리!', lose: '패배', draw: '무승부' }[r.result]; st.className = 'stamp s-' + r.result;
+  $('r-me').textContent = fmtWon(r.me); $('r-opp').textContent = fmtWon(r.opp);
+  $('r-oname').textContent = G.duel ? G.duel.opp.name : '상대';
+  $('r-note').textContent = G.endNote || (r.left ? '상대가 대결에서 나갔어요' : r.forfeit ? '기권했어요' : `${G.catches.filter(c => !c.boot).length}마리를 잡았어요 · 번 돈은 보유 금액에 들어갔어요`);
+  G.endNote = '';
+  document.body.classList.remove('playing', 'duel');
+  G.mode = 'menu';
+  UI.show('scr-result');
+  startParade(parade, G.catches.filter(c => !c.boot), 1.1, true);
+}
+function quitGame() {
+  if (G.kind === 'duel') {
+    if (G.net) G.net.send({ t: 'leave' });
+    endGame({ result: 'lose', me: G.money, opp: G.oppMoney, forfeit: true });
+  } else quitSolo();
 }
 
 function cast() {
   const tip = tipPos();
-  const dist = lerp(0.1, 0.52, G.power);
+  const dist = lerp(0.1, 0.52 * (1 + ROD().cast), G.power);
   const tx = tip.X + rand(-0.015, 0.015);
   let ty = Math.max(tip.Y - dist, 0.17);
   for (let i = 0; i < 60 && dep(tx, ty) < 0.04; i++) ty += 0.01;
@@ -530,7 +582,7 @@ function hook(f, boot) {
   const E = entry();
   const r = Math.hypot(G.bob.X - E.X, G.bob.Y - E.Y), th = Math.atan2(G.bob.Y - E.Y, G.bob.X - E.X);
   G.fight = { f, boot: !!boot, r, th, thv: 0, req: f.req, meter: 0, under: 0, surge: 0, nextSurge: rand(1.2, 2.5), ripT: 0, rumT: 0,
-    grace: boot ? 3 : 1.8 - 1.6 * f.p, fill: boot ? 0.1 : 0.15 + 0.85 * f.p };
+    grace: (boot ? 3 : 1.8 - 1.6 * f.p) + ROD().hold * 1.5, fill: (boot ? 0.1 : 0.15 + 0.85 * f.p) * (1 - ROD().hold) };
   if (!boot) { f.st = 'hooked'; G.interested = null; }
   G.bob.show = false;
   setState('fight');
@@ -553,10 +605,12 @@ function liftFish() {
   G.fight = null; setState('lifting');
   sfx.splash(1.3); addRipple(f.X, f.Y, 1.3); splash(f.X, f.Y, 26 + f.p * 30, 1.2);
   rumble(0.7, 0.9, 350);
-  const pts = F.boot ? 0 : Math.round(f.sp.pts * (0.6 + 0.8 * f.sizeN));
-  G.score += pts;
-  G.catches.push({ name: f.sp.name, cm: f.cm, kg: f.kg, boot: F.boot });
-  G.lift.pts = pts;
+  // 잡자마자 보유 금액에 더함 (앱을 꺼도 남음)
+  const value = F.boot ? 0 : f.value || 0;
+  G.money += value; P.money += value; P.earned += value; saveP();
+  G.catches.push({ name: f.sp.name, cm: f.cm, kg: f.kg, value, boot: F.boot, protect: !F.boot && !!f.sp.protect });
+  G.lift.pts = value;
+  if (G.kind === 'duel' && G.net && !F.boot) G.net.send({ t: 'catch', name: f.sp.name, cm: f.cm, value });
 }
 
 function update(dt) {
@@ -567,21 +621,28 @@ function update(dt) {
   updateAmbience(dt);
   updateWorld(dt);
   updateCard(dt);
-  if (G.mode !== 'play' || G.paused) { UI.handle(); updateRod(dt); return; }
+  updateMatch();
+  // 대결 시간은 일시정지 중에도 흐름 (상대와 같은 시계)
+  if (G.mode === 'play' && G.kind === 'duel' && G.duel && G.state !== 'over') {
+    G.timeLeft = Math.max(0, (G.duel.endAt - performance.now()) / 1000);
+    if (G.state !== 'intro') {
+      const sec = Math.ceil(G.timeLeft);
+      if (sec <= 5 && sec >= 1 && sec !== G.lastBeep) { G.lastBeep = sec; sfx.beep(); }
+      if (G.timeLeft <= 0) endGame();
+    }
+  }
+  if (G.mode !== 'play' || G.paused) { UI.handle(); updateRod(dt); if (G.mode === 'play') updateHud(false); return; }
   if (inp.startPressed && G.state !== 'over') { pauseGame(); return; }
   G.stateT += dt;
-
-  if (!['intro', 'over'].includes(G.state)) {
-    G.timeLeft -= dt;
-    const sec = Math.ceil(G.timeLeft);
-    if (sec <= 5 && sec >= 1 && sec !== G.lastBeep) { G.lastBeep = sec; sfx.beep(); }
-    if (G.timeLeft <= 0) { G.timeLeft = 0; endGame(); }
-  }
   const B = G.bob;
   B.dip = Math.max(0, B.dip - dt * 3);
   switch (G.state) {
     case 'intro':
-      if (G.stateT > 0.9) { setState('ready'); banner('START!', 900, 'start', '시작'); }
+      if (G.duel) {
+        const left = (G.duel.startAt - performance.now()) / 1000, n = Math.ceil(left);
+        if (n >= 1 && n <= 3 && n !== G.cd) { G.cd = n; banner(String(n), 800, 'start'); sfx.beep(); }
+        if (left <= 0) { setState('ready'); banner('START!', 900, 'start', '시작'); }
+      } else if (G.stateT > 0.9) { setState('ready'); banner('START!', 900, 'start', '시작'); }
       break;
     case 'ready':
       if (inp.edgeX && inp.rate < 5) {
@@ -700,7 +761,7 @@ function updateFight(dt) {
     if (F.surge > 0) F.surge -= dt;
   }
   const surging = F.surge > 0;
-  const req = f.req * (surging ? 1.25 : 1);
+  const req = f.req * (1 - ROD().reel) * (surging ? 1.25 : 1);
   F.req = req;
   const pull = req * 8 * STEP * (F.boot ? 0.6 : 1);
   let r = F.r + pull * dt - inp.steps * STEP;
@@ -799,7 +860,7 @@ function drawRod() {
   const wAt = u => u < 0.16 ? 19 * K : lerp(12, 2.6, (u - 0.16) / 0.84) * K;
   for (let i = 0; i < N; i++) {
     const u = i / N, p = pts[i], q = pts[i + 1];
-    fx.strokeStyle = u < 0.16 ? '#9c7646' : '#14181b'; fx.lineWidth = wAt(u);
+    fx.strokeStyle = u < 0.16 ? '#9c7646' : ROD().col; fx.lineWidth = wAt(u); // 낚싯대마다 색이 다름
     fx.beginPath(); fx.moveTo(p.x, p.y); fx.lineTo(q.x, q.y); fx.stroke();
   }
   for (let i = 0; i < N; i++) {
@@ -1014,7 +1075,7 @@ function render(dt) {
     drawRod();
   }
   drawCardFish();
-  drawParade(dt);
+  drawParade(parade, dt); drawParade(tallyP, dt); updateTally(dt);
   // 느리면 물 해상도를 낮춤
   frameAcc += dt; frameN++;
   if (frameN >= 90) {
@@ -1024,48 +1085,92 @@ function render(dt) {
 }
 
 // ---------- 결과 화면: 잡은 물고기 행진 (왼쪽에서 나와 오른쪽으로 헤엄쳐 감) ----------
-const parade = { c: $('parade'), list: [], t: 0, on: false };
-parade.ctx = parade.c.getContext('2d');
-function startParade(list) {
-  parade.list = list.map((c, i) => ({ c, sp: FG.SPECIES.find(s => s.name === c.name) || FG.SPECIES[0], delay: i * 1.1 }));
-  parade.t = 0; parade.on = true;
-  const r = parade.c.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1);
-  parade.c.width = Math.round((r.width || 800) * d); parade.c.height = Math.round((r.height || 150) * d); parade.d = d;
+function mkParade(id, screen) { const c = $(id); return { c, ctx: c.getContext('2d'), list: [], t: 0, on: false, screen, gap: 1, loop: false }; }
+const parade = mkParade('parade', 'scr-result'), tallyP = mkParade('tally-c', 'scr-tally');
+function startParade(pr, list, gap, loop) {
+  pr.list = list.map((c, i) => ({ c, sp: FG.SPECIES.find(s => s.name === c.name) || FG.SPECIES[0], delay: i * gap }));
+  pr.t = 0; pr.on = true; pr.gap = gap; pr.loop = loop;
+  const r = pr.c.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1);
+  pr.c.width = Math.round((r.width || 800) * d); pr.c.height = Math.round((r.height || 150) * d); pr.d = d;
 }
-function drawParade(dt) {
-  if (!parade.on) return;
-  if (!UI.cur || UI.cur.id !== 'scr-result') { parade.on = false; return; }
-  parade.t += dt;
-  const g = parade.ctx, d = parade.d, w = parade.c.width / d, h = parade.c.height / d;
-  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, parade.c.width, parade.c.height);
+function drawParade(pr, dt) {
+  if (!pr.on) return;
+  if (!UI.cur || UI.cur.id !== pr.screen) { pr.on = false; return; }
+  pr.t += dt;
+  const g = pr.ctx, d = pr.d, w = pr.c.width / d, h = pr.c.height / d;
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, pr.c.width, pr.c.height);
   g.setTransform(d, 0, 0, d, 0, 0);
-  if (!parade.list.length) {
-    g.fillStyle = 'rgba(242,245,240,.75)'; g.font = '17px "Jua", sans-serif'; g.textAlign = 'center';
+  g.textAlign = 'center'; g.lineJoin = 'round';
+  if (!pr.list.length) {
+    g.fillStyle = 'rgba(255,255,255,.8)'; g.font = '17px "Jua", sans-serif';
     g.fillText('잡은 물고기가 없어요', w / 2, h / 2 + 6); return;
   }
-  const speed = Math.max(120, w / 5.5), n = parade.list.length;
-  const cycle = Math.max(n * 1.1, (w + 500) / speed) + 1.2; // 다 지나가면 처음부터 다시
-  for (const it of parade.list) {
-    const c = it.c, len = clamp(44 + c.cm * 2.4, 50, 170);
-    const tt = ((parade.t - it.delay) % cycle + cycle) % cycle;
-    if (parade.t < it.delay) continue;
+  const speed = Math.max(150, w / 4), n = pr.list.length;
+  const cycle = pr.loop ? Math.max(n * pr.gap, (w + 500) / speed) + 1.2 : 1e9; // 결과 화면은 다 지나가면 다시
+  for (const it of pr.list) {
+    if (pr.t < it.delay) continue;
+    const c = it.c, len = clamp(c.cm * 3.2, 30, Math.min(260, w * 0.4)); // 실제 길이에 비례
+    const tt = ((pr.t - it.delay) % cycle + cycle) % cycle;
     const x = -len * 0.6 + tt * speed;
     if (x > w + len * 0.6) continue;
-    const y = h * 0.42 + Math.sin(tt * 2.2 + it.delay) * 5;
+    const y = h * 0.4 + Math.sin(tt * 2.2 + it.delay) * 4;
     const fade = clamp(Math.min(tt * 2.5, (w + len * 0.6 - x) / 60), 0, 1);
     g.save(); g.globalAlpha = fade;
-    g.fillStyle = 'rgba(0,0,0,.22)'; g.beginPath(); g.ellipse(x, h * 0.42 + len * 0.16 + 10, len * 0.42, 5, 0, 0, TAU); g.fill();
+    g.fillStyle = 'rgba(0,0,0,.2)'; g.beginPath(); g.ellipse(x, h * 0.4 + len * 0.13 + 8, len * 0.42, 4, 0, 0, TAU); g.fill();
     g.translate(x, y); g.rotate(Math.sin(tt * 3 + it.delay) * 0.05);
     FG.drawRealFish(g, it.sp, len, tt * 1.3, 0.06);
     g.restore();
-    g.save(); g.globalAlpha = fade; g.textAlign = 'center';
-    g.fillStyle = '#f2f5f0'; g.font = '14px "Jua", sans-serif';
-    g.strokeStyle = '#0b2340'; g.lineWidth = 4; g.lineJoin = 'round'; g.strokeText(c.name, x, h - 26);
-    g.fillText(c.name, x, h - 26);
-    g.fillStyle = 'rgba(242,245,240,.75)'; g.font = '12px "Jua", sans-serif';
-    g.fillText(`${c.cm.toFixed(1)} cm · ${fmtW(c.kg)}`, x, h - 9);
+    g.save(); g.globalAlpha = fade;
+    g.font = '15px "Jua", sans-serif'; g.strokeStyle = 'rgba(8,20,32,.85)'; g.lineWidth = 4;
+    g.strokeText(c.name, x, h - 30); g.fillStyle = '#fff'; g.fillText(c.name, x, h - 30);
+    const v = c.protect ? '방생 0원' : `+${fmtWon(c.value || 0)}`;
+    g.font = '13px "Jua", sans-serif';
+    g.strokeText(`${c.cm.toFixed(1)}cm · ${v}`, x, h - 12); g.fillStyle = '#ffe27a'; g.fillText(`${c.cm.toFixed(1)}cm · ${v}`, x, h - 12);
     g.restore();
   }
+}
+// 정산: 물고기가 하나씩 나올 때마다 총 수익이 올라감
+const tally = { list: [], idx: 0, total: 0, disp: 0, done: true, gap: 1, sum: 0 };
+function startTally() {
+  const list = G.catches.filter(c => !c.boot);
+  Object.assign(tally, { list, idx: 0, total: 0, disp: 0, done: false, gap: clamp(10 / Math.max(1, list.length), 0.45, 1.1), sum: list.reduce((a, c) => a + (c.value || 0), 0) });
+  startParade(tallyP, list, tally.gap, false);
+  $('t-total').textContent = fmtWon(0); $('t-cur').textContent = '';
+  $('t-count').textContent = list.length ? `0 / ${list.length}마리` : '';
+  $('t-btns').classList.remove('show'); $('t-skip').classList.remove('hide');
+  if (!list.length) finishTally(); else UI.refresh();
+}
+function tallyText() {
+  $('t-total').textContent = fmtWon(Math.floor(tally.disp / 10) * 10);
+  $('t-count').textContent = `${tally.idx} / ${tally.list.length}마리`;
+}
+function updateTally(dt) {
+  if (tally.done || !UI.cur || UI.cur.id !== 'scr-tally') return;
+  while (tally.idx < tally.list.length && tallyP.t >= tallyP.list[tally.idx].delay + 0.3) {
+    const c = tally.list[tally.idx++]; tally.total += c.value || 0;
+    $('t-cur').textContent = `${c.name} ${c.cm.toFixed(1)}cm · ${fmtW(c.kg)}  ${c.protect ? '방생' : '+' + fmtWon(c.value || 0)}`;
+    $('t-cur').classList.remove('pop'); void $('t-cur').offsetWidth; $('t-cur').classList.add('pop');
+    sfx.tick();
+  }
+  const gap = tally.total - tally.disp;
+  tally.disp += gap * Math.min(1, dt * 4) + Math.sign(gap) * Math.min(Math.abs(gap), 30 * dt);
+  tallyText();
+  if (tally.idx >= tally.list.length && Math.abs(tally.total - tally.disp) < 1) finishTally();
+}
+function skipTally() {
+  if (tally.done) return;
+  // 아직 안 나온 물고기는 빠르게 한꺼번에 지나가게
+  let k = 0;
+  for (let i = tally.idx; i < tallyP.list.length; i++) tallyP.list[i].delay = tallyP.t + 0.08 * k++;
+  tally.idx = tally.list.length; tally.total = tally.disp = tally.sum;
+  $('t-cur').textContent = '';
+  finishTally();
+}
+function finishTally() {
+  tally.done = true; tally.disp = tally.total = tally.sum; if (tally.list.length) tallyText();
+  $('t-btns').classList.add('show'); $('t-skip').classList.add('hide');
+  if (tally.list.length) sfx.catch(true);
+  UI.refresh(document.querySelector('#t-btns .primary'));
 }
 
 // ---------- 잡은 물고기 정보창 ----------
@@ -1078,10 +1183,10 @@ function showCard(f, pts, boot) {
   $('c-name').textContent = f.sp.name;
   $('c-w').textContent = fmtW(f.kg);
   $('c-l').textContent = `${f.cm.toFixed(1)} cm`;
-  $('c-pts').textContent = boot ? '쓸모없는 부츠... 0점' : `+${pts}점`;
+  $('c-pts').textContent = boot ? '쓸모없는 부츠... 0원' : f.sp.protect ? '멸종위기종이라 놓아줬어요 · 0원' : `+${fmtWon(pts)}`;
   const n = boot ? 0 : starsOf(f.sp);
   $('c-stars').innerHTML = boot ? '' : [0, 1, 2, 3, 4].map(i => `<i class="${i < n ? '' : 'off'}">★</i>`).join('');
-  card.el.querySelector('.ribbon').textContent = boot ? '...?' : f.sp.rare ? 'RARE!' : 'GET!';
+  card.el.querySelector('.ribbon').textContent = boot ? '...?' : f.sp.protect ? '방생' : f.sp.rare ? 'RARE!' : 'GET!';
   card.el.classList.toggle('isbig', !boot && f.sizeN > 0.8);
   card.el.classList.toggle('rare', !boot && !!f.sp.rare);
   card.el.classList.toggle('boot', !!boot);
@@ -1106,7 +1211,7 @@ function drawCardFish() {
 
 // ---------- HUD ----------
 const hud = { score: $('h-score'), count: $('h-count'), time: $('h-time'), timer: $('hud-timer'), slots: [...document.querySelectorAll('#h-slots i')],
-  ring: document.querySelector('#hud-timer .rf'), spin: document.querySelector('#reel .spin'), spinA: 0, spinT: 0,
+  opp: $('o-money'), spin: document.querySelector('#reel .spin'), spinA: 0, spinT: 0,
   reel: $('reel'), fill: document.querySelector('#reel .fill'), mark: document.querySelector('#reel .mark'), rv: $('reel-val'), need: $('reel-need'), hint: $('hint') };
 const last = {};
 const setT = (el, key, v) => { if (last[key] !== v) { last[key] = v; el.textContent = v; } };
@@ -1130,11 +1235,13 @@ function hintText() {
   return '';
 }
 function updateHud(force) {
-  setT(hud.score, 'score', String(G.score));
+  setT(hud.score, 'score', fmtWon(G.money));
   setT(hud.count, 'count', `${G.catches.filter(c => !c.boot).length}마리`);
-  setT(hud.time, 'time', fmtTime(G.timeLeft));
-  hud.timer.classList.toggle('warn', G.timeLeft <= 10 && G.mode === 'play');
-  setT({ set textContent(v) { hud.ring.style.strokeDashoffset = v; } }, 'ring', String(Math.round(100 - 100 * clamp(G.timeLeft / timeLimit(), 0, 1))));
+  if (G.kind === 'duel') {
+    setT(hud.time, 'time', String(Math.ceil(G.timeLeft)));
+    hud.timer.classList.toggle('warn', G.timeLeft <= 10 && G.state !== 'intro');
+    setT(hud.opp, 'opp', fmtWon(G.oppMoney));
+  }
   hud.slots.forEach((el, i) => el.classList.toggle('on', i === G.slot));
   const h = hintText();
   setT(hud.hint, 'hint', h);
@@ -1152,7 +1259,11 @@ function updateHud(force) {
     setT(hud.need, 'need', `노란 선보다 빠르게 돌리세요 (${req.toFixed(1)} 바퀴/초 이상)`);
   }
 }
-let bannerTO = 0;
+let bannerTO = 0, toastTO = 0;
+function toast(text) {
+  const t = $('toast'); t.textContent = text; t.classList.add('show');
+  clearTimeout(toastTO); toastTO = setTimeout(() => t.classList.remove('show'), 2600);
+}
 // kind: hit / miss / start / end, sub: 아래 작은 글
 function banner(text, ms, kind, sub) {
   const b = $('banner');
@@ -1171,55 +1282,79 @@ UI.show = function (id) {
   if (next) {
     if (id === 'scr-set') renderSettings();
     if (id === 'scr-main') updateMainInfo();
+    if (id === 'scr-shop') renderShop();
+    if (id === 'scr-rank') showRank();
     next.classList.add('active');
-    UI.items = [...next.querySelectorAll('[data-nav]')];
-    UI.setFocus(0);
+    UI.refresh(next.querySelector('[data-first]'));
   }
+};
+// 지금 보이는 고를 수 있는 것들을 다시 모음 (focusEl 에 맞춤)
+UI.refresh = function (focusEl) {
+  if (!UI.cur) return;
+  const prev = UI.items[UI.idx];
+  UI.items = [...UI.cur.querySelectorAll('[data-nav]')].filter(el => el.offsetParent !== null);
+  const i = UI.items.indexOf(focusEl || prev);
+  UI.idx = Math.max(0, i);
+  UI.setFocus(UI.idx);
 };
 UI.setFocus = function (i) {
   if (!UI.items.length) return;
   UI.idx = (i + UI.items.length) % UI.items.length;
   UI.items.forEach((el, k) => el.classList.toggle('focus', k === UI.idx));
+  const el = UI.items[UI.idx];
+  if (el && el.closest('.shop')) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 };
 UI.handle = function () {
   if (!UI.cur) return;
-  if (inp.navY && UI.cur.id === 'scr-how') { UI.cur.querySelector('.panel').scrollBy({ top: inp.navY * 140, behavior: 'smooth' }); }
+  const id = UI.cur.id;
+  if (inp.navY && (id === 'scr-how' || id === 'scr-rank')) UI.cur.querySelector('.panel').scrollBy({ top: inp.navY * 140, behavior: 'smooth' });
   else if (inp.navY) { UI.setFocus(UI.idx + inp.navY); sfx.tick(); }
+  if (inp.navX && id === 'scr-mode') { UI.setFocus(UI.idx + inp.navX); sfx.tick(); }
   const el = UI.items[UI.idx];
-  if (inp.navX && el && el.dataset.key) changeSetting(el.dataset.key, inp.navX, false);
-  if (inp.actPressed && el) { if (el.dataset.key) changeSetting(el.dataset.key, 1, true); else doAct(el.dataset.act); }
+  const typing = el && (el.dataset.key === 'name' || el.dataset.key === 'server');
+  if (inp.navX && el && el.dataset.key && !typing) changeSetting(el.dataset.key, inp.navX, false);
+  if (inp.actPressed && el) {
+    if (typing) el.querySelector('input').focus();
+    else if (el.dataset.key) changeSetting(el.dataset.key, 1, true);
+    else if (el.dataset.rod) shopAct(+el.dataset.rod);
+    else doAct(el.dataset.act);
+  }
   if (inp.startPressed) {
-    if (UI.cur.id === 'scr-pause') resumeGame();
-    else if (UI.cur.id === 'scr-how' || UI.cur.id === 'scr-set') { UI.show('scr-main'); sfx.tick(); }
+    if (id === 'scr-pause') resumeGame();
+    else if (id === 'scr-match') { doAct('cancelMatch'); }
+    else if (['scr-how', 'scr-set', 'scr-shop', 'scr-rank', 'scr-mode'].includes(id)) { UI.show('scr-main'); sfx.tick(); }
   }
 };
 function doAct(act) {
   sfx.select();
   switch (act) {
-    case 'play': case 'restart': startGame(); break;
+    case 'play': UI.show('scr-mode'); break;
+    case 'solo': startGame('solo'); break;
+    case 'duel': startMatch(); break;
+    case 'cancelMatch': cancelMatch(); UI.show('scr-mode'); break;
+    case 'shop': UI.show('scr-shop'); break;
+    case 'rank': UI.show('scr-rank'); break;
     case 'how': UI.show('scr-how'); break;
     case 'set': UI.show('scr-set'); break;
     case 'back': UI.show('scr-main'); break;
     case 'resume': resumeGame(); break;
+    case 'quit': quitGame(); break;
+    case 'skip': skipTally(); break;
     case 'home': goHome(); break;
   }
 }
 const OPTS = {
-  time: TIME_OPTS,
   unit: [['kg', 'kg'], ['g', 'g']],
   sound: [[true, '켜기'], [false, '끄기']],
   vibe: [[true, '켜기'], [false, '끄기']],
 };
-const keyOf = { time: 'timeMode', unit: 'unit', sound: 'sound', vibe: 'vibe' };
+const keyOf = { unit: 'unit', sound: 'sound', vibe: 'vibe' };
 function changeSetting(key, dir, cycle) {
-  if (key === 'custom') {
-    S.custom = clamp(S.custom + (cycle ? 10 : dir * 10), 10, 3600); S.timeMode = 'custom';
-  } else {
-    const opts = OPTS[key], k = keyOf[key];
-    let i = opts.findIndex(o => o[0] === S[k]);
-    i = cycle ? (i + 1) % opts.length : clamp(i + dir, 0, opts.length - 1);
-    S[k] = opts[i][0];
-  }
+  const opts = OPTS[key], k = keyOf[key];
+  if (!opts) return;
+  let i = opts.findIndex(o => o[0] === S[k]);
+  i = cycle ? (i + 1) % opts.length : clamp(i + dir, 0, opts.length - 1);
+  S[k] = opts[i][0];
   if (key === 'sound') setSoundOn();
   saveS(); renderSettings(); sfx.tick();
 }
@@ -1235,16 +1370,125 @@ function renderSettings() {
     }
     for (const c of box.children) c.classList.toggle('on', c.dataset.v === String(S[k]));
   }
-  $('custom-val').textContent = fmtTime(S.custom);
-  document.querySelector('[data-key="custom"]').classList.toggle('disabled', S.timeMode !== 'custom');
+  if (document.activeElement !== $('in-name')) $('in-name').value = S.name;
+  if (document.activeElement !== $('in-server')) $('in-server').value = S.server;
 }
-document.querySelectorAll('.sb').forEach(b => b.addEventListener('click', e => { initAudio(); changeSetting('custom', +b.dataset.step, false); e.currentTarget.blur(); }));
+$('in-name').addEventListener('change', e => { S.name = cleanName(e.target.value) || S.name; e.target.value = S.name; saveS(); });
+$('in-server').addEventListener('change', e => { S.server = e.target.value.trim(); saveS(); });
+$('b-quit').addEventListener('click', e => { initAudio(); e.currentTarget.blur(); if (G.mode === 'play' && G.state !== 'over') quitGame(); });
 document.querySelectorAll('[data-nav]').forEach(el => {
   el.setAttribute('tabindex', '-1');
   el.addEventListener('mouseenter', () => { const i = UI.items.indexOf(el); if (i >= 0 && i !== UI.idx) UI.setFocus(i); });
   if (el.dataset.act) el.addEventListener('click', e => { initAudio(); e.currentTarget.blur(); doAct(el.dataset.act); });
 });
-function updateMainInfo() { $('m-time').textContent = `제한 시간 ${timeLabel()}`; updatePadInfo(); }
+function updateMainInfo() { $('m-money').textContent = fmtWon(P.money); $('m-rod').textContent = ROD().name; updatePadInfo(); }
+
+// ---------- 낚싯대 가게 ----------
+const STAT_KEYS = [['reel', '감기'], ['hold', '버티기'], ['luck', '행운'], ['cast', '던지기']];
+const STAT_MAX = { reel: 0.5, hold: 0.55, luck: 0.7, cast: 0.35 };
+function renderShop() {
+  $('s-money').textContent = fmtWon(P.money);
+  const box = $('shop-list'); box.innerHTML = '';
+  RODS.forEach((r, i) => {
+    const own = P.owned.includes(i), use = P.rod === i;
+    const el = document.createElement('div');
+    el.className = 'rod' + (use ? ' using' : own ? ' owned' : P.money >= r.price ? ' can' : ' lack');
+    el.dataset.nav = ''; el.dataset.rod = i; if (use) el.dataset.first = '';
+    el.innerHTML = '<i class="sw"></i><div class="rn"><b></b><span></span></div><div class="stats"></div><div class="rp"></div>';
+    el.querySelector('.sw').style.background = r.col;
+    el.querySelector('b').textContent = r.name; el.querySelector('.rn span').textContent = i === 0 ? `${r.note} · 시가 ${fmtWon(r.price)}` : r.note;
+    el.querySelector('.stats').innerHTML = STAT_KEYS.map(([k, l]) => `<div><span>${l}</span><em><u style="width:${Math.round(8 + 92 * r[k] / STAT_MAX[k])}%"></u></em></div>`).join('');
+    el.querySelector('.rp').textContent = use ? '사용 중' : own ? '장착하기' : fmtWon(r.price);
+    el.addEventListener('click', () => { initAudio(); shopAct(i); });
+    el.addEventListener('mouseenter', () => { const k = UI.items.indexOf(el); if (k >= 0 && k !== UI.idx) UI.setFocus(k); });
+    box.appendChild(el);
+  });
+}
+function shopAct(i) {
+  const r = RODS[i];
+  if (P.owned.includes(i)) { if (P.rod !== i) { P.rod = i; sfx.select(); toast(`${r.name} 장착!`); } }
+  else if (P.money >= r.price) { P.money -= r.price; P.owned.push(i); P.rod = i; sfx.catch(true); toast(`${r.name} 구매 완료!`); }
+  else { sfx.escape(); toast(`${fmtWon(r.price - P.money)} 더 필요해요`); return; }
+  saveP(); renderShop(); UI.refresh(document.querySelector(`#shop-list [data-rod="${i}"]`));
+}
+
+// ---------- 랭킹 ----------
+function showRank() {
+  const st = $('rank-status');
+  $('rank-list').innerHTML = ''; st.textContent = '불러오는 중...';
+  const mine = { id: P.id.slice(0, 6), name: S.name, earned: P.earned, wins: P.wins, duels: P.duels };
+  const local = msg => { st.textContent = msg; fillRank([mine]); };
+  const base = FG.Net.base(S.server);
+  if (!base) return local('서버 주소가 없어 내 기록만 보여요 (설정 → 서버 주소)');
+  submitScore().then(() => FG.Net.rank(base)).then(list => {
+    if (!UI.cur || UI.cur.id !== 'scr-rank') return;
+    st.textContent = list.length ? '누적 수익 순위' : '아직 기록이 없어요';
+    fillRank(list);
+  }).catch(() => local('서버에 연결할 수 없어 내 기록만 보여요'));
+}
+function fillRank(list) {
+  const ol = $('rank-list'); ol.innerHTML = '';
+  const head = document.createElement('li'); head.className = 'head';
+  for (const t of ['순위', '이름', '누적 수익', '대결']) { const sp = document.createElement('span'); sp.textContent = t; head.appendChild(sp); }
+  ol.appendChild(head);
+  list.forEach((r, i) => {
+    const li = document.createElement('li'); if (r.id === P.id.slice(0, 6)) li.className = 'me';
+    for (const t of [String(i + 1), r.name, fmtWon(r.earned || 0), `${r.wins || 0}승 / ${r.duels || 0}전`]) {
+      const sp = document.createElement('span'); sp.textContent = t; li.appendChild(sp);
+    }
+    ol.appendChild(li);
+  });
+}
+
+// ---------- 대결 매칭 ----------
+function startMatch() {
+  if (G.net) { G.net.close(); G.net = null; }
+  UI.show('scr-match');
+  const box = $('scr-match'); box.classList.remove('found', 'fail');
+  $('mt-me').textContent = S.name; $('mt-opp').textContent = '?'; $('mt-cancel').textContent = '취소'; $('mt-time').textContent = '';
+  const base = FG.Net.base(S.server);
+  G.matchT0 = performance.now(); G.matching = true;
+  if (!base) return matchFail('서버 주소가 없어요. 설정 → 서버 주소를 입력해 주세요.');
+  $('mt-status').textContent = '서버에 연결하는 중...';
+  const net = FG.Net.duel(base, { id: P.id, name: S.name, rod: P.rod }, {
+    queued() { if (G.net === net) $('mt-status').textContent = '상대를 찾는 중...'; },
+    match(m) {
+      if (G.net !== net) return;
+      G.matching = false; box.classList.add('found');
+      $('mt-opp').textContent = m.opp.name; $('mt-status').textContent = '상대를 찾았어요!'; $('mt-time').textContent = '';
+      sfx.catch(true);
+      const now = performance.now();
+      const duel = { opp: m.opp, startAt: now + m.in, endAt: now + m.in + m.dur, dur: m.dur };
+      setTimeout(() => { if (G.net === net && UI.cur && UI.cur.id === 'scr-match') startGame('duel', duel); }, 1800);
+    },
+    score(m) {
+      if (G.net !== net) return;
+      G.oppMoney = m.opp;
+      if (m.oppCatch) toast(`${G.duel ? G.duel.opp.name : '상대'}: ${m.oppCatch.name} ${m.oppCatch.cm}cm  +${fmtWon(m.oppValue || 0)}`);
+    },
+    end(m) {
+      if (G.net !== net) return;
+      if (G.mode === 'play' && G.kind === 'duel') endGame(m);
+      else { G.net = null; net.close(); matchFail('상대가 나갔어요. 다시 찾아 주세요.'); }
+    },
+    close(failed) {
+      if (G.net !== net) return;
+      G.net = null;
+      if (G.mode === 'play' && G.kind === 'duel') { if (G.state !== 'over') endGame(null, '서버 연결이 끊겨 내 기록으로 판정했어요'); }
+      else if (UI.cur && UI.cur.id === 'scr-match') matchFail(failed ? '서버에 연결할 수 없어요. 서버 주소를 확인해 주세요.' : '서버 연결이 끊겼어요.');
+    },
+  });
+  G.net = net;
+}
+function matchFail(msg) {
+  G.matching = false; $('scr-match').classList.add('fail');
+  $('mt-status').textContent = msg; $('mt-time').textContent = ''; $('mt-cancel').textContent = '뒤로';
+  sfx.escape();
+}
+function cancelMatch() { G.matching = false; if (G.net) { G.net.close(); G.net = null; } }
+function updateMatch() {
+  if (G.matching && UI.cur && UI.cur.id === 'scr-match') setT($('mt-time'), 'mt', `${Math.floor((performance.now() - G.matchT0) / 1000)}초째 찾는 중`);
+}
 function updatePadInfo() {
   const gps = navigator.getGamepads ? [...navigator.getGamepads()].filter(p => p && p.connected) : [];
   const nat = nativePad(); if (nat) gps.push(nat);
@@ -1312,5 +1556,5 @@ const nap = () => new Promise(r => setTimeout(r, 16));
   lastT = performance.now();
   requestAnimationFrame(frame);
 })();
-window.__fishing = { G, inp, S, UI };
+window.__fishing = { G, inp, S, UI, P };
 })();

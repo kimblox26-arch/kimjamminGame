@@ -6,27 +6,28 @@ const FG = window.FG;
 const { clamp, lerp, mulberry32, TAU } = FG;
 
 // depth: 사는 수심 범위(0~0.8), kf: 체형 무게 계수, hw: 몸 높이 비율
+// min/max: 실제 몸길이(cm), won: 자연산 1kg 시세(원, 대략), protect: 멸종위기종이라 놓아줘야 함
 FG.SPECIES = [
-  { id: 'beodeul', name: '버들치', min: 6, max: 13, w: 26, pts: 10, depth: [0.03, 0.4], kf: 0.9, hw: 0.11,
+  { id: 'beodeul', name: '버들치', min: 7, max: 15, won: 20000, w: 26, pts: 10, depth: [0.03, 0.4], kf: 0.9, hw: 0.11,
     col: { back: '#4f4c34', side: '#9b9168', belly: '#e9dfc4', fin: '#8f8562' }, pat: 'speckle' },
-  { id: 'pirami', name: '피라미', min: 8, max: 16, w: 24, pts: 12, depth: [0.03, 0.45], kf: 0.85, hw: 0.115,
+  { id: 'pirami', name: '피라미', min: 8, max: 17, won: 25000, w: 24, pts: 12, depth: [0.03, 0.45], kf: 0.85, hw: 0.115,
     col: { back: '#55666e', side: '#c9d2d5', belly: '#f4f4f0', fin: '#e39a86' }, pat: 'barsPink' },
-  { id: 'galgyeoni', name: '갈겨니', min: 10, max: 19, w: 18, pts: 16, depth: [0.08, 0.55], kf: 0.9, hw: 0.12,
+  { id: 'galgyeoni', name: '갈겨니', min: 9, max: 20, won: 20000, w: 18, pts: 16, depth: [0.08, 0.55], kf: 0.9, hw: 0.12,
     col: { back: '#47533f', side: '#b7bea9', belly: '#f0eee2', fin: '#c8af86' }, pat: 'stripe' },
-  { id: 'kkeokji', name: '꺽지', min: 12, max: 26, w: 12, pts: 35, depth: [0.2, 0.75], kf: 1.25, hw: 0.15,
+  { id: 'kkeokji', name: '꺽지', min: 10, max: 28, won: 40000, w: 12, pts: 35, depth: [0.2, 0.75], kf: 1.25, hw: 0.15,
     col: { back: '#34321f', side: '#6c6844', belly: '#bdb38a', fin: '#5a5536' }, pat: 'barsDark', bigMouth: 1, spiny: 1, eyespot: 1, round: 1 },
-  { id: 'dongjagae', name: '동자개', min: 15, max: 30, w: 10, pts: 40, depth: [0.25, 0.8], kf: 1.0, hw: 0.125,
+  { id: 'dongjagae', name: '동자개', min: 12, max: 30, won: 50000, w: 10, pts: 40, depth: [0.25, 0.8], kf: 1.0, hw: 0.125,
     col: { back: '#4e3f1c', side: '#b4902e', belly: '#ead99c', fin: '#987829' }, pat: 'blotch', whisker: 4, scaleless: 1, adipose: 1 },
-  { id: 'sogari', name: '쏘가리', min: 20, max: 50, w: 6, pts: 90, depth: [0.35, 0.85], kf: 1.25, hw: 0.14,
+  { id: 'sogari', name: '쏘가리', min: 18, max: 55, won: 120000, w: 6, pts: 90, depth: [0.35, 0.85], kf: 1.25, hw: 0.14,
     col: { back: '#574e2c', side: '#c0a659', belly: '#f0e4ba', fin: '#9c8747' }, pat: 'leopard', bigMouth: 1, spiny: 1, round: 1 },
-  { id: 'sancheoneo', name: '산천어', min: 20, max: 42, w: 7, pts: 80, depth: [0.25, 0.85], kf: 1.0, hw: 0.125,
+  { id: 'sancheoneo', name: '산천어', min: 18, max: 40, won: 30000, w: 7, pts: 80, depth: [0.25, 0.85], kf: 1.0, hw: 0.125,
     col: { back: '#38453a', side: '#9ba68f', belly: '#f2f0e7', fin: '#7c8975' }, pat: 'parr', adipose: 1 },
-  { id: 'megi', name: '메기', min: 40, max: 80, w: 4, pts: 150, depth: [0.4, 0.9], kf: 0.8, hw: 0.12,
+  { id: 'megi', name: '메기', min: 30, max: 90, won: 20000, w: 4, pts: 150, depth: [0.4, 0.9], kf: 0.8, hw: 0.12,
     col: { back: '#2b2e25', side: '#5a5c4a', belly: '#cbc7b0', fin: '#3c3e32' }, pat: 'mottle', whisker: 2, flathead: 1, scaleless: 1, longAnal: 1, round: 1 },
-  { id: 'yeolmogeo', name: '열목어', min: 40, max: 75, w: 2, pts: 300, depth: [0.45, 0.9], kf: 1.0, hw: 0.13,
+  { id: 'yeolmogeo', name: '열목어', min: 30, max: 80, won: 0, protect: 1, w: 2, pts: 300, depth: [0.45, 0.9], kf: 1.0, hw: 0.13,
     col: { back: '#46362a', side: '#a08a6c', belly: '#efe2d0', fin: '#8b5a46' }, pat: 'blackdots', adipose: 1, rare: 1 },
 ];
-FG.BOOT = { id: 'boot', name: '낡은 부츠', pts: 0, boot: 1, kf: 1 };
+FG.BOOT = { id: 'boot', name: '낡은 부츠', pts: 0, won: 0, boot: 1, kf: 1 };
 for (const s of FG.SPECIES) s.seed = s.id.split('').reduce((a, c) => a * 31 + c.charCodeAt(0), 7) >>> 0;
 
 function profile(s) {
