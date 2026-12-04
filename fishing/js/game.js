@@ -10,17 +10,24 @@ const $ = id => document.getElementById(id);
 // ---------- 설정과 내 기록 ----------
 const SKEY = 'kjm-valley-settings-v1', PKEY = 'kjm-valley-profile-v1';
 const loadJ = k => { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch (e) { return {}; } };
-const S = Object.assign({ unit: 'kg', sound: true, vibe: true, name: '', server: '' }, loadJ(SKEY));
+const S = Object.assign({ unit: 'kg', sound: true, vibe: true, name: '', named: false, fb: '', ctrl: 'auto' }, loadJ(SKEY));
+delete S.server;
 const saveS = () => { try { localStorage.setItem(SKEY, JSON.stringify(S)); } catch (e) { /* 저장 불가 */ } };
 const rid = () => Array.from({ length: 16 }, () => '0123456789abcdef'[Math.floor(Math.random() * 16)]).join('');
 // money 보유 금액, earned 누적 수익(랭킹), best 혼자 모드 한 판 최고, rod 쓰는 낚싯대, owned 가진 낚싯대
 const P = Object.assign({ id: '', money: 0, earned: 0, best: 0, wins: 0, duels: 0, rod: 0, owned: [0] }, loadJ(PKEY));
 if (!P.id) P.id = rid();
-if (!S.name) S.name = '낚시꾼' + P.id.slice(0, 4).toUpperCase();
+// 랜덤 이름 (이름 정하기 화면에서 주사위)
+const NAME_A = ['느긋한', '번개', '조용한', '용감한', '졸린', '행운의', '은빛', '새벽', '대물', '전설의', '꼼꼼한', '씩씩한'];
+const NAME_B = ['쏘가리', '낚시꾼', '수달', '물총새', '피라미', '꺽지', '왜가리', '산천어', '붕어', '메기', '은어', '가물치'];
+const randName = () => NAME_A[Math.floor(Math.random() * NAME_A.length)] + NAME_B[Math.floor(Math.random() * NAME_B.length)] + Math.floor(Math.random() * 90 + 10);
+if (!S.name) S.name = randName();
 const saveP = () => { try { localStorage.setItem(PKEY, JSON.stringify(P)); } catch (e) { /* 저장 불가 */ } };
 saveP(); saveS();
 const cleanName = v => String(v || '').replace(/[<>&"'`\\]/g, '').trim().slice(0, 12);
 const fmtW = kg => S.unit === 'g' ? `${Math.round(kg * 1000).toLocaleString('ko-KR')} g` : `${kg < 1 ? kg.toFixed(3) : kg.toFixed(2)} kg`;
+// 자세한 무게/길이 (정보창)
+const fmtWd = kg => kg < 1 ? [`${Math.round(kg * 1000).toLocaleString('ko-KR')} g`, `${kg.toFixed(3)} kg`] : [`${kg.toFixed(3)} kg`, `${Math.round(kg * 1000).toLocaleString('ko-KR')} g`];
 const fmtWon = n => `${Math.round(n).toLocaleString('ko-KR')}원`;
 // 낚싯대 (가격은 실제 시중 가격대)
 // reel: 필요한 릴 감기 속도를 줄임, hold: 놓치는 속도를 줄임, luck: 큰 물고기·귀한 물고기, cast: 던지는 거리
@@ -153,7 +160,7 @@ function updateAmbience(dt) {
 const inp = { dir: -1, lastDir: -1, sign: 0, steps: 0, rate: 0, act: false, actPressed: false, startPressed: false, selectPressed: false,
   navX: 0, navY: 0, edgeX: 0, pads: [], padName: '' };
 const keys = new Set();
-let prevAct = false, prevStart = false, prevSelect = false, wheelAcc = 0, mouseDown = false, gest = null;
+let prevAct = false, prevStart = false, prevSelect = false, wheelAcc = 0, mouseDown = false, gest = null, touchAct = false, touchTap = false;
 const rep = { x: { v: 0, t: 0 }, y: { v: 0, t: 0 } };
 addEventListener('keydown', e => {
   if (e.target && e.target.tagName === 'INPUT') { if (e.key === 'Enter' || e.key === 'Escape') e.target.blur(); return; }
@@ -186,6 +193,44 @@ fxc.addEventListener('touchend', e => { if (!e.touches.length) mouseDown = false
 addEventListener('gamepadconnected', () => { sfx.tick(); updatePadInfo(); });
 addEventListener('gamepaddisconnected', () => updatePadInfo());
 
+// ---------- 터치 조작 (컨트롤러 없이) ----------
+const touchUI = { on: null, crank: null, crankA: 0 };
+function touchMode() {
+  if (S.ctrl === 'touch') return true;
+  if (S.ctrl === 'pad') return false;
+  return (('ontouchstart' in window) || navigator.maxTouchPoints > 0) && !inp.pads.length;
+}
+{
+  const act = $('t-act'), crank = $('t-crank');
+  const down = e => { e.preventDefault(); initAudio(); touchAct = true; touchTap = true; act.classList.add('down'); act.setPointerCapture && act.setPointerCapture(e.pointerId); };
+  const up = () => { touchAct = false; act.classList.remove('down'); };
+  act.addEventListener('pointerdown', down); act.addEventListener('pointerup', up); act.addEventListener('pointercancel', up); act.addEventListener('lostpointercapture', up);
+  const slot = d => e => { e.preventDefault(); initAudio(); if (G.mode === 'play' && G.state === 'ready' && !G.paused) { const ns = clamp(G.slot + d, 0, 3); if (ns !== G.slot) { G.slot = ns; sfx.tick(); } } };
+  $('t-left').addEventListener('pointerdown', slot(-1)); $('t-right').addEventListener('pointerdown', slot(1));
+  $('t-pause').addEventListener('pointerdown', e => { e.preventDefault(); if (G.mode === 'play' && !G.paused && G.state !== 'over') pauseGame(); });
+  // 원판을 손가락으로 빙글빙글: 45도마다 1칸 (스틱 돌리기와 같음)
+  const ang = e => { const r = crank.getBoundingClientRect(); return Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)); };
+  crank.addEventListener('pointerdown', e => { e.preventDefault(); initAudio(); crank.setPointerCapture(e.pointerId); touchUI.crank = { a: ang(e), acc: 0 }; crank.classList.add('down'); });
+  crank.addEventListener('pointermove', e => {
+    const c = touchUI.crank; if (!c) return;
+    const a = ang(e), da = angDiff(a, c.a); c.a = a; c.acc += da; touchUI.crankA += da;
+    while (Math.abs(c.acc) >= Math.PI / 4) { wheelAcc += 1; c.acc -= Math.sign(c.acc) * Math.PI / 4; }
+    $('t-knob').style.transform = `rotate(${touchUI.crankA}rad)`;
+  });
+  const cup = () => { touchUI.crank = null; crank.classList.remove('down'); };
+  crank.addEventListener('pointerup', cup); crank.addEventListener('pointercancel', cup);
+}
+function updateTouch() {
+  const on = touchMode() && G.mode === 'play';
+  if (on !== touchUI.on) { touchUI.on = on; document.body.classList.toggle('touch', on); }
+  if (!on) return;
+  const st = G.state, f = G.interested;
+  const lbl = st === 'ready' ? '던지기' : st === 'charging' ? '놓으면 던짐' : st === 'waiting' ? (f && f.st === 'bite' ? '챔질!' : '챔질') : st === 'fight' ? '감는 중' : st === 'lifting' ? '확인' : '';
+  setT($('t-act-l'), 'tact', lbl);
+  const box = $('touch');
+  if (box.dataset.st !== st) box.dataset.st = st;
+  box.classList.toggle('bite', !!(f && f.st === 'bite'));
+}
 // 안드로이드 앱: 자바 쪽에서 받은 게임패드 상태 ("축,축,..|0101...")
 function nativePad() {
   if (!window.AndroidPad) return null;
@@ -236,7 +281,8 @@ function pollInput(dt) {
     const ky = (keys.has('ArrowDown') || keys.has('KeyS') ? 1 : 0) - (keys.has('ArrowUp') || keys.has('KeyW') ? 1 : 0);
     if (kx || ky) dir = xyToDir(kx, ky);
   }
-  if (keys.has('Space') || keys.has('Enter') || keys.has('KeyZ') || keys.has('KeyJ') || mouseDown) act = true;
+  if (keys.has('Space') || keys.has('Enter') || keys.has('KeyZ') || keys.has('KeyJ') || mouseDown || touchAct || touchTap) act = true;
+  touchTap = false; // 아주 짧게 톡 눌러도 한 번은 눌린 것으로
   if (keys.has('Escape') || keys.has('KeyP') || keys.has('Backspace')) start = true;
   if (keys.has('Backquote') || keys.has('F2')) select = true;
 
@@ -292,7 +338,7 @@ function pickSpecies(filter) {
 // 화면 속 크기(len)도 실제 몸길이에 비례
 function makeFish(sp, X, Y) {
   const sizeN = Math.pow(Math.random(), 1.7 / (1 + ROD().luck * 0.8));
-  const cm = Math.round(lerp(sp.min, sp.max, sizeN) * 10) / 10;
+  const cm = Math.round(lerp(sp.min, sp.max, sizeN) * 100) / 100;
   // 실제 길이-무게 관계 (체형 계수 × 길이³, 개체마다 살짝 다름)
   const kg = 1.1e-5 * sp.kf * cm * cm * cm * rand(0.92, 1.08);
   const value = sp.protect ? 0 : Math.round(kg * (sp.won || 0) / 10) * 10;
@@ -483,15 +529,16 @@ function goHome() {
   if (G.net) { G.net.close(); G.net = null; }
   G.mode = 'menu'; G.paused = false; hideCard(true);
   document.body.classList.remove('playing', 'duel');
-  clearFishing();
+  clearFishing(); touchAct = false; updateTouch();
   UI.show('scr-main');
 }
 function pauseGame() { G.paused = true; UI.show('scr-pause'); sfx.tick(); }
 function resumeGame() { G.paused = false; UI.show(null); sfx.select(); }
+const netUrl = () => FG.Net.url(S.fb);
 function submitScore() {
-  const base = FG.Net.base(S.server);
-  if (!base) return Promise.resolve(null);
-  return FG.Net.submit(base, { id: P.id, name: S.name, earned: P.earned, best: P.best }).catch(() => null);
+  const url = netUrl();
+  if (!url) return Promise.resolve(null);
+  return FG.Net.submit(url, { id: P.id, name: S.name, earned: P.earned, best: P.best, wins: P.wins, duels: P.duels }).catch(() => null);
 }
 // 혼자 모드 그만하기 → 잡은 물고기 정산 화면
 function quitSolo() {
@@ -615,6 +662,8 @@ function liftFish() {
 
 function update(dt) {
   pollInput(dt);
+  updateTouch();
+  if (G.mode !== 'play') touchAct = false;
   G.t += dt;
   if (inp.selectPressed) { const on = dbg.style.display !== 'block'; dbg.style.display = on ? 'block' : 'none'; }
   if (dbg.style.display === 'block') updateDebug();
@@ -1076,6 +1125,7 @@ function render(dt) {
   }
   drawCardFish();
   drawParade(parade, dt); drawParade(tallyP, dt); updateTally(dt);
+  drawShop(dt);
   // 느리면 물 해상도를 낮춤
   frameAcc += dt; frameN++;
   if (frameN >= 90) {
@@ -1090,9 +1140,12 @@ const parade = mkParade('parade', 'scr-result'), tallyP = mkParade('tally-c', 's
 function startParade(pr, list, gap, loop) {
   pr.list = list.map((c, i) => ({ c, sp: FG.SPECIES.find(s => s.name === c.name) || FG.SPECIES[0], delay: i * gap }));
   pr.t = 0; pr.on = true; pr.gap = gap; pr.loop = loop;
+  if (FG.F3.ok) FG.F3.clearParade();
   const r = pr.c.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1);
   pr.c.width = Math.round((r.width || 800) * d); pr.c.height = Math.round((r.height || 150) * d); pr.d = d;
 }
+// 3D 물고기 크기 (실제 길이에 비례, 화면에 맞게)
+const plen = (c, w, h) => clamp(46 + c.cm * 3.4, 70, Math.min(300, w * 0.36, h * 1.45));
 function drawParade(pr, dt) {
   if (!pr.on) return;
   if (!UI.cur || UI.cur.id !== pr.screen) { pr.on = false; return; }
@@ -1105,27 +1158,40 @@ function drawParade(pr, dt) {
     g.fillStyle = 'rgba(255,255,255,.8)'; g.font = '17px "Jua", sans-serif';
     g.fillText('잡은 물고기가 없어요', w / 2, h / 2 + 6); return;
   }
-  const speed = Math.max(150, w / 4), n = pr.list.length;
+  const speed = Math.max(170, w / 3.6), n = pr.list.length;
   const cycle = pr.loop ? Math.max(n * pr.gap, (w + 500) / speed) + 1.2 : 1e9; // 결과 화면은 다 지나가면 다시
+  // 3D: 보이는 물고기를 한 번에 그림 (계속 파닥파닥)
+  const items = [];
   for (const it of pr.list) {
     if (pr.t < it.delay) continue;
-    const c = it.c, len = clamp(c.cm * 3.2, 30, Math.min(260, w * 0.4)); // 실제 길이에 비례
+    const len = plen(it.c, w, h), tt = ((pr.t - it.delay) % cycle + cycle) % cycle;
+    const x = -len * 0.6 + tt * speed;
+    if (x > w + len * 0.7) continue;
+    items.push({ key: it, sp: it.sp, len, x, y: h * 0.42, tt });
+  }
+  const in3d = FG.F3.ok && items.length && FG.F3.drawParade(pr.c, d, items);
+  for (const it of pr.list) {
+    if (pr.t < it.delay) continue;
+    const c = it.c, len = in3d ? plen(c, w, h) : clamp(c.cm * 3.2, 34, Math.min(240, w * 0.36)); // 실제 길이에 비례
     const tt = ((pr.t - it.delay) % cycle + cycle) % cycle;
     const x = -len * 0.6 + tt * speed;
     if (x > w + len * 0.6) continue;
     const y = h * 0.4 + Math.sin(tt * 2.2 + it.delay) * 4;
     const fade = clamp(Math.min(tt * 2.5, (w + len * 0.6 - x) / 60), 0, 1);
-    g.save(); g.globalAlpha = fade;
-    g.fillStyle = 'rgba(0,0,0,.2)'; g.beginPath(); g.ellipse(x, h * 0.4 + len * 0.13 + 8, len * 0.42, 4, 0, 0, TAU); g.fill();
-    g.translate(x, y); g.rotate(Math.sin(tt * 3 + it.delay) * 0.05);
-    FG.drawRealFish(g, it.sp, len, tt * 1.3, 0.06);
-    g.restore();
+    if (!in3d) {
+      g.save(); g.globalAlpha = fade;
+      g.fillStyle = 'rgba(0,0,0,.2)'; g.beginPath(); g.ellipse(x, h * 0.4 + len * 0.13 + 8, len * 0.42, 4, 0, 0, TAU); g.fill();
+      g.translate(x, y); g.rotate(Math.sin(tt * 3 + it.delay) * 0.05);
+      FG.drawRealFish(g, it.sp, len, tt * 1.3, 0.06);
+      g.restore();
+    }
     g.save(); g.globalAlpha = fade;
     g.font = '15px "Jua", sans-serif'; g.strokeStyle = 'rgba(8,20,32,.85)'; g.lineWidth = 4;
     g.strokeText(c.name, x, h - 30); g.fillStyle = '#fff'; g.fillText(c.name, x, h - 30);
     const v = c.protect ? '방생 0원' : `+${fmtWon(c.value || 0)}`;
     g.font = '13px "Jua", sans-serif';
     g.strokeText(`${c.cm.toFixed(1)}cm · ${v}`, x, h - 12); g.fillStyle = '#ffe27a'; g.fillText(`${c.cm.toFixed(1)}cm · ${v}`, x, h - 12);
+    const st = starsOfCatch(c); g.font = '12px sans-serif'; g.fillStyle = starCol(st); g.strokeText('★'.repeat(st), x, h - 50); g.fillText('★'.repeat(st), x, h - 50);
     g.restore();
   }
 }
@@ -1176,17 +1242,25 @@ function finishTally() {
 // ---------- 잡은 물고기 정보창 ----------
 const card = { el: $('card'), c: $('cardc'), on: false, vis: 0, f: null, t: 0 };
 card.ctx = card.c.getContext('2d');
-// 희귀도 별 (점수가 높은 물고기일수록 많음)
-const starsOf = sp => sp.pts >= 300 ? 5 : sp.pts >= 150 ? 4 : sp.pts >= 80 ? 3 : sp.pts >= 30 ? 2 : 1;
+// 별: 값이 비쌀수록 많음 (1 하양, 2 하늘, 3 노랑, 4 빨강, 5 무지개). 방생하는 물고기는 원래 시세로 계산
+const starsOfValue = (v) => v >= 200000 ? 5 : v >= 50000 ? 4 : v >= 10000 ? 3 : v >= 1000 ? 2 : 1;
+const starsOfCatch = c => starsOfValue(c.protect ? c.kg * 30000 : c.value || 0);
+const STAR_COLS = ['#ffffff', '#ffffff', '#8fd8ff', '#ffd84a', '#ff5a5a', '#ff9ef0'];
+const starCol = n => STAR_COLS[n] || '#fff';
+const TIER_NAME = ['', '보통', '좋음', '귀함', '아주 귀함', '전설'];
 function showCard(f, pts, boot) {
-  card.f = f; card.t = 0; card.on = true; card.vis = 4;
+  card.f = f; card.t = 0; card.on = true; card.vis = 4.2;
   $('c-name').textContent = f.sp.name;
-  $('c-w').textContent = fmtW(f.kg);
-  $('c-l').textContent = `${f.cm.toFixed(1)} cm`;
+  $('c-hab').textContent = boot ? '' : f.sp.hab || '';
+  const [w1, w2] = boot ? [fmtW(f.kg || 0.9), ''] : fmtWd(f.kg);
+  $('c-w').textContent = w1; $('c-w2').textContent = w2;
+  $('c-l').textContent = boot ? '28 cm' : `${f.cm.toFixed(2)} cm`; $('c-l2').textContent = boot ? '' : `${Math.round(f.cm * 10)} mm`;
+  $('c-k').textContent = boot ? '-' : f.sp.protect ? '판매 금지' : fmtWon(f.sp.won);
   $('c-pts').textContent = boot ? '쓸모없는 부츠... 0원' : f.sp.protect ? '멸종위기종이라 놓아줬어요 · 0원' : `+${fmtWon(pts)}`;
-  const n = boot ? 0 : starsOf(f.sp);
-  $('c-stars').innerHTML = boot ? '' : [0, 1, 2, 3, 4].map(i => `<i class="${i < n ? '' : 'off'}">★</i>`).join('');
-  card.el.querySelector('.ribbon').textContent = boot ? '...?' : f.sp.protect ? '방생' : f.sp.rare ? 'RARE!' : 'GET!';
+  const n = boot ? 0 : starsOfValue(f.sp.protect ? f.kg * 30000 : pts);
+  $('c-stars').innerHTML = boot ? '' : [0, 1, 2, 3, 4].map(i => `<i class="${i < n ? '' : 'off'}">★</i>`).join('') + `<span>${TIER_NAME[n]}</span>`;
+  card.el.dataset.tier = n;
+  card.el.querySelector('.ribbon').textContent = boot ? '...?' : f.sp.protect ? '방생' : n >= 5 ? 'LEGEND!' : f.sp.rare ? 'RARE!' : 'GET!';
   card.el.classList.toggle('isbig', !boot && f.sizeN > 0.8);
   card.el.classList.toggle('rare', !boot && !!f.sp.rare);
   card.el.classList.toggle('boot', !!boot);
@@ -1195,13 +1269,15 @@ function showCard(f, pts, boot) {
   card.el.classList.add('show');
 }
 function hideCard(now) { card.el.classList.remove('show'); card.on = false; if (now) card.vis = 0; }
-function updateCard(dt) { if (card.vis > 0) { card.vis -= dt; card.t += dt; } }
+// 정보창이 사라지면 3D 모형도 정리
+function updateCard(dt) { if (card.vis > 0) { card.vis -= dt; card.t += dt; if (card.vis <= 0 && FG.F3.ok) FG.F3.clearCard(); } }
 function drawCardFish() {
   if (card.vis <= 0 || !card.f) return;
   const g = card.ctx, d = card.d || 1, w = card.c.width / d, h = card.c.height / d, f = card.f;
   g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, card.c.width, card.c.height);
   g.setTransform(d, 0, 0, d, 0, 0);
   if (f.sp.boot) { g.translate(w / 2, h / 2 + 6); FG.drawRealFish(g, f.sp, h * 0.72, card.t); return; }
+  if (FG.F3.ok && FG.F3.drawCard(card.c, f, card.t)) return;
   const len = Math.min(w * 0.8, clamp(56 + f.cm * 3, 80, 230));
   g.translate(w / 2 + len * 0.08, h / 2 + Math.sin(card.t * 2.2) * 3);
   g.scale(-1, 1); // 머리가 왼쪽
@@ -1217,6 +1293,17 @@ const last = {};
 const setT = (el, key, v) => { if (last[key] !== v) { last[key] = v; el.textContent = v; } };
 function hintText() {
   const f = G.interested;
+  if (touchUI.on) switch (G.state) {
+    case 'ready': return '던지기 버튼을 꾹 눌렀다 떼세요   ·   화살표: 자리 옮기기';
+    case 'charging': return `떼면 던집니다   힘 ${Math.round(G.power * 100)}%`;
+    case 'waiting':
+      if (f && f.st === 'bite') return '지금! 챔질 버튼!';
+      if (f && f.st === 'nibble') return '톡톡... 아직 참아요';
+      return '찌를 지켜보세요   ·   오른쪽 원판을 돌리면 줄이 감겨요';
+    case 'fight':
+      if (G.fight.meter > 0) return '더 빨리 돌려요! 놓치겠어요!';
+      return '오른쪽 원판을 손가락으로 빙글빙글 돌려요!';
+  }
   switch (G.state) {
     case 'intro': return '';
     case 'ready': return '버튼을 꾹 눌렀다 떼면 던지기   ·   스틱 왼쪽/오른쪽: 자리 옮기기';
@@ -1284,6 +1371,7 @@ UI.show = function (id) {
     if (id === 'scr-main') updateMainInfo();
     if (id === 'scr-shop') renderShop();
     if (id === 'scr-rank') showRank();
+    if (id === 'scr-name') openName();
     next.classList.add('active');
     UI.refresh(next.querySelector('[data-first]'));
   }
@@ -1303,6 +1391,7 @@ UI.setFocus = function (i) {
   UI.items.forEach((el, k) => el.classList.toggle('focus', k === UI.idx));
   const el = UI.items[UI.idx];
   if (el && el.closest('.shop')) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  if (el && el.dataset.rod) showRodInfo(+el.dataset.rod);
 };
 UI.handle = function () {
   if (!UI.cur) return;
@@ -1311,7 +1400,7 @@ UI.handle = function () {
   else if (inp.navY) { UI.setFocus(UI.idx + inp.navY); sfx.tick(); }
   if (inp.navX && id === 'scr-mode') { UI.setFocus(UI.idx + inp.navX); sfx.tick(); }
   const el = UI.items[UI.idx];
-  const typing = el && (el.dataset.key === 'name' || el.dataset.key === 'server');
+  const typing = el && (el.dataset.key === 'name' || el.dataset.key === 'fb');
   if (inp.navX && el && el.dataset.key && !typing) changeSetting(el.dataset.key, inp.navX, false);
   if (inp.actPressed && el) {
     if (typing) el.querySelector('input').focus();
@@ -1322,6 +1411,7 @@ UI.handle = function () {
   if (inp.startPressed) {
     if (id === 'scr-pause') resumeGame();
     else if (id === 'scr-match') { doAct('cancelMatch'); }
+    else if (id === 'scr-name') { if (S.named) { UI.show(nameBack); sfx.tick(); } }
     else if (['scr-how', 'scr-set', 'scr-shop', 'scr-rank', 'scr-mode'].includes(id)) { UI.show('scr-main'); sfx.tick(); }
   }
 };
@@ -1341,14 +1431,18 @@ function doAct(act) {
     case 'quit': quitGame(); break;
     case 'skip': skipTally(); break;
     case 'home': goHome(); break;
+    case 'name': nameBack = UI.cur ? UI.cur.id : 'scr-main'; UI.show('scr-name'); break;
+    case 'randName': $('in-name').value = randName(); break;
+    case 'nameOk': confirmName(); break;
   }
 }
 const OPTS = {
+  ctrl: [['auto', '자동'], ['touch', '터치'], ['pad', '컨트롤러']],
   unit: [['kg', 'kg'], ['g', 'g']],
   sound: [[true, '켜기'], [false, '끄기']],
   vibe: [[true, '켜기'], [false, '끄기']],
 };
-const keyOf = { unit: 'unit', sound: 'sound', vibe: 'vibe' };
+const keyOf = { ctrl: 'ctrl', unit: 'unit', sound: 'sound', vibe: 'vibe' };
 function changeSetting(key, dir, cycle) {
   const opts = OPTS[key], k = keyOf[key];
   if (!opts) return;
@@ -1370,25 +1464,41 @@ function renderSettings() {
     }
     for (const c of box.children) c.classList.toggle('on', c.dataset.v === String(S[k]));
   }
-  if (document.activeElement !== $('in-name')) $('in-name').value = S.name;
-  if (document.activeElement !== $('in-server')) $('in-server').value = S.server;
+  $('set-name').textContent = S.name;
+  if (document.activeElement !== $('in-fb')) $('in-fb').value = S.fb;
+  const u = netUrl();
+  $('fb-state').textContent = !u ? '주소를 넣으면 랭킹과 대결이 켜져요' : FG.Net.valid(u) ? '' : '주소 모양이 이상해요 (…firebaseio.com / …firebasedatabase.app)';
 }
-$('in-name').addEventListener('change', e => { S.name = cleanName(e.target.value) || S.name; e.target.value = S.name; saveS(); });
-$('in-server').addEventListener('change', e => { S.server = e.target.value.trim(); saveS(); });
+$('in-fb').addEventListener('change', e => { S.fb = e.target.value.trim(); saveS(); renderSettings(); });
+
+// ---------- 이름 정하기 ----------
+let nameBack = 'scr-main';
+function openName() { $('in-name').value = S.name; $('name-err').textContent = ''; }
+function confirmName() {
+  const v = cleanName($('in-name').value);
+  if (v.length < 2) { $('name-err').textContent = '2글자 이상 써 주세요'; sfx.escape(); return; }
+  const changed = v !== S.name;
+  S.name = v; S.named = true; saveS(); sfx.catch(true);
+  if (changed) submitScore();
+  toast(`${v} 님, 반가워요!`);
+  UI.show(nameBack === 'scr-name' ? 'scr-main' : nameBack);
+}
+$('in-name').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); confirmName(); } });
 $('b-quit').addEventListener('click', e => { initAudio(); e.currentTarget.blur(); if (G.mode === 'play' && G.state !== 'over') quitGame(); });
 document.querySelectorAll('[data-nav]').forEach(el => {
   el.setAttribute('tabindex', '-1');
   el.addEventListener('mouseenter', () => { const i = UI.items.indexOf(el); if (i >= 0 && i !== UI.idx) UI.setFocus(i); });
   if (el.dataset.act) el.addEventListener('click', e => { initAudio(); e.currentTarget.blur(); doAct(el.dataset.act); });
 });
-function updateMainInfo() { $('m-money').textContent = fmtWon(P.money); $('m-rod').textContent = ROD().name; updatePadInfo(); }
+function updateMainInfo() { $('m-money').textContent = fmtWon(P.money); $('m-rod').textContent = ROD().name; $('m-name').textContent = S.name; updatePadInfo(); }
 
-// ---------- 낚싯대 가게 ----------
+// ---------- 상점 ----------
 const STAT_KEYS = [['reel', '감기'], ['hold', '버티기'], ['luck', '행운'], ['cast', '던지기']];
 const STAT_MAX = { reel: 0.5, hold: 0.55, luck: 0.7, cast: 0.35 };
 function renderShop() {
   $('s-money').textContent = fmtWon(P.money);
   const box = $('shop-list'); box.innerHTML = '';
+  showRodInfo(P.rod);
   RODS.forEach((r, i) => {
     const own = P.owned.includes(i), use = P.rod === i;
     const el = document.createElement('div');
@@ -1399,17 +1509,47 @@ function renderShop() {
     el.querySelector('b').textContent = r.name; el.querySelector('.rn span').textContent = i === 0 ? `${r.note} · 시가 ${fmtWon(r.price)}` : r.note;
     el.querySelector('.stats').innerHTML = STAT_KEYS.map(([k, l]) => `<div><span>${l}</span><em><u style="width:${Math.round(8 + 92 * r[k] / STAT_MAX[k])}%"></u></em></div>`).join('');
     el.querySelector('.rp').textContent = use ? '사용 중' : own ? '장착하기' : fmtWon(r.price);
-    el.addEventListener('click', () => { initAudio(); shopAct(i); });
+    // 터치: 처음 누르면 3D로 보여 주고, 한 번 더 누르면 구매/장착
+    el.addEventListener('pointerdown', e => { el._pre = shopV.sel; el._pt = e.pointerType; });
+    el.addEventListener('click', () => {
+      initAudio();
+      if (el._pt === 'touch' && el._pre !== i) { const k = UI.items.indexOf(el); if (k >= 0) UI.setFocus(k); sfx.tick(); return; }
+      shopAct(i);
+    });
     el.addEventListener('mouseenter', () => { const k = UI.items.indexOf(el); if (k >= 0 && k !== UI.idx) UI.setFocus(k); });
     box.appendChild(el);
   });
 }
+// 왼쪽 3D 진열대: 고른 낚싯대가 빙글빙글
+const rodc = $('rodc'), shopV = { sel: 0, drag: null };
+function sizeRodStage() {
+  const r = rodc.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1);
+  if (r.width < 2) return;
+  const w = Math.round(r.width * d), h = Math.round(r.height * d);
+  if (rodc.width !== w || rodc.height !== h) { rodc.width = w; rodc.height = h; }
+}
+function showRodInfo(i) {
+  shopV.sel = i; const r = RODS[i];
+  $('rs-name').textContent = r.name;
+  $('rs-price').textContent = P.owned.includes(i) ? (P.rod === i ? '사용 중' : '가지고 있음') : fmtWon(r.price);
+  $('rs-note').textContent = r.note;
+  $('rs-stats').innerHTML = STAT_KEYS.map(([k, l]) => `<div><span>${l}</span><em><u style="width:${Math.round(8 + 92 * r[k] / STAT_MAX[k])}%"></u></em></div>`).join('');
+}
+function drawShop(dt) {
+  if (!UI.cur || UI.cur.id !== 'scr-shop') return;
+  sizeRodStage();
+  if (!FG.F3.ok || !FG.F3.drawRod(rodc, shopV.sel, dt)) $('scr-shop').classList.add('no3d');
+}
+rodc.addEventListener('pointerdown', e => { shopV.drag = e.clientX; rodc.setPointerCapture(e.pointerId); });
+rodc.addEventListener('pointermove', e => { if (shopV.drag === null) return; FG.F3.rodDrag && FG.F3.rodDrag(e.clientX - shopV.drag); shopV.drag = e.clientX; });
+const dragEnd = () => { if (shopV.drag !== null) { shopV.drag = null; FG.F3.rodDrag && FG.F3.rodDrag(0, true); } };
+rodc.addEventListener('pointerup', dragEnd); rodc.addEventListener('pointercancel', dragEnd);
 function shopAct(i) {
   const r = RODS[i];
   if (P.owned.includes(i)) { if (P.rod !== i) { P.rod = i; sfx.select(); toast(`${r.name} 장착!`); } }
   else if (P.money >= r.price) { P.money -= r.price; P.owned.push(i); P.rod = i; sfx.catch(true); toast(`${r.name} 구매 완료!`); }
   else { sfx.escape(); toast(`${fmtWon(r.price - P.money)} 더 필요해요`); return; }
-  saveP(); renderShop(); UI.refresh(document.querySelector(`#shop-list [data-rod="${i}"]`));
+  saveP(); renderShop(); UI.refresh(document.querySelector(`#shop-list [data-rod="${i}"]`)); showRodInfo(i);
 }
 
 // ---------- 랭킹 ----------
@@ -1418,13 +1558,13 @@ function showRank() {
   $('rank-list').innerHTML = ''; st.textContent = '불러오는 중...';
   const mine = { id: P.id.slice(0, 6), name: S.name, earned: P.earned, wins: P.wins, duels: P.duels };
   const local = msg => { st.textContent = msg; fillRank([mine]); };
-  const base = FG.Net.base(S.server);
-  if (!base) return local('서버 주소가 없어 내 기록만 보여요 (설정 → 서버 주소)');
-  submitScore().then(() => FG.Net.rank(base)).then(list => {
+  const url = netUrl();
+  if (!url) return local('Firebase 주소가 없어 내 기록만 보여요 (설정 → Firebase 주소)');
+  submitScore().then(() => FG.Net.rank(url)).then(list => {
     if (!UI.cur || UI.cur.id !== 'scr-rank') return;
     st.textContent = list.length ? '누적 수익 순위' : '아직 기록이 없어요';
     fillRank(list);
-  }).catch(() => local('서버에 연결할 수 없어 내 기록만 보여요'));
+  }).catch(() => local('Firebase에 연결할 수 없어 내 기록만 보여요'));
 }
 function fillRank(list) {
   const ol = $('rank-list'); ol.innerHTML = '';
@@ -1446,11 +1586,11 @@ function startMatch() {
   UI.show('scr-match');
   const box = $('scr-match'); box.classList.remove('found', 'fail');
   $('mt-me').textContent = S.name; $('mt-opp').textContent = '?'; $('mt-cancel').textContent = '취소'; $('mt-time').textContent = '';
-  const base = FG.Net.base(S.server);
+  const url = netUrl();
   G.matchT0 = performance.now(); G.matching = true;
-  if (!base) return matchFail('서버 주소가 없어요. 설정 → 서버 주소를 입력해 주세요.');
-  $('mt-status').textContent = '서버에 연결하는 중...';
-  const net = FG.Net.duel(base, { id: P.id, name: S.name, rod: P.rod }, {
+  if (!url) return matchFail('Firebase 주소가 없어요. 설정 → Firebase 주소를 입력해 주세요.');
+  $('mt-status').textContent = '연결하는 중...';
+  const net = FG.Net.duel(url, { id: P.id, name: S.name, rod: P.rod }, {
     queued() { if (G.net === net) $('mt-status').textContent = '상대를 찾는 중...'; },
     match(m) {
       if (G.net !== net) return;
@@ -1474,8 +1614,8 @@ function startMatch() {
     close(failed) {
       if (G.net !== net) return;
       G.net = null;
-      if (G.mode === 'play' && G.kind === 'duel') { if (G.state !== 'over') endGame(null, '서버 연결이 끊겨 내 기록으로 판정했어요'); }
-      else if (UI.cur && UI.cur.id === 'scr-match') matchFail(failed ? '서버에 연결할 수 없어요. 서버 주소를 확인해 주세요.' : '서버 연결이 끊겼어요.');
+      if (G.mode === 'play' && G.kind === 'duel') { if (G.state !== 'over') endGame(null, '연결이 끊겨 내 기록으로 판정했어요'); }
+      else if (UI.cur && UI.cur.id === 'scr-match') matchFail(failed ? 'Firebase에 연결할 수 없어요. 인터넷과 주소를 확인해 주세요.' : '연결이 끊겼어요.');
     },
   });
   G.net = net;
@@ -1551,10 +1691,10 @@ const nap = () => new Promise(r => setTimeout(r, 16));
   lastSize = `${innerWidth}x${innerHeight}`;
   layout();
   setLoad(1); await nap();
-  UI.show('scr-main');
+  if (S.named) UI.show('scr-main'); else { nameBack = 'scr-main'; UI.show('scr-name'); }
   $('loading').classList.add('done');
   lastT = performance.now();
   requestAnimationFrame(frame);
 })();
-window.__fishing = { G, inp, S, UI, P };
+window.__fishing = { G, inp, S, UI, P, T: { showCard, makeFish, startGame, quitSolo } };
 })();

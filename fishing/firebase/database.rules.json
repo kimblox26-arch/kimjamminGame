@@ -1,0 +1,15 @@
+{
+  "rules": {
+    "rank": {
+      ".read": true,
+      ".indexOn": ["earned"],
+      "$id": {
+        ".write": "$id.length >= 8 && $id.length <= 32",
+        ".validate": "newData.hasChildren(['name', 'earned']) && newData.child('name').isString() && newData.child('name').val().length <= 12 && newData.child('earned').isNumber() && newData.child('earned').val() >= 0"
+      }
+    },
+    "lobby": { ".read": true, ".write": true },
+    "match": { "$id": { ".read": true, ".write": true } },
+    "rooms": { "$room": { ".read": true, ".write": true } }
+  }
+}
