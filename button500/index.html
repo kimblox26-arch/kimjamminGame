@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>5억년 버튼</title>
+<link rel="stylesheet" href="./style.css?v=1">
+<script type="importmap">{ "imports": { "three": "../vendor/three/three.module.min.js" } }</script>
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<!-- 메인 화면 -->
+<section id="menu">
+  <div class="menu-inner">
+    <svg class="btn-art" viewBox="0 0 320 280" role="img" aria-label="5억년 버튼">
+      <defs>
+        <radialGradient id="gGlow"><stop offset="0" stop-color="#ff2a3a" stop-opacity=".55"/><stop offset="1" stop-color="#ff2a3a" stop-opacity="0"/></radialGradient>
+        <radialGradient id="gDome" cx="38%" cy="28%" r="78%">
+          <stop offset="0" stop-color="#ff9a9a"/><stop offset=".22" stop-color="#ff2b2b"/><stop offset=".7" stop-color="#c2000f"/><stop offset="1" stop-color="#560006"/>
+        </radialGradient>
+        <linearGradient id="gMetal" x1="0" x2="1">
+          <stop offset="0" stop-color="#23262e"/><stop offset=".42" stop-color="#9097a5"/><stop offset=".55" stop-color="#d3d8e2"/><stop offset="1" stop-color="#1d2027"/>
+        </linearGradient>
+        <linearGradient id="gTop" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#666b78"/><stop offset="1" stop-color="#262932"/></linearGradient>
+        <linearGradient id="gGold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3d27a"/><stop offset="1" stop-color="#a87b22"/></linearGradient>
+      </defs>
+      <ellipse class="glow" cx="160" cy="140" rx="160" ry="130" fill="url(#gGlow)"/>
+      <ellipse cx="160" cy="246" rx="132" ry="16" fill="#000" opacity=".55"/>
+      <path d="M40 180 L40 228 A120 24 0 0 0 280 228 L280 180 Z" fill="url(#gMetal)"/>
+      <ellipse cx="160" cy="180" rx="120" ry="24" fill="url(#gTop)"/>
+      <ellipse cx="160" cy="172" rx="94" ry="20" fill="#121318"/>
+      <path class="dome" d="M74 168 A86 80 0 0 1 246 168 A86 17 0 0 1 74 168 Z" fill="url(#gDome)"/>
+      <ellipse cx="126" cy="116" rx="26" ry="13" fill="#fff" opacity=".55" transform="rotate(-28 126 116)"/>
+      <rect x="126" y="198" width="68" height="22" rx="3" fill="url(#gGold)"/>
+      <text x="160" y="214" text-anchor="middle" font-size="14" font-weight="900" fill="#3b2a05">5억년</text>
+    </svg>
+    <h1 class="title">5억년 버튼</h1>
+    <button id="playBtn" class="menu-btn play">▶ 플레이</button>
+    <button id="settingsBtn" class="menu-btn">⚙ 설정</button>
+  </div>
+</section>
+
+<!-- 컷신 -->
+<div id="dialog" class="hidden"><div class="name"></div><div class="text"></div><div class="next">▼</div></div>
+<button id="skipBtn" class="hidden">건너뛰기 ▶▶</button>
+
+<!-- 게임 HUD -->
+<div id="hud" class="hidden">
+  <div id="clock"><div class="label">남은 시간</div><div id="clockValue"></div><div id="clockSub"></div></div>
+  <button id="pauseBtn" aria-label="설정">⚙</button>
+  <div id="hint">조이스틱(WASD)으로 이동 · 화면을 드래그해서 시점 회전</div>
+  <div id="stick"><div id="knob"></div></div>
+  <div id="actions">
+    <div class="col">
+      <button data-act="prone" class="pill">엎드리기</button>
+      <button data-act="run" class="pill">달리기</button>
+      <button data-act="lie" class="pill">눕기</button>
+      <button data-act="slide" class="round slide">슬라이드</button>
+    </div>
+    <button data-act="jump" class="round jump">점프</button>
+  </div>
+</div>
+
+<!-- 설정 -->
+<div id="settings" class="hidden">
+  <div class="panel">
+    <h2>설정</h2>
+    <label>음량<input id="sVol" type="range" min="0" max="1" step="0.05"></label>
+    <label>카메라 감도<input id="sSens" type="range" min="0.3" max="2.5" step="0.1"></label>
+    <label>컨트롤러 크기<input id="sCtrl" type="range" min="0.7" max="1.4" step="0.05"></label>
+    <label>대사 속도<input id="sText" type="range" min="0.5" max="2.5" step="0.1"></label>
+    <label class="chk"><input id="sShadow" type="checkbox"> 그림자</label>
+    <p class="keys">키보드: WASD 이동 · Space 점프 · C 슬라이드 · Z 엎드리기 · Shift/R 달리기 · X 눕기 · Esc 설정</p>
+    <div class="row">
+      <button id="sReset">초기화</button>
+      <button id="sHome" class="hidden">메인 화면으로</button>
+      <button id="sClose" class="primary">닫기</button>
+    </div>
+  </div>
+</div>
+
+<div id="fade"></div>
+<script type="module" src="./js/main.js?v=1"></script>
+</body>
+</html>
