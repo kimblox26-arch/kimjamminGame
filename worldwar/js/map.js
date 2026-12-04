@@ -21,6 +21,8 @@ export class MapView {
       for (let i = 0; i < p.length; i += 2) { b[0] = Math.min(b[0], p[i]); b[1] = Math.min(b[1], p[i + 1]); b[2] = Math.max(b[2], p[i]); b[3] = Math.max(b[3], p[i + 1]); }
       a.bbox = b;
     }
+    W.arcs.forEach((a, i) => { a.id = i; for (const q of [a.L, a.R]) if (q >= 0) (W.provs[q].arcs || (W.provs[q].arcs = [])).push(a); });
+    this.reach = new Map();
     this.makePatterns();
     this.resize(); addEventListener('resize', () => this.resize());
     this.bindInput();
@@ -60,6 +62,7 @@ export class MapView {
     const dpr = (this.dpr = Math.min(devicePixelRatio || 1, 2));
     this.w = innerWidth; this.h = innerHeight;
     this.cv.width = Math.round(this.w * dpr); this.cv.height = Math.round(this.h * dpr);
+    for (const n of ['pol', 'rim']) { const c = this[n] || (this[n] = document.createElement('canvas')); c.width = this.cv.width; c.height = this.cv.height; this[n + 'G'] = c.getContext('2d'); }
     this.vignette = this.ctx.createRadialGradient(this.w * dpr / 2, this.h * dpr / 2, Math.min(this.w, this.h) * dpr * 0.35, this.w * dpr / 2, this.h * dpr / 2, Math.max(this.w, this.h) * dpr * 0.75);
     this.vignette.addColorStop(0, 'rgba(0,0,0,0)'); this.vignette.addColorStop(1, 'rgba(0,5,15,0.55)');
   }
@@ -149,7 +152,7 @@ export class MapView {
     const key = k + ':' + this.ver;
     if (all && this.cache.has(key)) return this.cache.get(key);
     const vis = W.provs.filter(p => all || (p.bbox[2] > view[0] && p.bbox[0] < view[2] && p.bbox[3] > view[1] && p.bbox[1] < view[3]));
-    const L = { land: new Path2D(), own: new Map(), border: new Path2D(), front: new Path2D(), coast: new Path2D(), inner: new Path2D(), vis };
+    const L = { land: new Path2D(), own: new Map(), bArcs: [], coast: new Path2D(), inner: new Path2D(), vis };
     for (const p of vis) {
       const path = W.provPath(p, k), c = o[p.id];
       L.land.addPath(path);
@@ -162,10 +165,49 @@ export class MapView {
       if (a.R < 0) { L.coast.addPath(P); continue; }
       const ca = o[a.L], cb = o[a.R];
       if (ca === cb) L.inner.addPath(P);
-      else { L.border.addPath(P); if (G && G.war(ca, cb)) L.front.addPath(P); }
+      else L.bArcs.push([a, !!(G && G.war(ca, cb))]);
     }
     if (all) { for (const k2 of this.cache.keys()) if (k2.startsWith(k + ':')) this.cache.delete(k2); this.cache.set(key, L); }
     return L;
+  }
+  // how far a province has been overrun (0..1), smoothed between daily combat ticks
+  shown(id) {
+    const G = this.G, a = G.prog[id], b = G.prog0[id], f = G.day - Math.floor(G.day);
+    return clamp(a + (a - b) * f, 0, 1);
+  }
+  sieges(L, k) {
+    const G = this.G, o = this.owner, out = [];
+    if (!G) return out;
+    for (const p of L.vis) {
+      if (G.prog[p.id] <= 0 && G.prog0[p.id] <= 0) continue;
+      const s = G.sieger[p.id], ow = o[p.id];
+      if (s < 0 || !G.war(s, ow)) continue;
+      const v = this.shown(p.id); if (v < 0.004) continue;
+      let arcs = p.arcs.filter(a => { const q = a.L === p.id ? a.R : a.L; return q >= 0 && G.war(o[q], ow); }), sea = false;
+      if (!arcs.length) { // landing from the sea: grow from the coast facing the attackers
+        const at = G.tokens.filter(t => t.E === p.id && t.st === 'fight');
+        const tx = at.length ? at.reduce((m, t) => m + t.x, 0) / at.length : p.x, ty = at.length ? at.reduce((m, t) => m + t.y, 0) / at.length : p.y;
+        const cs = p.arcs.filter(a => a.R < 0).map(a => [a, Math.hypot((a.bbox[0] + a.bbox[2]) / 2 - tx, (a.bbox[1] + a.bbox[3]) / 2 - ty)]);
+        const dm = Math.min(...cs.map(c => c[1]));
+        arcs = cs.filter(c => c[1] < dm + 1.2).map(c => c[0]); sea = true;
+      }
+      if (!arcs.length) continue;
+      out.push({ p, s, v, arcs, sea, w: 2 * v * this.reachOf(p, arcs) });
+    }
+    return out;
+  }
+  reachOf(p, arcs) { // farthest point of the province from the attacking edge
+    const key = p.id + ':' + arcs.map(a => a.id).join(',');
+    let m = this.reach.get(key);
+    if (m !== undefined) return m;
+    m = 0;
+    const pts = arcs.map(a => a.lod[2]);
+    const test = (x, y) => { let d = 1e18; for (const q of pts) for (let j = 0; j < q.length; j += 2) d = Math.min(d, (x - q[j]) ** 2 + (y - q[j + 1]) ** 2); m = Math.max(m, d); };
+    for (const r of p.poly) for (let i = 0; i < r.length; i += 2) test(r[i], r[i + 1]);
+    test(p.x, p.y);
+    m = Math.sqrt(m) * 1.04 + 0.02;
+    if (this.reach.size > 4000) this.reach.clear();
+    this.reach.set(key, m); return m;
   }
   computeLabels() {
     const { W } = this, o = this.owner, seen = new Uint8Array(W.provs.length), best = new Map();
@@ -223,28 +265,57 @@ export class MapView {
       ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     }
     ctx.restore();
-    // political colours (lighter when zoomed in so the terrain shows)
+    // political colours: drawn opaque off-screen (advancing fronts eat into provinces), then blended
     const alpha = this.mode === 'menu' ? 0.4 : 0.66 - 0.24 * smooth(4, 40, z);
-    for (const [c, P] of L.own) {
-      const rgb = W.countries[c].rgb;
-      ctx.fillStyle = rgba(rgb, c === this.hover && this.mode === 'select' ? alpha + 0.2 : alpha);
-      ctx.fill(P, 'evenodd');
+    const T = [dpr * z, 0, 0, dpr * z, dpr * (this.w / 2 - this.cx * z), dpr * (this.h / 2 - this.cy * z)];
+    const S = this.sieges(L, k), pg = this.polG;
+    pg.setTransform(1, 0, 0, 1, 0, 0); pg.clearRect(0, 0, this.pol.width, this.pol.height); pg.setTransform(...T);
+    for (const [c, P] of L.own) { pg.fillStyle = W.countries[c].color; pg.fill(P, 'evenodd'); }
+    pg.lineCap = pg.lineJoin = 'round';
+    for (const g of S) {
+      pg.save(); pg.clip(W.provPath(g.p, k), 'evenodd');
+      pg.strokeStyle = W.countries[g.s].color; pg.lineWidth = g.w;
+      for (const a of g.arcs) pg.stroke(W.arcPath(a, k));
+      pg.restore();
     }
-    if (G) { // sieges + capture flashes
-      for (const p of L.vis) {
-        const pr = G.prog[p.id], f = now - G.flash[p.id];
-        if (pr > 0.02 && G.sieger[p.id] >= 0) { ctx.fillStyle = rgba(W.countries[G.sieger[p.id]].rgb, pr * 0.55 * (0.75 + 0.25 * Math.sin(now * 6))); ctx.fill(W.provPath(p, k), 'evenodd'); }
-        if (f < 1.4) { ctx.fillStyle = `rgba(255,240,200,${(1 - f / 1.4) * 0.7})`; ctx.fill(W.provPath(p, k), 'evenodd'); }
-      }
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = alpha; ctx.drawImage(this.pol, 0, 0); ctx.globalAlpha = 1; ctx.setTransform(...T);
+    if (this.mode === 'select' && this.hover >= 0 && L.own.get(this.hover)) { ctx.fillStyle = 'rgba(255,255,255,0.16)'; ctx.fill(L.own.get(this.hover), 'evenodd'); }
+    // borders (arcs being overrun are replaced by the moving front edge)
+    const ex = new Set(); for (const g of S) if (!g.sea) for (const a of g.arcs) ex.add(a.id);
+    const sig = [...ex].sort((x, y) => x - y).join(',');
+    if (this.bL !== L || this.bSig !== sig) {
+      const border = new Path2D(), front = new Path2D();
+      for (const [a, f] of L.bArcs) { if (ex.has(a.id)) continue; const P = W.arcPath(a, k); border.addPath(P); if (f) front.addPath(P); }
+      this.bL = L; this.bSig = sig; this.bP = { border, front };
     }
+    const { border, front } = this.bP;
     if (z > 6) { ctx.strokeStyle = `rgba(20,20,20,${0.22 * smooth(6, 14, z)})`; ctx.lineWidth = 0.8 / z; ctx.stroke(L.inner); }
-    ctx.strokeStyle = 'rgba(12,12,18,0.9)'; ctx.lineWidth = (z < 5 ? 1.2 : 1.8) / z; ctx.stroke(L.border);
-    if (z > 5) { ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 0.6 / z; ctx.stroke(L.border); }
+    ctx.strokeStyle = 'rgba(12,12,18,0.9)'; ctx.lineWidth = (z < 5 ? 1.2 : 1.8) / z; ctx.stroke(border);
+    if (z > 5) { ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 0.6 / z; ctx.stroke(border); }
     ctx.strokeStyle = 'rgba(8,24,40,0.75)'; ctx.lineWidth = 0.9 / z; ctx.stroke(L.coast);
     if (G) {
-      const pulse = 0.55 + 0.35 * Math.sin(now * 5);
-      ctx.strokeStyle = `rgba(255,60,40,${0.35 * pulse})`; ctx.lineWidth = 7 / z; ctx.stroke(L.front);
-      ctx.strokeStyle = `rgba(255,120,80,${0.9})`; ctx.lineWidth = 1.8 / z; ctx.stroke(L.front);
+      const pulse = 0.55 + 0.35 * Math.sin(now * 5), glow = `rgba(255,60,40,${0.35 * pulse})`, line = 'rgba(255,120,80,0.95)';
+      ctx.strokeStyle = glow; ctx.lineWidth = 7 / z; ctx.stroke(front);
+      ctx.strokeStyle = line; ctx.lineWidth = 1.8 / z; ctx.stroke(front);
+      if (S.length) { // the advancing edge inside each province under attack
+        const rg = this.rimG;
+        rg.setTransform(1, 0, 0, 1, 0, 0); rg.clearRect(0, 0, this.rim.width, this.rim.height); rg.setTransform(...T);
+        rg.lineCap = rg.lineJoin = 'round';
+        const ring = (g, wd, color, op) => {
+          rg.globalCompositeOperation = op; rg.strokeStyle = color; rg.lineWidth = wd;
+          for (const a of g.arcs) rg.stroke(W.arcPath(a, k));
+        };
+        for (const g of S) {
+          rg.save(); rg.clip(W.provPath(g.p, k), 'evenodd');
+          ring(g, g.w + 1.8 / z, line, 'source-over');
+          if (g.w > 1.8 / z) ring(g, g.w - 1.8 / z, '#000', 'destination-out');
+          ring(g, g.w + 7 / z, glow, 'destination-over');
+          if (g.w > 7 / z) ring(g, g.w - 7 / z, '#000', 'destination-out');
+          rg.restore();
+        }
+        rg.globalCompositeOperation = 'source-over';
+        ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(this.rim, 0, 0); ctx.setTransform(...T);
+      }
     }
     const selPath = this.sel >= 0 && L.own.get(this.sel);
     if (selPath) {
@@ -314,7 +385,9 @@ export class MapView {
     // merge same-flag armies standing together, then push overlapping cards apart
     const items = [];
     for (const t of list) {
-      const [x, y] = this.toScreen(t.x, t.y);
+      let wx = t.x, wy = t.y;
+      if (t.st === 'fight' && t.E >= 0) { const e = W.provs[t.E], v = this.shown(t.E) * 0.6; wx += (e.x - wx) * v; wy += (e.y - wy) * v; }
+      const [x, y] = this.toScreen(wx, wy);
       const m = items.find(o => o.t.nat === t.nat && o.t.side === t.side && Math.abs(o.bx - x) < 4 && Math.abs(o.by - y) < 4);
       if (m) { m.men += t.men; continue; }
       items.push({ t, bx: x, by: y, x, y, men: t.men });

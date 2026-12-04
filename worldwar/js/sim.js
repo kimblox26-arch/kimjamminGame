@@ -16,7 +16,7 @@ export class Game {
     this.owner = Int16Array.from(W.provs, p => p.c);
     this.prog = new Float32Array(P);
     this.sieger = new Int16Array(P).fill(-1);
-    this.flash = new Float32Array(P);
+    this.prog0 = new Float32Array(P);
     this.warM = new Uint8Array(N * N); this.allyM = new Uint8Array(N * N);
     this.wars = new Map();
     this.focus = new Int16Array(N).fill(-1);
@@ -190,6 +190,7 @@ export class Game {
       if (t.st === 'fight' && t.E >= 0) (att.get(t.E) || att.set(t.E, []).get(t.E)).push(t);
       if ((t.st === 'fight' || t.st === 'idle') && t.P >= 0) (def.get(t.P) || def.set(t.P, []).get(t.P)).push(t);
     }
+    this.prog0.set(this.prog);
     const dead = new Set();
     for (const [E, list] of att) {
       const ow = o[E], A_ = list.filter(t => this.war(t.side, ow));
@@ -197,7 +198,8 @@ export class Game {
       let A = 0;
       for (const t of A_) A += (t.pw = t.men * this.C[t.nat].tech * (t.amph ? 0.6 : 1));
       const D_ = (def.get(E) || []).filter(t => t.side === ow || this.ally(t.side, ow));
-      const gar = 4 * this.C[ow].tech * (this.C[ow].cap === E ? 3 : 1);
+      let gar = 4 * this.C[ow].tech * (this.C[ow].cap === E ? 5 : 1); // militia + nearby units backing the line
+      for (const q of provs[E].nb) for (const t of def.get(q) || []) if (t.side === ow) gar += t.men * this.C[t.nat].tech * 0.35;
       let D = gar;
       for (const t of D_) D += (t.pw = t.men * this.C[t.nat].tech * 1.15);
       const r = A / (A + D);
@@ -217,7 +219,7 @@ export class Game {
   }
   capture(E, side, d) {
     const { provs } = this.W, p = provs[E], old = this.owner[E];
-    this.owner[E] = side; this.prog[E] = 0; this.flash[E] = performance.now() / 1000;
+    this.owner[E] = side; this.prog[E] = this.prog0[E] = 0; this.sieger[E] = -1;
     const Co = this.C[old], Cn = this.C[side];
     Co.count--; Co.value -= p.value; Cn.count++; Cn.value += p.value;
     this.dirtyOwners.add(old); this.dirtyOwners.add(side); this.version++;
