@@ -35,7 +35,7 @@ const glScale = () => Math.min(DPR, 1.5) * quality;
 const CAM = { X: A / 2, Y: 1.2, Z: 0.55, pitch: 38 * Math.PI / 180, fov: 50 * Math.PI / 180 };
 CAM.fw = [0, -Math.cos(CAM.pitch), -Math.sin(CAM.pitch)];
 CAM.up = [0, -Math.sin(CAM.pitch), Math.cos(CAM.pitch)];
-CAM.fn = 0.5 / Math.tan(CAM.fov / 2);
+CAM.fn0 = CAM.fn = 0.5 / Math.tan(CAM.fov / 2);
 // 세계 좌표 → 화면 (CSS 픽셀). s = 그 자리에서 세계 1단위의 픽셀 수
 function project(X, Y, Z = 0) {
   const dx = X - CAM.X, dy = Y - CAM.Y, dz = Z - CAM.Z;
@@ -50,8 +50,8 @@ const SUN = [-FG.LIGHT[0] / FG.LIGHT[2], -FG.LIGHT[1] / FG.LIGHT[2]];
 // 큰 바위 뒤에 가려지는지 (바위 깊이 지도로 확인)
 let rockL = null;
 function hidden(p) {
-  if (!rockL) return false;
-  const x = Math.floor(p.x * rockL.k), y = Math.floor(p.y * rockL.k);
+  if (!rockL || !rockL.zbuf) return false;
+  const x = Math.floor((0.5 + (p.x / W - 0.5) * rockL.cx) * rockL.w), y = Math.floor((0.5 + (p.y / H - 0.5) * rockL.cy) * rockL.h);
   if (x < 0 || y < 0 || x >= rockL.w || y >= rockL.h) return false;
   return rockL.zbuf[y * rockL.w + x] < p.zc - 0.004;
 }
@@ -461,7 +461,7 @@ function goHome() {
 function pauseGame() { G.paused = true; UI.show('scr-pause'); sfx.tick(); }
 function resumeGame() { G.paused = false; UI.show(null); sfx.select(); }
 function endGame() {
-  setState('over'); banner('시간 종료', 1600); sfx.gong(); rumble(0.5, 0.5, 400);
+  setState('over'); banner('TIME UP!', 1600, 'end', '시간 종료'); sfx.gong(); rumble(0.5, 0.5, 400);
   if (G.fight && G.fight.f.st === 'hooked') { G.fight.f.st = 'hold'; }
   G.fight = null; G.bob.show = false;
   if (G.interested) { G.interested.st = 'hold'; G.interested = null; }
@@ -477,6 +477,10 @@ function endGame() {
     let hi = 0; try { hi = +localStorage.getItem(BKEY) || 0; } catch (e) { /* 저장 불가 */ }
     if (G.score > hi) { try { localStorage.setItem(BKEY, G.score); } catch (e) { /* 저장 불가 */ } $('r-high').textContent = G.score > 0 ? '최고 기록 달성!' : ''; }
     else $('r-high').textContent = `최고 기록 ${hi}점`;
+    // 랭크: 1분당 점수로 매김
+    const per = G.score / Math.max(0.5, timeLimit() / 60);
+    const rk = per >= 250 ? 'S' : per >= 150 ? 'A' : per >= 70 ? 'B' : 'C';
+    $('r-rank').className = 'rank r-' + rk.toLowerCase(); $('r-rank').querySelector('b').textContent = rk;
     document.body.classList.remove('playing');
     G.mode = 'menu';
     UI.show('scr-result');
@@ -520,7 +524,7 @@ function forceInterest() {
 function spook(f, text) {
   f.st = 'flee'; f.timer = 2.2; f.cool = 8; f.fleeA = Math.atan2(f.Y - G.bob.Y, f.X - G.bob.X);
   G.interested = null; G.waitT = 0; G.bob.under = false;
-  banner(text, 1300); sfx.escape(); addRipple(f.X, f.Y, 0.35);
+  banner('MISS', 1300, 'miss', text); sfx.escape(); addRipple(f.X, f.Y, 0.35);
 }
 function hook(f, boot) {
   const E = entry();
@@ -530,7 +534,7 @@ function hook(f, boot) {
   if (!boot) { f.st = 'hooked'; G.interested = null; }
   G.bob.show = false;
   setState('fight');
-  banner(boot ? '뭔가 걸렸다' : '걸렸다!', 1100);
+  banner('HIT!', 1100, 'hit', boot ? '뭔가 걸렸다?' : '걸렸다!');
   sfx.splash(0.6); addRipple(G.bob.X, G.bob.Y, 0.9); splash(G.bob.X, G.bob.Y, 12, 0.6);
   rumble(0.9, 0.9, 260);
 }
@@ -539,7 +543,7 @@ function escapeFish() {
   if (F.boot) { G.boots.push({ X: f.X, Y: f.Y, a: f.a, len: f.len }); }
   else { f.st = 'flee'; f.timer = 2.5; f.cool = 12; f.fleeA = F.th; }
   G.fight = null; setState('lost');
-  banner('놓쳤다...', 1300); sfx.escape(); rumble(1, 0.3, 300);
+  banner('MISS', 1300, 'miss', '놓쳤다...'); sfx.escape(); rumble(1, 0.3, 300);
   addRipple(f.X, f.Y, 0.6);
 }
 function liftFish() {
@@ -577,7 +581,7 @@ function update(dt) {
   B.dip = Math.max(0, B.dip - dt * 3);
   switch (G.state) {
     case 'intro':
-      if (G.stateT > 0.9) { setState('ready'); banner('시작', 900); }
+      if (G.stateT > 0.9) { setState('ready'); banner('START!', 900, 'start', '시작'); }
       break;
     case 'ready':
       if (inp.edgeX && inp.rate < 5) {
@@ -989,6 +993,8 @@ function drawRays() {
 }
 let frameAcc = 0, frameN = 0;
 function render(dt) {
+  // 해상도 바꾸기는 그리기 직전에 (바꾼 프레임이 검게 비지 않게)
+  if (G.resizeGL) { G.resizeGL = false; R.resize(W, H, glScale()); }
   drawShadows();
   R.render(G.t, W / H, shc, G.ripples, G.mode === 'menu' ? 0.12 : G.paused ? 0.35 : 0);
   fx.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -1012,7 +1018,7 @@ function render(dt) {
   // 느리면 물 해상도를 낮춤
   frameAcc += dt; frameN++;
   if (frameN >= 90) {
-    if (frameAcc / frameN > 1 / 38 && quality > 0.5) { quality = Math.max(0.5, quality - 0.15); R.resize(W, H, glScale()); }
+    if (frameAcc / frameN > 1 / 38 && quality > 0.5) { quality = Math.max(0.5, quality - 0.15); G.resizeGL = true; }
     frameAcc = 0; frameN = 0;
   }
 }
@@ -1034,7 +1040,7 @@ function drawParade(dt) {
   g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, parade.c.width, parade.c.height);
   g.setTransform(d, 0, 0, d, 0, 0);
   if (!parade.list.length) {
-    g.fillStyle = 'rgba(242,245,240,.75)'; g.font = '500 17px "Noto Sans KR", sans-serif'; g.textAlign = 'center';
+    g.fillStyle = 'rgba(242,245,240,.75)'; g.font = '17px "Jua", sans-serif'; g.textAlign = 'center';
     g.fillText('잡은 물고기가 없어요', w / 2, h / 2 + 6); return;
   }
   const speed = Math.max(120, w / 5.5), n = parade.list.length;
@@ -1053,9 +1059,10 @@ function drawParade(dt) {
     FG.drawRealFish(g, it.sp, len, tt * 1.3, 0.06);
     g.restore();
     g.save(); g.globalAlpha = fade; g.textAlign = 'center';
-    g.fillStyle = '#f2f5f0'; g.font = '700 13px "Noto Sans KR", sans-serif';
+    g.fillStyle = '#f2f5f0'; g.font = '14px "Jua", sans-serif';
+    g.strokeStyle = '#0b2340'; g.lineWidth = 4; g.lineJoin = 'round'; g.strokeText(c.name, x, h - 26);
     g.fillText(c.name, x, h - 26);
-    g.fillStyle = 'rgba(242,245,240,.75)'; g.font = '500 11px "Noto Sans KR", sans-serif';
+    g.fillStyle = 'rgba(242,245,240,.75)'; g.font = '12px "Jua", sans-serif';
     g.fillText(`${c.cm.toFixed(1)} cm · ${fmtW(c.kg)}`, x, h - 9);
     g.restore();
   }
@@ -1064,12 +1071,20 @@ function drawParade(dt) {
 // ---------- 잡은 물고기 정보창 ----------
 const card = { el: $('card'), c: $('cardc'), on: false, vis: 0, f: null, t: 0 };
 card.ctx = card.c.getContext('2d');
+// 희귀도 별 (점수가 높은 물고기일수록 많음)
+const starsOf = sp => sp.pts >= 300 ? 5 : sp.pts >= 150 ? 4 : sp.pts >= 80 ? 3 : sp.pts >= 30 ? 2 : 1;
 function showCard(f, pts, boot) {
   card.f = f; card.t = 0; card.on = true; card.vis = 4;
   $('c-name').textContent = f.sp.name;
   $('c-w').textContent = fmtW(f.kg);
   $('c-l').textContent = `${f.cm.toFixed(1)} cm`;
-  $('c-pts').textContent = boot ? '쓸모없는 부츠... 0점' : (f.sp.rare ? `귀한 물고기!  +${pts}점` : `+${pts}점`);
+  $('c-pts').textContent = boot ? '쓸모없는 부츠... 0점' : `+${pts}점`;
+  const n = boot ? 0 : starsOf(f.sp);
+  $('c-stars').innerHTML = boot ? '' : [0, 1, 2, 3, 4].map(i => `<i class="${i < n ? '' : 'off'}">★</i>`).join('');
+  card.el.querySelector('.ribbon').textContent = boot ? '...?' : f.sp.rare ? 'RARE!' : 'GET!';
+  card.el.classList.toggle('isbig', !boot && f.sizeN > 0.8);
+  card.el.classList.toggle('rare', !boot && !!f.sp.rare);
+  card.el.classList.toggle('boot', !!boot);
   const r = card.c.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1);
   card.c.width = Math.round((r.width || 390) * d); card.c.height = Math.round((r.height || 190) * d); card.d = d;
   card.el.classList.add('show');
@@ -1091,6 +1106,7 @@ function drawCardFish() {
 
 // ---------- HUD ----------
 const hud = { score: $('h-score'), count: $('h-count'), time: $('h-time'), timer: $('hud-timer'), slots: [...document.querySelectorAll('#h-slots i')],
+  ring: document.querySelector('#hud-timer .rf'), spin: document.querySelector('#reel .spin'), spinA: 0, spinT: 0,
   reel: $('reel'), fill: document.querySelector('#reel .fill'), mark: document.querySelector('#reel .mark'), rv: $('reel-val'), need: $('reel-need'), hint: $('hint') };
 const last = {};
 const setT = (el, key, v) => { if (last[key] !== v) { last[key] = v; el.textContent = v; } };
@@ -1118,6 +1134,7 @@ function updateHud(force) {
   setT(hud.count, 'count', `${G.catches.filter(c => !c.boot).length}마리`);
   setT(hud.time, 'time', fmtTime(G.timeLeft));
   hud.timer.classList.toggle('warn', G.timeLeft <= 10 && G.mode === 'play');
+  setT({ set textContent(v) { hud.ring.style.strokeDashoffset = v; } }, 'ring', String(Math.round(100 - 100 * clamp(G.timeLeft / timeLimit(), 0, 1))));
   hud.slots.forEach((el, i) => el.classList.toggle('on', i === G.slot));
   const h = hintText();
   setT(hud.hint, 'hint', h);
@@ -1130,12 +1147,17 @@ function updateHud(force) {
     hud.fill.classList.toggle('low', rps < req);
     hud.mark.style.left = `${Math.min(1, req / MAX) * 100}%`;
     setT(hud.rv, 'rv', `${rps.toFixed(1)} 바퀴/초`);
-    setT(hud.need, 'need', `흰 선보다 빠르게 돌리세요 (${req.toFixed(1)} 바퀴/초 이상)`);
+    const now = performance.now(); hud.spinA += rps * 360 * Math.min(0.1, (now - hud.spinT) / 1000); hud.spinT = now;
+    hud.spin.style.transform = `rotate(${hud.spinA % 360}deg)`;
+    setT(hud.need, 'need', `노란 선보다 빠르게 돌리세요 (${req.toFixed(1)} 바퀴/초 이상)`);
   }
 }
 let bannerTO = 0;
-function banner(text, ms) {
-  const b = $('banner'); b.textContent = text; b.classList.add('show');
+// kind: hit / miss / start / end, sub: 아래 작은 글
+function banner(text, ms, kind, sub) {
+  const b = $('banner');
+  b.querySelector('.bt').textContent = text; b.querySelector('.bs').textContent = sub || '';
+  b.className = ''; void b.offsetWidth; b.className = 'show' + (kind ? ' k-' + kind : '');
   clearTimeout(bannerTO); bannerTO = setTimeout(() => b.classList.remove('show'), ms);
 }
 
@@ -1247,35 +1269,12 @@ function layout() {
   W = innerWidth; H = innerHeight; DPR = Math.min(2, devicePixelRatio || 1); K = clamp(H / 800, 0.6, 1.6);
   fxc.width = Math.round(W * DPR); fxc.height = Math.round(H * DPR);
   shc.width = 1400; shc.height = Math.round(1400 / A);
+  // 구운 장면보다 화면이 더 넓으면 살짝 확대해서 맞춤
+  CAM.fn = CAM.fn0 * Math.max(1, (W / H) / FG.BAKE.aspect);
   R.resize(W, H, glScale());
-  if (!texReady) {
-    FG.genTerrain(A);
-    depthTex = FG.genDepthTex(512, Math.round(512 / A));
-    texReady = true;
-  }
-  const camR = { pos: [CAM.X, CAM.Y, CAM.Z], fw: CAM.fw, up: CAM.up, fn: CAM.fn, ww: A };
-  R.setCamera(camR);
-  const bh = W * DPR > 1000 ? 1024 : 768;
-  let zr = null;
-  if (R.ok) {
-    // 진짜 3D 장면 (자갈 한 알 한 알, 바위, 숲, 나무, 그림자)을 GPU로 한 번 굽는다
-    if (!overTex) overTex = FG.genBed(bh * 2, bh, 2);
-    if (!rockHT) rockHT = FG.genRockHeightTex(2048, 1024);
-    R.setTextures(overTex, depthTex);
-    zr = R.bakeScene(R.canvas.width, R.canvas.height, W / H, rockHT, Math.round(W), Math.round(H));
-  }
-  if (zr) rockL = { zbuf: zr.zbuf, w: zr.w, h: zr.h, k: zr.w / W };
-  else {
-    // WebGL이 안 되면 그림으로
-    if (!bedTex) bedTex = FG.genBed(bh * 2, bh, false);
-    R.setTextures(bedTex, depthTex);
-    const edge = project(A / 2, 0, 0).y, bH = Math.min(H, edge + 0.06 * H), bW = Math.min(1280, Math.round(W)), f = bW / W;
-    R.setCamera(Object.assign(camR, { wallY: -0.03, backH: bH / H }));
-    R.setBack(FG.genBackdrop(bW, Math.max(2, Math.round(bH * f)), edge * f));
-    const rk = clamp(DPR, 1, 1.5), rl = FG.genRockLayers(Math.round(W * rk), Math.round(H * rk), camR);
-    rockL = { zbuf: rl.zbuf, w: rl.w, h: rl.h, k: rl.w / W };
-    R.setRocks(rl.rock, rl.refl);
-  }
+  R.setCamera({ pos: [CAM.X, CAM.Y, CAM.Z], fw: CAM.fw, up: CAM.up, fn: CAM.fn, ww: A });
+  const cr = R.crop(W / H);
+  rockL = Object.assign({ cx: cr[0], cy: cr[1] }, R.zbuf);
   if (R.invalidate2d) R.invalidate2d();
   initWorld();
   G.rodX = SLOTS[G.slot];
@@ -1283,7 +1282,7 @@ function layout() {
     G.fight = null; G.lift = null; G.bob.show = false; hideCard(true); setState('ready');
   }
 }
-let resizeTO = 0, lastSize = '', texReady = false, bedTex = null, depthTex = null, overTex = null, rockHT = null;
+let resizeTO = 0, lastSize = '';
 addEventListener('resize', () => {
   clearTimeout(resizeTO);
   resizeTO = setTimeout(() => { const s = `${innerWidth}x${innerHeight}`; if (s !== lastSize) { lastSize = s; layout(); } }, 300);
@@ -1294,13 +1293,24 @@ function frame(now) {
   requestAnimationFrame(frame);
   try { update(dt); render(dt); } catch (e) { console.error(e); }
 }
-requestAnimationFrame(() => setTimeout(() => {
+// 시작: 지형을 만들고 구운 장면 그림을 푼 뒤 화면을 띄움
+const loadBar = $('load-fill');
+const setLoad = v => { if (loadBar) loadBar.style.width = Math.round(v * 100) + '%'; };
+const nap = () => new Promise(r => setTimeout(r, 16));
+(async () => {
+  await nap();
+  FG.genTerrain(A);
+  setLoad(0.25); await nap();
+  R.setTextures(FG.genDepthTex(512, Math.round(512 / A)));
+  setLoad(0.4); await nap();
+  try { await R.loadBake(FG.BAKE, f => setLoad(0.4 + f * 0.55)); } catch (e) { console.error(e); }
   lastSize = `${innerWidth}x${innerHeight}`;
   layout();
+  setLoad(1); await nap();
   UI.show('scr-main');
   $('loading').classList.add('done');
   lastT = performance.now();
   requestAnimationFrame(frame);
-}, 30));
+})();
 window.__fishing = { G, inp, S, UI };
 })();
