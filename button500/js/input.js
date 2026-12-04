@@ -6,7 +6,7 @@ export class Input {
     this.stick = { x: 0, y: 0 };
     this.queue = [];
     this.runHeld = false;
-    this.lookD = { dx: 0, dy: 0 }; this.zoom = 0;
+    this.lookD = { dx: 0, dy: 0 };
 
     // 조이스틱
     const base = document.getElementById('stick'), knob = document.getElementById('knob');
@@ -34,16 +34,20 @@ export class Input {
       b.addEventListener('pointerup', up); b.addEventListener('pointerleave', up); b.addEventListener('pointercancel', up);
     }
 
-    // 시점 드래그
+    // 시점: 터치는 드래그, 마우스는 클릭하면 포인터 고정(FPS 방식). 고정이 안 되면 드래그로 동작
     const looks = new Map();
-    canvas.addEventListener('pointerdown', e => { looks.set(e.pointerId, { x: e.clientX, y: e.clientY }); canvas.setPointerCapture(e.pointerId); });
+    const locked = () => document.pointerLockElement === canvas;
+    canvas.addEventListener('pointerdown', e => {
+      if (e.pointerType === 'mouse' && this.enabled && !locked()) canvas.requestPointerLock?.()?.catch?.(() => {});
+      looks.set(e.pointerId, { x: e.clientX, y: e.clientY }); canvas.setPointerCapture(e.pointerId);
+    });
     canvas.addEventListener('pointermove', e => {
+      if (locked()) { this.lookD.dx += e.movementX; this.lookD.dy += e.movementY; return; }
       const p = looks.get(e.pointerId); if (!p) return;
       this.lookD.dx += e.clientX - p.x; this.lookD.dy += e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
     });
     const endLook = e => looks.delete(e.pointerId);
     canvas.addEventListener('pointerup', endLook); canvas.addEventListener('pointercancel', endLook);
-    canvas.addEventListener('wheel', e => { this.zoom += e.deltaY * 0.004; e.preventDefault(); }, { passive: false });
 
     // 키보드
     const KEY_ACT = { Space: 'jump', KeyC: 'slide', ControlLeft: 'slide', KeyZ: 'prone', KeyX: 'lie', KeyR: 'run' };
@@ -70,5 +74,4 @@ export class Input {
   }
   consume() { const q = this.queue; this.queue = []; return this.enabled ? q : []; }
   takeLook() { const d = this.lookD; this.lookD = { dx: 0, dy: 0 }; return this.enabled ? d : { dx: 0, dy: 0 }; }
-  takeZoom() { const z = this.zoom; this.zoom = 0; return this.enabled ? z : 0; }
 }

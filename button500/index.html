@@ -4,61 +4,70 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>5억년 버튼</title>
-<link rel="stylesheet" href="./style.css?v=1">
-<script type="importmap">{ "imports": { "three": "../vendor/three/three.module.min.js" } }</script>
+<link rel="stylesheet" href="./style.css?v=2">
+<script type="importmap">{ "imports": { "three": "../vendor/three/three.module.min.js", "three/addons/": "../vendor/three/addons/" } }</script>
 </head>
 <body>
+<!-- 그림 아이콘 모음 -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-play" viewBox="0 0 48 48"><path d="M15 9.5 L39 24 L15 38.5 Z" fill="currentColor" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 48 48"><g fill="currentColor">
+      <rect x="20.5" y="3.5" width="7" height="9" rx="1.6"/><rect x="20.5" y="3.5" width="7" height="9" rx="1.6" transform="rotate(45 24 24)"/>
+      <rect x="20.5" y="3.5" width="7" height="9" rx="1.6" transform="rotate(90 24 24)"/><rect x="20.5" y="3.5" width="7" height="9" rx="1.6" transform="rotate(135 24 24)"/>
+      <rect x="20.5" y="3.5" width="7" height="9" rx="1.6" transform="rotate(180 24 24)"/><rect x="20.5" y="3.5" width="7" height="9" rx="1.6" transform="rotate(225 24 24)"/>
+      <rect x="20.5" y="3.5" width="7" height="9" rx="1.6" transform="rotate(270 24 24)"/><rect x="20.5" y="3.5" width="7" height="9" rx="1.6" transform="rotate(315 24 24)"/></g>
+      <circle cx="24" cy="24" r="11.5" fill="none" stroke="currentColor" stroke-width="6.5"/></symbol>
+    <symbol id="i-skip" viewBox="0 0 48 48"><path d="M8 11 L23 24 L8 37 Z M25 11 L40 24 L25 37 Z" fill="currentColor" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/></symbol>
+    <symbol id="i-next" viewBox="0 0 48 48"><path d="M13 17 L35 17 L24 32 Z" fill="currentColor" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></symbol>
+    <symbol id="i-home" viewBox="0 0 48 48"><path d="M7 23 L24 8 L41 23 M12 19 V40 H36 V19 M20 40 V29 H28 V40" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-jump" viewBox="0 0 48 48"><circle cx="24" cy="7.5" r="4.4" fill="currentColor"/>
+      <path d="M24 14 V25.5 M24 16.5 L15.5 9.5 M24 16.5 L32.5 9.5 M24 25.5 L17.5 29.5 L20 35.5 M24 25.5 L30.5 29.5 L28 35.5" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M13 43.5 H35" stroke="currentColor" stroke-width="3" stroke-linecap="round" opacity=".55"/></symbol>
+    <symbol id="i-run" viewBox="0 0 48 48"><circle cx="31.5" cy="7.5" r="4.4" fill="currentColor"/>
+      <path d="M29.5 14 L23.5 26 M28.5 16.5 L35.5 20.5 L39.5 15.5 M28.5 16.5 L20.5 18 L17 13 M23.5 26 L31 30.5 L29 39 M23.5 26 L17 32.5 L9.5 31.5" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M3.5 19 H10 M2.5 25 H8.5" stroke="currentColor" stroke-width="3" stroke-linecap="round" opacity=".55"/></symbol>
+    <symbol id="i-slide" viewBox="0 0 48 48"><circle cx="13" cy="19.5" r="4.4" fill="currentColor"/>
+      <path d="M15.5 25 L24.5 33.5 L41 38 M24.5 33.5 L22 39.5 L15 40 M17 26.5 L22.5 18.5 M17 27 L11 33 L10.5 39" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M4 43.5 H44 M30 28 H37 M33 23 H39" stroke="currentColor" stroke-width="3" stroke-linecap="round" opacity=".55"/></symbol>
+    <symbol id="i-prone" viewBox="0 0 48 48"><circle cx="37" cy="28.5" r="4.4" fill="currentColor"/>
+      <path d="M32 33 L17 35.5 L4.5 37 M17 35.5 L6 33 M31 33.5 L36 38 L43.5 38" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M3 42.5 H45" stroke="currentColor" stroke-width="3" stroke-linecap="round" opacity=".55"/></symbol>
+    <symbol id="i-lie" viewBox="0 0 48 48"><circle cx="8.5" cy="31.5" r="4.4" fill="currentColor"/>
+      <path d="M14 35 H28.5 L34.5 26.5 L40.5 36 M28.5 35 L44.5 36.5 M15 35 L12.5 26.5 L7.5 25.5" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M3 41 H45" stroke="currentColor" stroke-width="3" stroke-linecap="round" opacity=".55"/></symbol>
+  </defs>
+</svg>
+
 <canvas id="gl"></canvas>
 
-<!-- 메인 화면 -->
+<!-- 메인 화면 (버튼은 3D로 뒤에 그려짐) -->
 <section id="menu">
   <div class="menu-inner">
-    <svg class="btn-art" viewBox="0 0 320 280" role="img" aria-label="5억년 버튼">
-      <defs>
-        <radialGradient id="gGlow"><stop offset="0" stop-color="#ff2a3a" stop-opacity=".55"/><stop offset="1" stop-color="#ff2a3a" stop-opacity="0"/></radialGradient>
-        <radialGradient id="gDome" cx="38%" cy="28%" r="78%">
-          <stop offset="0" stop-color="#ff9a9a"/><stop offset=".22" stop-color="#ff2b2b"/><stop offset=".7" stop-color="#c2000f"/><stop offset="1" stop-color="#560006"/>
-        </radialGradient>
-        <linearGradient id="gMetal" x1="0" x2="1">
-          <stop offset="0" stop-color="#23262e"/><stop offset=".42" stop-color="#9097a5"/><stop offset=".55" stop-color="#d3d8e2"/><stop offset="1" stop-color="#1d2027"/>
-        </linearGradient>
-        <linearGradient id="gTop" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#666b78"/><stop offset="1" stop-color="#262932"/></linearGradient>
-        <linearGradient id="gGold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3d27a"/><stop offset="1" stop-color="#a87b22"/></linearGradient>
-      </defs>
-      <ellipse class="glow" cx="160" cy="140" rx="160" ry="130" fill="url(#gGlow)"/>
-      <ellipse cx="160" cy="246" rx="132" ry="16" fill="#000" opacity=".55"/>
-      <path d="M40 180 L40 228 A120 24 0 0 0 280 228 L280 180 Z" fill="url(#gMetal)"/>
-      <ellipse cx="160" cy="180" rx="120" ry="24" fill="url(#gTop)"/>
-      <ellipse cx="160" cy="172" rx="94" ry="20" fill="#121318"/>
-      <path class="dome" d="M74 168 A86 80 0 0 1 246 168 A86 17 0 0 1 74 168 Z" fill="url(#gDome)"/>
-      <ellipse cx="126" cy="116" rx="26" ry="13" fill="#fff" opacity=".55" transform="rotate(-28 126 116)"/>
-      <rect x="126" y="198" width="68" height="22" rx="3" fill="url(#gGold)"/>
-      <text x="160" y="214" text-anchor="middle" font-size="14" font-weight="900" fill="#3b2a05">5억년</text>
-    </svg>
     <h1 class="title">5억년 버튼</h1>
-    <button id="playBtn" class="menu-btn play">▶ 플레이</button>
-    <button id="settingsBtn" class="menu-btn">⚙ 설정</button>
+    <button id="playBtn" class="menu-btn play"><svg class="ic"><use href="#i-play"/></svg>플레이</button>
+    <button id="settingsBtn" class="menu-btn"><svg class="ic"><use href="#i-gear"/></svg>설정</button>
   </div>
 </section>
 
 <!-- 컷신 -->
-<div id="dialog" class="hidden"><div class="name"></div><div class="text"></div><div class="next">▼</div></div>
-<button id="skipBtn" class="hidden">건너뛰기 ▶▶</button>
+<div id="dialog" class="hidden"><div class="name"></div><div class="text"></div><svg class="next"><use href="#i-next"/></svg></div>
+<button id="skipBtn" class="hidden">건너뛰기<svg class="ic"><use href="#i-skip"/></svg></button>
 
 <!-- 게임 HUD -->
 <div id="hud" class="hidden">
   <div id="clock"><div class="label">남은 시간</div><div id="clockValue"></div><div id="clockSub"></div></div>
-  <button id="pauseBtn" aria-label="설정">⚙</button>
-  <div id="hint">조이스틱(WASD)으로 이동 · 화면을 드래그해서 시점 회전</div>
+  <button id="pauseBtn" aria-label="설정"><svg class="ic"><use href="#i-gear"/></svg></button>
+  <div id="hint">조이스틱(WASD)으로 이동 · 화면을 드래그(마우스는 클릭)해서 둘러보기</div>
   <div id="stick"><div id="knob"></div></div>
   <div id="actions">
     <div class="col">
-      <button data-act="prone" class="pill">엎드리기</button>
-      <button data-act="run" class="pill">달리기</button>
-      <button data-act="lie" class="pill">눕기</button>
-      <button data-act="slide" class="round slide">슬라이드</button>
+      <button data-act="prone" class="small"><svg class="ic"><use href="#i-prone"/></svg><span>엎드리기</span></button>
+      <button data-act="run" class="small"><svg class="ic"><use href="#i-run"/></svg><span>달리기</span></button>
+      <button data-act="lie" class="small"><svg class="ic"><use href="#i-lie"/></svg><span>눕기</span></button>
+      <button data-act="slide" class="slide"><svg class="ic"><use href="#i-slide"/></svg><span>슬라이드</span></button>
     </div>
-    <button data-act="jump" class="round jump">점프</button>
+    <button data-act="jump" class="jump"><svg class="ic"><use href="#i-jump"/></svg><span>점프</span></button>
   </div>
 </div>
 
@@ -66,21 +75,22 @@
 <div id="settings" class="hidden">
   <div class="panel">
     <h2>설정</h2>
+    <div class="qrow"><span>그래픽 품질</span><div class="seg"><button data-q="low">낮음</button><button data-q="medium">보통</button><button data-q="high">높음</button></div></div>
     <label>음량<input id="sVol" type="range" min="0" max="1" step="0.05"></label>
-    <label>카메라 감도<input id="sSens" type="range" min="0.3" max="2.5" step="0.1"></label>
+    <label>시점 감도<input id="sSens" type="range" min="0.3" max="2.5" step="0.1"></label>
     <label>컨트롤러 크기<input id="sCtrl" type="range" min="0.7" max="1.4" step="0.05"></label>
     <label>대사 속도<input id="sText" type="range" min="0.5" max="2.5" step="0.1"></label>
     <label class="chk"><input id="sShadow" type="checkbox"> 그림자</label>
-    <p class="keys">키보드: WASD 이동 · Space 점프 · C 슬라이드 · Z 엎드리기 · Shift/R 달리기 · X 눕기 · Esc 설정</p>
+    <p class="keys">키보드: WASD 이동 · 마우스 둘러보기 · Space 점프 · C 슬라이드 · Z 엎드리기 · Shift/R 달리기 · X 눕기 · Esc 설정</p>
     <div class="row">
       <button id="sReset">초기화</button>
-      <button id="sHome" class="hidden">메인 화면으로</button>
+      <button id="sHome" class="hidden"><svg class="ic"><use href="#i-home"/></svg>메인 화면으로</button>
       <button id="sClose" class="primary">닫기</button>
     </div>
   </div>
 </div>
 
 <div id="fade"></div>
-<script type="module" src="./js/main.js?v=1"></script>
+<script type="module" src="./js/main.js?v=2"></script>
 </body>
 </html>
