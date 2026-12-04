@@ -192,7 +192,8 @@ export class MapView {
         arcs = cs.filter(c => c[1] < dm + 1.2).map(c => c[0]); sea = true;
       }
       if (!arcs.length) continue;
-      out.push({ p, s, v, arcs, sea, w: 2 * v * this.reachOf(p, arcs) });
+      const [r, fx, fy] = this.reachOf(p, arcs);
+      out.push({ p, s, v, arcs, sea, w: 2 * v * r, fx, fy });
     }
     return out;
   }
@@ -200,12 +201,18 @@ export class MapView {
     const key = p.id + ':' + arcs.map(a => a.id).join(',');
     let m = this.reach.get(key);
     if (m !== undefined) return m;
-    m = 0;
     const pts = arcs.map(a => a.lod[2]);
-    const test = (x, y) => { let d = 1e18; for (const q of pts) for (let j = 0; j < q.length; j += 2) d = Math.min(d, (x - q[j]) ** 2 + (y - q[j + 1]) ** 2); m = Math.max(m, d); };
-    for (const r of p.poly) for (let i = 0; i < r.length; i += 2) test(r[i], r[i + 1]);
-    test(p.x, p.y);
-    m = Math.sqrt(m) * 1.04 + 0.02;
+    let best = 0, fx = p.x, fy = p.y, bi = 0, bc = -1; // also find a point well inside that the front reaches last
+    const dist = (x, y) => { let d = 1e18; for (const q of pts) for (let j = 0; j < q.length; j += 2) d = Math.min(d, (x - q[j]) ** 2 + (y - q[j + 1]) ** 2); return d; };
+    for (const r of p.poly) for (let i = 0; i < r.length; i += 2) best = Math.max(best, dist(r[i], r[i + 1]));
+    const b = p.bbox;
+    for (let i = 1; i < 12; i++) for (let j = 1; j < 12; j++) {
+      const x = b[0] + (b[2] - b[0]) * i / 12, y = b[1] + (b[3] - b[1]) * j / 12;
+      if (this.W.provAt(x, y) !== p) continue;
+      const d = dist(x, y); best = Math.max(best, d);
+      if (d > bc) { bc = d; fx = x; fy = y; }
+    }
+    m = [Math.sqrt(best) * 1.04 + 0.02, fx, fy];
     if (this.reach.size > 4000) this.reach.clear();
     this.reach.set(key, m); return m;
   }
@@ -269,6 +276,7 @@ export class MapView {
     const alpha = this.mode === 'menu' ? 0.4 : 0.66 - 0.24 * smooth(4, 40, z);
     const T = [dpr * z, 0, 0, dpr * z, dpr * (this.w / 2 - this.cx * z), dpr * (this.h / 2 - this.cy * z)];
     const S = this.sieges(L, k), pg = this.polG;
+    this.S = new Map(S.map(g => [g.p.id, g]));
     pg.setTransform(1, 0, 0, 1, 0, 0); pg.clearRect(0, 0, this.pol.width, this.pol.height); pg.setTransform(...T);
     for (const [c, P] of L.own) { pg.fillStyle = W.countries[c].color; pg.fill(P, 'evenodd'); }
     pg.lineCap = pg.lineJoin = 'round';
@@ -364,9 +372,9 @@ export class MapView {
     ctx.globalAlpha = 1; ctx.letterSpacing = '0px';
   }
   drawTokens(z, now, dt, view) {
-    const { ctx, W } = this, G = this.G, me = G.player;
-    const fw = clamp(8 + z * 0.75, 13, 34), fh = fw * 0.7, detail = z > 11;
-    // routes for armies sent abroad
+    const { ctx, W } = this, G = this.G, me = G.player, own = this.owner;
+    const fw = clamp(8 + z * 0.7, 14, 40), fh = fw * 0.72;
+    // dashed routes for armies sent to help another country
     ctx.setLineDash([6, 6]); ctx.lineDashOffset = -now * 18; ctx.lineWidth = 1.6;
     for (const t of G.tokens) {
       if ((t.nat === t.side && t.nat !== me && t.side !== me) || (t.st !== 'move' && t.st !== 'return')) continue;
@@ -382,17 +390,33 @@ export class MapView {
       if (z > 9) return true;
       return t.nat === me || t.side === me || t.nat !== t.side || G.enemies(t.side).length > 0;
     });
-    // merge same-flag armies standing together, then push overlapping cards apart
+    // a flag may only be shown on land of its own side (or at sea), never on enemy land
+    const friendly = (t, sx, sy) => {
+      const [wx, wy] = this.toWorld(sx, sy);
+      if (!W.isLand(wx, wy)) return true;
+      const p = W.provAt(wx, wy);
+      return !p || !G.war(t.side, own[p.id]);
+    };
+    // merge same flags standing together, then push overlapping flags apart
     const items = [];
     for (const t of list) {
+      if (t._v !== this.ver || Math.abs(t._x - t.x) + Math.abs(t._y - t.y) > 0.12) {
+        const p = W.isLand(t.x, t.y) && W.provAt(t.x, t.y);
+        t._ok = !p || !G.war(t.side, own[p.id]); t._p = p ? p.id : -1; t._v = this.ver; t._x = t.x; t._y = t.y;
+      }
+      if (!t._ok) continue;
       let wx = t.x, wy = t.y;
-      if (t.st === 'fight' && t.E >= 0) { const e = W.provs[t.E], v = this.shown(t.E) * 0.6; wx += (e.x - wx) * v; wy += (e.y - wy) * v; }
+      const g = this.S && this.S.get(t._p);
+      if (g && g.s !== t.side) { // front is pushing into this province: stay out of the part already overrun
+        let d = 1e18;
+        for (const a of g.arcs) { const q = a.lod[2]; for (let j = 0; j < q.length; j += 2) d = Math.min(d, (wx - q[j]) ** 2 + (wy - q[j + 1]) ** 2); }
+        if (Math.sqrt(d) < g.w / 2 + fw * 0.6 / z) { const j = ((t.id * 37) % 7 - 3) * 0.05; wx = g.fx + j; wy = g.fy - j; }
+      }
       const [x, y] = this.toScreen(wx, wy);
-      const m = items.find(o => o.t.nat === t.nat && o.t.side === t.side && Math.abs(o.bx - x) < 4 && Math.abs(o.by - y) < 4);
-      if (m) { m.men += t.men; continue; }
-      items.push({ t, bx: x, by: y, x, y, men: t.men });
+      if (items.some(o => o.t.nat === t.nat && o.t.side === t.side && Math.abs(o.bx - x) < 4 && Math.abs(o.by - y) < 4)) continue;
+      items.push({ t, bx: x, by: y, x, y });
     }
-    const IW = detail ? fw + fh * 0.95 + 8 : fw + 5, IH = detail ? fh + 17 : fh + 5;
+    const IW = fw + 4, IH = fh + 4;
     for (let it = 0; it < 4; it++) for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
       const a = items[i], b = items[j], dx = b.x - a.x, dy = b.y - a.y, ox = IW - Math.abs(dx), oy = IH - Math.abs(dy);
       if (ox <= 0 || oy <= 0) continue;
@@ -400,52 +424,19 @@ export class MapView {
     }
     const k = Math.min(1, dt * 8);
     for (const o of items) {
+      if ((o.x !== o.bx || o.y !== o.by) && !friendly(o.t, o.x, o.y)) { o.x = o.bx; o.y = o.by; }
       const t = o.t; t.ox = (t.ox || 0) + (o.x - o.bx - (t.ox || 0)) * k; t.oy = (t.oy || 0) + (o.y - o.by - (t.oy || 0)) * k;
       o.x = o.bx + t.ox; o.y = o.by + t.oy;
     }
     items.sort((a, b) => a.y - b.y);
     for (const o of items) {
-      const t = o.t, x = o.x, y = o.y, foreign = t.nat !== t.side;
-      const moving = t.st === 'move' || t.st === 'return';
-      if (t.sea) { // transport ship under the flag
-        const dir = Math.sign(t.tx - t.x) || 1, s = fw * 0.9;
-        ctx.save(); ctx.translate(x, y + fh * 0.55); ctx.scale(dir, 1);
-        if (moving) { ctx.strokeStyle = 'rgba(220,240,255,0.55)'; ctx.lineWidth = 1.2; for (let i = 1; i <= 3; i++) { ctx.beginPath(); ctx.moveTo(-s * 0.6 - i * 5, 2 + i * 1.5); ctx.lineTo(-s * 0.6 - i * 5 - 6, 2 + i * 1.5); ctx.stroke(); } }
-        ctx.beginPath(); ctx.moveTo(-s * 0.7, -2); ctx.lineTo(s * 0.75, -2); ctx.lineTo(s * 0.5, s * 0.28); ctx.lineTo(-s * 0.55, s * 0.28); ctx.closePath();
-        ctx.fillStyle = '#3b4552'; ctx.fill(); ctx.strokeStyle = '#11161c'; ctx.lineWidth = 1; ctx.stroke();
-        ctx.fillStyle = '#6b7684'; ctx.fillRect(-s * 0.3, -s * 0.22, s * 0.45, s * 0.2);
-        ctx.restore();
-      }
-      const bx = x - fw / 2, by = y - fh / 2 - (t.sea ? fh * 0.25 : 0);
-      if (detail) {
-        const cw = fw + fh * 0.95 + 6, ch = fh + 15, cx0 = x - cw / 2, cy0 = by - 3;
-        rrect(ctx, cx0, cy0, cw, ch, 4); ctx.fillStyle = 'rgba(12,16,24,0.88)'; ctx.fill();
-        ctx.lineWidth = foreign ? 2 : 1.2; ctx.strokeStyle = foreign ? '#ffd45a' : rgba(W.countries[t.side].rgb, 1); ctx.stroke();
-        drawFlag(ctx, W, t.nat, cx0 + 3, cy0 + 3, fw, fh);
-        soldier(ctx, cx0 + fw + 3 + fh * 0.47, cy0 + 3 + fh * 0.5, fh * 0.95, t.st === 'fight' ? now : 0);
-        ctx.font = `700 10px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#e8eef6';
-        ctx.fillText(fmtShort(o.men), x, cy0 + fh + 9);
-        const pw = Math.min(1, o.men / Math.max(10, G.C[t.nat].base / G.tokenTarget(G.C[t.nat].base)));
-        ctx.fillStyle = 'rgba(255,255,255,0.15)'; ctx.fillRect(cx0 + 3, cy0 + ch - 3, cw - 6, 2);
-        ctx.fillStyle = pw > 0.5 ? '#5bd46a' : pw > 0.25 ? '#e8c440' : '#e5533d'; ctx.fillRect(cx0 + 3, cy0 + ch - 3, (cw - 6) * pw, 2);
-      } else {
-        ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(bx - 1.5, by - 1.5, fw + 3, fh + 3);
-        drawFlag(ctx, W, t.nat, bx, by, fw, fh);
-        ctx.lineWidth = foreign ? 1.8 : 1; ctx.strokeStyle = foreign ? '#ffd45a' : 'rgba(255,255,255,0.7)'; ctx.strokeRect(bx - 0.5, by - 0.5, fw + 1, fh + 1);
-      }
-      if (t.st === 'fight') { // combat sparks
-        const e = W.provs[t.E], [ex, ey] = this.toScreen(e.x, e.y), ang = Math.atan2(ey - y, ex - x);
-        for (let i = 0; i < 2; i++) {
-          const fl = (now * 7 + t.id * 1.7 + i * 3.1) % 1;
-          if (fl < 0.35) {
-            const px = x + Math.cos(ang) * (fw * 0.7 + i * 4), py = y + Math.sin(ang) * (fw * 0.7 + i * 4) + (i - 0.5) * 6;
-            ctx.fillStyle = `rgba(255,${200 - i * 60},80,${1 - fl * 2.5})`; ctx.beginPath(); ctx.arc(px, py, 2.4 - fl * 3, 0, 7); ctx.fill();
-          }
-        }
-        if (z > 5 && Math.random() < dt * 0.9 && this.fx.length < 160) {
-          const u = 0.45 + Math.random() * 0.4;
-          this.fx.push({ x: t.x + (e.x - t.x) * u + (Math.random() - 0.5) * 0.6, y: t.y + (e.y - t.y) * u + (Math.random() - 0.5) * 0.6, t0: now, s: 0.6 + Math.random() * 0.8 });
-        }
+      const t = o.t, bx = o.x - fw / 2, by = o.y - fh / 2, foreign = t.nat !== t.side;
+      ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(bx - 1, by + 1, fw + 3, fh + 3);
+      drawFlag(ctx, W, t.nat, bx, by, fw, fh);
+      ctx.lineWidth = foreign ? 2 : 1; ctx.strokeStyle = foreign ? '#ffd45a' : 'rgba(255,255,255,0.75)'; ctx.strokeRect(bx - 0.5, by - 0.5, fw + 1, fh + 1);
+      if (t.st === 'fight' && z > 5 && Math.random() < dt * 0.9 && this.fx.length < 160) { // shelling on the front ahead
+        const e = W.provs[t.E], u = 0.45 + Math.random() * 0.4;
+        this.fx.push({ x: t.x + (e.x - t.x) * u + (Math.random() - 0.5) * 0.6, y: t.y + (e.y - t.y) * u + (Math.random() - 0.5) * 0.6, t0: now, s: 0.6 + Math.random() * 0.8 });
       }
     }
   }
@@ -472,20 +463,8 @@ function blit(ctx, img, view, W) { // draw only the visible part of a world-size
   if (c <= a || d <= b) return;
   ctx.drawImage(img, a, b, c - a, d - b, a / sx - 180, b / sy + W.Y0, (c - a) / sx, (d - b) / sy);
 }
-function rrect(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
 function star(ctx, x, y, R, r) {
   ctx.beginPath();
   for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? r : R; ctx.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); }
   ctx.closePath();
 }
-function soldier(ctx, x, y, s, t) { // helmeted infantry silhouette with rifle
-  ctx.save(); ctx.translate(x, y); ctx.scale(s / 20, s / 20);
-  ctx.fillStyle = '#c9d3c0'; ctx.strokeStyle = '#c9d3c0'; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.arc(0, -5, 3.2, 0, 7); ctx.fill();
-  ctx.beginPath(); ctx.ellipse(0, -6.8, 5, 3.2, 0, Math.PI, 0); ctx.fill(); ctx.fillRect(-5.8, -7, 11.6, 1.5);
-  ctx.beginPath(); ctx.moveTo(-5, 9); ctx.lineTo(-4.4, 0); ctx.quadraticCurveTo(0, -2.5, 4.4, 0); ctx.lineTo(5, 9); ctx.closePath(); ctx.fill();
-  ctx.lineWidth = 1.6; ctx.strokeStyle = '#7c8a74'; ctx.beginPath(); ctx.moveTo(-6, 6); ctx.lineTo(8, -4); ctx.stroke();
-  if (t && (t * 6) % 1 < 0.3) { ctx.fillStyle = '#ffcf4a'; ctx.beginPath(); ctx.arc(9.5, -5, 2, 0, 7); ctx.fill(); }
-  ctx.restore();
-}
-function fmtShort(k) { return k >= 10 ? (k / 10).toFixed(k >= 100 ? 0 : 1) + '만' : Math.round(k * 1000).toLocaleString('ko-KR'); }

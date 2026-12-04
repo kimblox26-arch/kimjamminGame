@@ -128,15 +128,25 @@ export class Game {
       home.men += t.men; this.tokens.splice(this.tokens.indexOf(t), 1);
     } else { t.side = t.nat; t.st = 'idle'; }
   }
+  // a point inside own province P, on the side facing province E (armies never stand on enemy land)
+  inside(P, E, j = 0) {
+    const { provs } = this.W, p = provs[P], e = provs[E], dx = e.x - p.x, dy = e.y - p.y, L = Math.hypot(dx, dy) || 1;
+    for (let u = 0.34; u > 0.01; u -= 0.03) {
+      const x = p.x + dx * u - dy / L * j, y = p.y + dy * u + dx / L * j, q = this.W.provAt(x, y);
+      if (q && q.id === P) return [x, y];
+    }
+    return [p.x, p.y];
+  }
   station(t, P, E) {
-    const { provs } = this.W, e = provs[E];
+    const { W } = this, e = W.provs[E];
     t.E = E;
     if (P >= 0) {
-      const p = provs[P], dx = e.x - p.x, dy = e.y - p.y, L = Math.hypot(dx, dy) || 1, j = ((t.id * 37) % 7 - 3) * 0.09;
-      t.P = P; t.amph = false; t.tx = p.x + dx * 0.34 - dy / L * j; t.ty = p.y + dy * 0.34 + dx / L * j;
-    } else { // amphibious: hold position offshore toward the token
+      t.P = P; t.amph = false;
+      [t.tx, t.ty] = this.inside(P, E, ((t.id * 37) % 7 - 3) * 0.09);
+    } else { // amphibious: hold position at sea off the target coast
       const dx = t.x - e.x, dy = t.y - e.y, L = Math.hypot(dx, dy) || 1;
-      t.P = -1; t.amph = true; t.tx = e.x + dx / L * 1.3; t.ty = e.y + dy / L * 1.3;
+      let d = 0.3; while (d < 6 && W.isLand(e.x + dx / L * d, e.y + dy / L * d)) d += 0.2;
+      t.P = -1; t.amph = true; t.tx = e.x + dx / L * (d + 0.35); t.ty = e.y + dy / L * (d + 0.35);
     }
     t.st = 'move';
   }
@@ -225,9 +235,14 @@ export class Game {
     this.dirtyOwners.add(old); this.dirtyOwners.add(side); this.version++;
     const w = this.wars.get(this.key(old, side)); if (w) w.last = d;
     for (const t of this.tokens) {
-      if (t.P === E && t.side !== side && t.st !== 'return' && t.st !== 'move') {
+      if (t.P === E && t.side !== side && t.st !== 'return') {
         const back = p.nb.find(q => this.owner[q] === t.side);
-        if (back !== undefined) { t.men *= 0.9; t.P = back; t.E = -1; t.st = 'move'; t.tx = provs[back].x; t.ty = provs[back].y; }
+        if (back !== undefined) { // fall back into own land (right away if caught inside the lost province)
+          const q = this.W.provAt(t.x, t.y);
+          t.men *= 0.9; t.P = back; t.E = -1;
+          [t.tx, t.ty] = this.inside(back, E);
+          if (q && q.id === E) { t.x = t.tx; t.y = t.ty; t.st = 'idle'; } else t.st = 'move';
+        }
         else if (t.nat !== t.side) this.sendHome(t);
         else t.men = 0;
       }
