@@ -50,7 +50,7 @@ export class Input {
     canvas.addEventListener('pointerup', endLook); canvas.addEventListener('pointercancel', endLook);
 
     // 키보드
-    const KEY_ACT = { Space: 'jump', KeyC: 'slide', ControlLeft: 'slide', KeyZ: 'prone', KeyX: 'lie', KeyR: 'run' };
+    const KEY_ACT = { Space: 'jump', KeyC: 'slide', ControlLeft: 'slide', KeyZ: 'prone', KeyX: 'lie', KeyR: 'run', KeyF: 'flash' };
     addEventListener('keydown', e => {
       if (!this.enabled) return;
       if (e.code.startsWith('Shift')) this.runHeld = true;

@@ -43,13 +43,15 @@ button { font-family: inherit; cursor: pointer; }
 #hud { position: fixed; inset: 0; z-index: 5; pointer-events: none; }
 #hud button, #stick { pointer-events: auto; touch-action: none; }
 #clock { position: absolute; top: max(14px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left));
-  padding: 10px 16px 12px; border-radius: 14px; background: rgba(10,14,24,.42); backdrop-filter: blur(4px);
-  font-variant-numeric: tabular-nums; text-shadow: 0 1px 3px rgba(0,0,0,.5); }
-#clock .label { font-size: 12px; opacity: .8; letter-spacing: .1em; }
-#clockValue { font-size: clamp(20px, 3.6vmin, 30px); font-weight: 900; }
-#clockSub { font-size: clamp(13px, 2.2vmin, 17px); opacity: .92; }
-#pauseBtn { position: absolute; top: max(14px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right));
-  display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; font-size: 26px; color: #fff; background: rgba(10,14,24,.42); border: 1px solid rgba(255,255,255,.3); }
+  max-width: calc(100vw - 250px); font-size: 13px; line-height: 1.35; font-weight: 600; letter-spacing: .02em; opacity: .82; font-variant-numeric: tabular-nums; text-shadow: 0 1px 4px rgba(0,0,0,.9); }
+#topR { position: absolute; top: max(10px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); display: flex; align-items: center; gap: 8px; }
+#money { display: flex; align-items: center; gap: 6px; height: 38px; padding: 0 14px 0 9px; border-radius: 999px; font-weight: 800; font-size: 15px;
+  background: rgba(10,14,24,.42); border: 1px solid rgba(255,255,255,.18); font-variant-numeric: tabular-nums; }
+#money .ic, .wallet .ic { font-size: 22px; color: #f5c542; }
+#shopBtn { display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 16px 0 12px; border-radius: 999px; color: #fff; font-size: 15px; font-weight: 800;
+  background: rgba(224,30,53,.75); border: 1px solid rgba(255,255,255,.3); }
+#shopBtn .ic { font-size: 24px; }
+#pauseBtn { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; font-size: 26px; color: #fff; background: rgba(10,14,24,.42); border: 1px solid rgba(255,255,255,.3); }
 #hint { position: absolute; top: max(24%, 120px); left: 50%; transform: translateX(-50%); padding: 8px 18px; border-radius: 999px;
   background: rgba(0,0,0,.35); font-size: 15px; width: max-content; max-width: 88vw; text-align: center; transition: opacity 1.2s; }
 #hint.gone { opacity: 0; }
@@ -76,6 +78,34 @@ button { font-family: inherit; cursor: pointer; }
 #actions .jump { width: calc(104px * var(--u)); height: calc(104px * var(--u)); background: rgba(50,110,230,.5); }
 #actions .jump .ic { font-size: calc(54px * var(--u)); }
 #actions .jump span { font-size: calc(13px * var(--u)); }
+
+/* ---------- 상점 ---------- */
+#shop { position: fixed; inset: 0; z-index: 20; pointer-events: none; transition: background .35s; }
+#shop.open { pointer-events: auto; background: rgba(0,0,0,.35); }
+#shop .sheet { position: absolute; top: 0; right: 0; bottom: 0; width: min(400px, 92vw); display: flex; flex-direction: column;
+  padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 14px 14px; background: rgba(13,15,22,.97);
+  border-left: 1px solid rgba(255,255,255,.12); box-shadow: -20px 0 60px rgba(0,0,0,.6);
+  transform: translateX(105%); transition: transform .38s cubic-bezier(.2,.8,.2,1); }
+#shop.open .sheet { transform: none; }
+#shop .tabs { display: flex; gap: 8px; }
+#shop .tab { flex: 1; height: 46px; border-radius: 12px; border: 1px solid rgba(255,255,255,.14); background: #222636; color: #fff; font-size: 15px; font-weight: 800; }
+#shop .tab.on { background: #e01e35; border-color: #e01e35; }
+#shopClose { width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; font-size: 22px; color: #fff; background: #222636; border: 1px solid rgba(255,255,255,.14); }
+#shop .wallet { display: flex; align-items: center; gap: 6px; margin: 14px 4px 10px; font-size: 15px; }
+#shop .wallet span { opacity: .6; font-size: 13px; }
+#shopList { overflow: auto; flex: 1; }
+#shop .item { display: grid; grid-template-columns: 54px 1fr auto; gap: 12px; align-items: center; padding: 12px; margin-bottom: 10px;
+  border-radius: 14px; background: #1a1d29; border: 1px solid rgba(255,255,255,.06); }
+#shop .pic { width: 54px; height: 54px; border-radius: 12px; display: grid; place-items: center; font-size: 34px; color: #ffd98a;
+  background: radial-gradient(circle at 40% 35%, #34394d, #151824); }
+#shop h3 { margin: 0; font-size: 16px; }
+#shop p { margin: 3px 0 0; font-size: 12.5px; opacity: .65; line-height: 1.35; }
+#shop .buy { min-width: 86px; height: 42px; padding: 0 12px; border-radius: 10px; border: none; background: #e01e35; color: #fff; font-size: 14px; font-weight: 800;
+  font-variant-numeric: tabular-nums; transition: background .2s, filter .2s; }
+#shop .buy.poor { background: #262935; color: rgba(255,255,255,.35); filter: brightness(.75); }
+#shop .buy.owned { background: transparent; border: 1px solid #39c172; color: #39c172; }
+#shop .buy.shake { animation: shake .3s; }
+@keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
 
 /* ---------- 설정 ---------- */
 #settings { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; background: rgba(0,0,0,.55); }

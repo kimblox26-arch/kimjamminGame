@@ -36,6 +36,17 @@
     <symbol id="i-lie" viewBox="0 0 48 48"><circle cx="8.5" cy="31.5" r="4.4" fill="currentColor"/>
       <path d="M14 35 H28.5 L34.5 26.5 L40.5 36 M28.5 35 L44.5 36.5 M15 35 L12.5 26.5 L7.5 25.5" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
       <path d="M3 41 H45" stroke="currentColor" stroke-width="3" stroke-linecap="round" opacity=".55"/></symbol>
+    <symbol id="i-shop" viewBox="0 0 48 48"><path d="M9 16 H39 L37 41 H11 Z M17 21 V13 a7 7 0 0 1 14 0 V21" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-coin" viewBox="0 0 48 48"><circle cx="24" cy="24" r="17" fill="currentColor"/><circle cx="24" cy="24" r="12" fill="none" stroke="#000" stroke-opacity=".25" stroke-width="2.5"/><path d="M17 19 L20.5 31 L24 21 L27.5 31 L31 19 M15.5 25 H32.5" fill="none" stroke="#000" stroke-opacity=".45" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-close" viewBox="0 0 48 48"><path d="M13 13 L35 35 M35 13 L13 35" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-flash" viewBox="0 0 48 48"><path d="M8 30 L22 16 L32 26 L18 40 Z M22 16 L27 11 L37 21 L32 26" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M33 8 L36 4 M39 12 L44 10 M38 6 L42 3" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" opacity=".7"/></symbol>
+    <symbol id="i-lantern" viewBox="0 0 48 48"><path d="M17 13 H31 L33 18 V36 L31 41 H17 L15 36 V18 Z M19 8 a5 5 0 0 1 10 0 M19 18 V36 M29 18 V36" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="24" cy="27" r="3.5" fill="currentColor"/></symbol>
+    <symbol id="i-ball" viewBox="0 0 48 48"><circle cx="24" cy="24" r="17" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M24 15 L32 21 L29 31 H19 L16 21 Z M24 15 V7 M32 21 L40 18 M29 31 L34 38 M19 31 L14 38 M16 21 L8 18" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-radio" viewBox="0 0 48 48"><rect x="6" y="17" width="36" height="24" rx="4" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="17" cy="29" r="6" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M28 25 H36 M28 31 H36 M12 17 L32 6" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-shoe" viewBox="0 0 48 48"><path d="M6 34 V18 L14 18 L18 24 L28 27 L38 29 a5 5 0 0 1 5 5 V36 H6 Z M6 30 H43 M18 24 L16 28 M23 25.5 L21.5 29" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M2 14 H10 M2 22 H6" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></symbol>
+    <symbol id="i-spring" viewBox="0 0 48 48"><path d="M24 4 L16 12 M24 4 L32 12 M24 4 V18 M12 24 H36 L14 30 H34 L14 36 H36 M10 42 H38" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-bulb" viewBox="0 0 48 48"><path d="M17 30 a12 12 0 1 1 14 0 V35 H17 Z M19 40 H29 M21 44 H27 M24 30 V22 M20 22 H28" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-coins" viewBox="0 0 48 48"><ellipse cx="19" cy="14" rx="12" ry="5" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 14 V22 a12 5 0 0 0 24 0 V14 M7 22 V30 a12 5 0 0 0 16 4.7" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M28 30 L40 44 M40 30 L28 44" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   </defs>
 </svg>
 
@@ -56,8 +67,12 @@
 
 <!-- 게임 HUD -->
 <div id="hud" class="hidden">
-  <div id="clock"><div class="label">남은 시간</div><div id="clockValue"></div><div id="clockSub"></div></div>
-  <button id="pauseBtn" aria-label="설정"><svg class="ic"><use href="#i-gear"/></svg></button>
+  <div id="clock"></div>
+  <div id="topR">
+    <div id="money"><svg class="ic"><use href="#i-coin"/></svg><span id="moneyVal">0원</span></div>
+    <button id="shopBtn"><svg class="ic"><use href="#i-shop"/></svg><span>상점</span></button>
+    <button id="pauseBtn" aria-label="설정"><svg class="ic"><use href="#i-gear"/></svg></button>
+  </div>
   <div id="hint">조이스틱(WASD)으로 이동 · 화면을 드래그(마우스는 클릭)해서 둘러보기</div>
   <div id="stick"><div id="knob"></div></div>
   <div id="actions">
@@ -67,7 +82,23 @@
       <button data-act="lie" class="small"><svg class="ic"><use href="#i-lie"/></svg><span>눕기</span></button>
       <button data-act="slide" class="slide"><svg class="ic"><use href="#i-slide"/></svg><span>슬라이드</span></button>
     </div>
-    <button data-act="jump" class="jump"><svg class="ic"><use href="#i-jump"/></svg><span>점프</span></button>
+    <div class="col">
+      <button data-act="flash" id="flashBtn" class="small hidden"><svg class="ic"><use href="#i-flash"/></svg><span>손전등</span></button>
+      <button data-act="jump" class="jump"><svg class="ic"><use href="#i-jump"/></svg><span>점프</span></button>
+    </div>
+  </div>
+</div>
+
+<!-- 상점: 오른쪽에서 밀려 나오는 구매창 -->
+<div id="shop">
+  <div class="sheet">
+    <div class="tabs">
+      <button class="tab on" data-tab="items">아이템</button>
+      <button class="tab" data-tab="ups">업그레이드</button>
+      <button id="shopClose" aria-label="닫기"><svg class="ic"><use href="#i-close"/></svg></button>
+    </div>
+    <div class="wallet"><svg class="ic"><use href="#i-coin"/></svg><b id="shopMoney">0원</b><span>· 1초마다 <b id="rate">1</b>원</span></div>
+    <div id="shopList"></div>
   </div>
 </div>
 
@@ -91,6 +122,6 @@
 </div>
 
 <div id="fade"></div>
-<script type="module" src="./js/main.js?v=2"></script>
+<script type="module" src="./js/main.js?v=3"></script>
 </body>
 </html>
