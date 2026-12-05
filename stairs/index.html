@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>SKY STAIRS — 하늘 계단</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="cv"></canvas>
+
+<div id="hud">
+  <div id="topbar">
+    <div class="pill"><span id="bestLabel">최고</span> <b id="best">0</b></div>
+    <div class="pill">🪙 <b id="coins">0</b></div>
+    <span class="grow"></span>
+    <button id="autoBtn" class="icon" title="자동 매크로 (M)">🤖</button>
+    <button id="setBtn" class="icon" title="설정 (Esc)">⚙️</button>
+  </div>
+  <div id="score">0</div>
+  <div id="gauge"><i id="gaugeFill"></i></div>
+  <div id="autoBadge" class="hidden">🤖 자동 매크로 · <span id="autoSpd">8</span>계단/초</div>
+</div>
+
+<div id="title" class="overlay passive">
+  <h1>SKY<br>STAIRS</h1>
+  <p class="sub">하늘 계단 — 끝없이 올라가기</p>
+  <p class="how"><kbd>←</kbd><kbd>F</kbd> 방향전환 &nbsp;·&nbsp; 오르기 <kbd>→</kbd><kbd>J</kbd></p>
+  <p class="blink">버튼을 눌러 시작</p>
+</div>
+
+<div id="over" class="overlay hidden">
+  <div class="card">
+    <h2>GAME OVER</h2>
+    <div class="big" id="oScore">0</div>
+    <div id="oNew" class="new hidden">NEW BEST!</div>
+    <div class="row"><span id="oBestLabel">최고 기록</span><b id="oBest">0</b></div>
+    <div class="row"><span>이번 판 코인</span><b id="oCoins">0</b></div>
+    <button id="reviveBtn" class="btn gold">📺 광고 보고 이어하기</button>
+    <button id="retryBtn" class="btn">다시하기 <small>(Enter)</small></button>
+    <button id="homeBtn" class="btn ghost">처음으로</button>
+  </div>
+</div>
+
+<div id="ad" class="overlay hidden">
+  <div class="adbox">
+    <div class="adtag">광고</div>
+    <a id="adLink" class="adcontent" target="_blank" rel="noopener"></a>
+    <p class="adhint" id="adHint"></p>
+    <button id="adClose" class="btn" disabled>5</button>
+  </div>
+</div>
+
+<div id="settings" class="overlay hidden">
+  <div class="card">
+    <h2>설정</h2>
+    <label class="tog"><span>🚫 광고 제거<small>배너·전면 광고를 없애고, 광고 없이 바로 이어하기</small></span><input type="checkbox" id="sAdFree"></label>
+    <label class="tog"><span>🤖 자동 매크로<small>다음 계단을 읽고 알아서 버튼을 눌러줘요 (M 키)</small></span><input type="checkbox" id="sAuto"></label>
+    <label class="slider"><span>매크로 속도 <b id="sSpdVal">8</b> 계단/초<small>6 이하면 높이 올라갈수록 시간이 모자라요</small></span><input type="range" id="sSpd" min="2" max="30" step="1"></label>
+    <label class="tog"><span>🔁 자동 재시작<small>매크로를 켠 채 떨어지면 알아서 다시 시작</small></span><input type="checkbox" id="sRestart"></label>
+    <label class="tog"><span>🔊 소리</span><input type="checkbox" id="sSound"></label>
+    <button id="sClose" class="btn">닫기</button>
+  </div>
+</div>
+
+<div id="controls">
+  <button id="turnBtn" class="ctl"><b>↺</b><span>방향전환</span></button>
+  <button id="climbBtn" class="ctl"><b>⬆</b><span>오르기</span></button>
+</div>
+<div id="banner"><span class="adtag">광고</span><a id="bannerLink" target="_blank" rel="noopener"></a></div>
+
+<script src="game.js"></script>
+</body>
+</html>
