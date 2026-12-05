@@ -5,20 +5,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>HAND VR — 손으로 하는 웹 VR</title>
 <meta name="description" content="웹캠이 내 손을 인식해 화면 속 3D 손이 그대로 움직이는 웹 VR">
-<link rel="stylesheet" href="./style.css?v=20261108a">
+<link rel="stylesheet" href="./style.css?v=20261205a">
 <!-- 업데이트하면 v 값을 바꿔서, 브라우저에 남은 옛 파일 대신 새 파일을 받게 한다 -->
 <script type="importmap">
 {
   "imports": {
     "three": "../vendor/three/three.module.min.js",
     "three/addons/": "../vendor/three/addons/",
-    "./js/finger-pose.js": "./js/finger-pose.js?v=20261108a",
-    "./js/hand-rig.js": "./js/hand-rig.js?v=20261108a",
-    "./js/hands.js": "./js/hands.js?v=20261108a",
-    "./js/scan.js": "./js/scan.js?v=20261108a",
-    "./js/skin.js": "./js/skin.js?v=20261108a",
-    "./js/tracking.js": "./js/tracking.js?v=20261108a",
-    "./js/world.js": "./js/world.js?v=20261108a"
+    "./js/finger-pose.js": "./js/finger-pose.js?v=20261205a",
+    "./js/hand-rig.js": "./js/hand-rig.js?v=20261205a",
+    "./js/hands.js": "./js/hands.js?v=20261205a",
+    "./js/scan.js": "./js/scan.js?v=20261205a",
+    "./js/skin.js": "./js/skin.js?v=20261205a",
+    "./js/tracking.js": "./js/tracking.js?v=20261205a",
+    "./js/autoplay.js": "./js/autoplay.js?v=20261205a",
+    "./js/world.js": "./js/world.js?v=20261205a"
   }
 }
 </script>
@@ -66,6 +67,7 @@
     </div>
     <button id="btn-start" class="btn primary"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg><span>카메라 켜고 시작</span></button>
     <button id="btn-land" class="btn"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="10" width="19" height="10" rx="2"/><path d="M5.5 13.5v3"/><path d="M5 6.5a9.5 9.5 0 0 1 13.5-1.2"/><path d="M18.8 2.6v2.9h-2.9"/></svg><span>가로 전체 화면으로 시작 (휴대폰)</span></button>
+    <button id="btn-auto" class="btn"><span>🤖 자동 플레이 (카메라 없이 봇이 손을 움직여요)</span></button>
     <div id="load-msg" class="msg"></div>
     <p class="note">카메라 영상은 이 기기 안에서만 처리되고 어디에도 전송되지 않아요.</p>
   </div>
@@ -110,6 +112,6 @@
   </div>
 </div>
 
-<script type="module" src="./js/main.js?v=20261108a"></script>
+<script type="module" src="./js/main.js?v=20261205a"></script>
 </body>
 </html>

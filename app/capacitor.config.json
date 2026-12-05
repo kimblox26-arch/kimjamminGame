@@ -1,0 +1,6 @@
+{
+  "appId": "com.kimjammin.handvr",
+  "appName": "HAND VR",
+  "webDir": "www",
+  "android": { "allowMixedContent": false }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "handvr-app",
+  "private": true,
+  "description": "HAND VR 안드로이드 앱(APK) 빌드용 — Capacitor",
+  "scripts": {
+    "build:web": "node build-web.mjs",
+    "android:add": "cap add android && node patch-android.mjs",
+    "sync": "npm run build:web && cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.1.0",
+    "@capacitor/core": "^9.1.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.1.0"
+  }
+}

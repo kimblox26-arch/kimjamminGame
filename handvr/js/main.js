@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { createWorld } from './world.js';
 import { Tracker, IS_MOBILE } from './tracking.js';
+import { AutoTracker } from './autoplay.js';
 import { HandState, HandAssigner, BONES, WEBCAM_HFOV, recalibrateDepth } from './hands.js';
 import { loadHandRigs, SKIN_TONES, setSkinTone, setSkinFromCamera } from './hand-rig.js';
 import { HandScanner } from './scan.js';
@@ -55,7 +56,7 @@ const rigsReady = loadHandRigs().then(r => {
 rigsReady.catch(e => { console.error(e); msg('손 3D 모델을 불러오지 못했어요: ' + (e.message || e), true); });
 const scanner = new HandScanner(WEBCAM_HFOV);
 const assigner = new HandAssigner();
-const tracker = new Tracker($('#cam'));
+let tracker = new Tracker($('#cam')); // 자동 플레이면 AutoTracker 로 바뀜
 let playing = false;
 
 // ───────── 화질: 자동(기기 성능에 맞춰 단계 조절) / 고품질 / 보통 ─────────
@@ -150,6 +151,20 @@ const msg = (text, err = false) => { const m = $('#load-msg'); m.textContent = t
 
 $('#btn-start').onclick = () => start();
 $('#btn-land').onclick = () => { goLandscape(); start(); };
+$('#btn-auto').onclick = () => startAuto();
+// 자동 플레이: 카메라·AI 없이 봇이 손을 움직인다 (인터넷 없어도 됨)
+async function startAuto() {
+  msg('손 3D 모델 준비 중…');
+  try { await rigsReady; } catch (e) { msg('손 3D 모델을 불러오지 못했어요: ' + (e.message || e), true); return; }
+  tracker = new AutoTracker();
+  for (const h of Object.values(hands)) h.profile.done = true; // 손 스캔 건너뜀
+  if (settings.tone === 'auto') setSkinTone('medium');
+  playing = true;
+  $('#start').classList.add('hidden');
+  $('#hud').classList.remove('hidden');
+  toast('🤖 자동 플레이 — 봇이 손을 움직여요', 3000);
+}
+if (new URLSearchParams(location.search).has('auto')) startAuto();
 async function start() {
   const btn = $('#btn-start');
   if (btn.disabled) return;
@@ -201,7 +216,7 @@ function onTracking(now) {
   view.tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
   view.tanH = view.tanV * camera.aspect;
   const slot = assigner.assign(res, settings.swap, hands, now, lostMs());
-  const fr = { W: v.videoWidth, H: v.videoHeight, view, now, lostMs: lostMs(), scanner, video: v, stamp: tracker.frame };
+  const fr = { W: v.videoWidth, H: v.videoHeight, view, now, lostMs: lostMs(), scanner: tracker.auto ? null : scanner, video: v, stamp: tracker.frame };
   for (const s of ['L', 'R']) {
     const i = slot[s];
     if (i >= 0) hands[s].ingest(res.landmarks[i], res.worldLandmarks[i], fr);
@@ -253,10 +268,12 @@ function drawPreview() {
   const v = tracker.video;
   const W = 320, H = Math.round(320 * v.videoHeight / v.videoWidth) || 180;
   if (pv.height !== H) pv.height = H;
-  pctx.save();
-  pctx.translate(W, 0); pctx.scale(-1, 1);
-  pctx.drawImage(v, 0, 0, W, H);
-  pctx.restore();
+  if (tracker.auto) { pctx.fillStyle = '#1d2a3a'; pctx.fillRect(0, 0, W, H); } else {
+    pctx.save();
+    pctx.translate(W, 0); pctx.scale(-1, 1);
+    pctx.drawImage(v, 0, 0, W, H);
+    pctx.restore();
+  }
   // 몸 인식으로 찾은 팔 (어깨-팔꿈치-손목)
   const plm = tracker.poseResult?.landmarks?.[0];
   if (plm && performance.now() - tracker.poseResult.t < 400) {
@@ -305,7 +322,7 @@ function updateHud(now) {
   hudT = now;
   const n = (hands.L.visible ? 1 : 0) + (hands.R.visible ? 1 : 0);
   $('#status').textContent = [
-    `손 ${n}개 인식`, `추적 ${tracker.rate}fps(${tracker.mode})`, `화면 ${fps}fps`,
+    ...(tracker.auto ? [`🤖 ${tracker.label}`] : []), `손 ${n}개 인식`, `추적 ${tracker.rate}fps(${tracker.mode})`, `화면 ${fps}fps`,
     `화질 ${QUALITY_NAME[settings.quality] ?? '자동'}${settings.quality === 'auto' ? ` ${qLevel + 1}/5` : ''}`,
   ].join(' · ');
   for (const s of ['L', 'R']) {

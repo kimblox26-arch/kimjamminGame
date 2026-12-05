@@ -19,6 +19,24 @@ http://localhost:8080/handvr/
 **잘 인식되게 하는 팁:** 밝은 곳에서, 손 전체가 카메라에 들어오게 하고, 카메라에서 40~60cm 정도 떨어져 손을 들어 주세요.
 처음 손을 보여줄 때 1~2초간 편한 위치에 두면 그 거리가 “기준 거리”가 됩니다. (나중에 `K` 키로 다시 맞출 수 있어요)
 
+## 🤖 자동 플레이 (카메라 없이)
+
+시작 화면의 **🤖 자동 플레이** 버튼(또는 주소 뒤에 `?auto`)을 누르면 카메라·AI 없이 봇이 손을 움직입니다.
+주먹·검지·브이·엄지척·집기·사랑해·손 흔들기·피아노·숫자 세기 동작을 양손이 번갈아 합니다. 인터넷이 없어도 됩니다.
+(`js/autoplay.js`: 손 인식 결과와 같은 형식의 가짜 관절 데이터를 만들어 게임에 넣음)
+
+## 📱 안드로이드 앱 (APK)
+
+`app/` 폴더에 Capacitor 로 HAND VR 을 안드로이드 앱으로 감싸는 설정이 있습니다.
+`handvr/` 나 `app/` 을 고쳐서 GitHub 에 올리면 Actions(`.github/workflows/handvr-apk.yml`)가 APK 를 만들어
+**Releases** 에 `HandVR.apk` 로 올립니다. 휴대폰에서 받아 설치하세요 (출처를 알 수 없는 앱 설치 허용 필요).
+
+직접 빌드: Node 24, JDK 21, Android SDK 필요
+```
+cd app && npm ci && npm run build:web && npm run android:add && npx cap sync android
+cd android && ./gradlew assembleDebug   # → app/build/outputs/apk/debug/app-debug.apk
+```
+
 ## 손 — 화면 속 손이 내 손을 그대로 따라함
 
 | 내 손 | 화면에서 |
