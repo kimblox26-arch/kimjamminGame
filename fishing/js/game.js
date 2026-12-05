@@ -50,7 +50,7 @@ let W = 0, H = 0, DPR = 1, K = 1, quality = 1;
 const A = FG.WW; // 세계: X 0..A (하류 방향), Y 0..1 (먼 쪽 → 가까운 쪽), Z 위
 const dep = (X, Y) => FG.depthAt(X / A, Y);
 const flow = (X, Y) => FG.flowAt(X / A, Y);
-const SLOTS = [-0.33, -0.11, 0.11, 0.33].map(v => A / 2 + v);
+const ROD_X = A / 2 + 0.08; // 낚싯대 끝의 기본 자리 (오른손잡이처럼 가운데보다 조금 오른쪽에서 들고 있음)
 const TIP_Y = 0.73, TIP_Z = 0.13, ENTRY_Y = 0.72, STEP = 0.007, FISH_N = 14;
 const glScale = () => Math.min(DPR, 1.5) * quality;
 
@@ -83,7 +83,8 @@ const FS = 1.35; // 물고기를 조금 크게 보이게 // 높이 Z인 물체�
 // ---------- 상태 ----------
 const G = {
   mode: 'menu', state: 'idle', paused: false, t: 0,
-  slot: 0, rodX: 0.13, tipBack: 0, tipVel: 0, power: 0, chargeT: 0, reelAngle: 0, raise: 0, timeScale: 1,
+  rodX: ROD_X, rodAz: -0.28, tipBack: 0, tipVel: 0, reelAngle: 0, raise: 0, timeScale: 1,
+  aim: { X: ROD_X, Y: 0.4 }, aimT: 0, aimArm: false, aimPtr: false,
   bendV: [0, 0, -0.08], bendVel: [0, 0, 0], tip3: null,
   bob: { X: 0, Y: 0, z: 0, dip: 0, under: false, show: false, moveT: 0, land: null },
   fish: [], boots: [], leaves: [], specks: [], ripples: [], parts: [], striders: [], fall: [],
@@ -182,11 +183,19 @@ addEventListener('blur', () => { keys.clear(); mouseDown = false; });
 addEventListener('wheel', e => { if (G.mode === 'play') { e.preventDefault(); if (e.deltaY) wheelAcc += clamp(Math.abs(e.deltaY) / 50, 1, 4); } }, { passive: false });
 const gStart = (x, y) => {
   initAudio();
-  // 터치: 던지기 전 화면 왼쪽/오른쪽 끝을 누르면 자리 옮기기
-  if (G.mode === 'play' && G.state === 'ready' && !G.paused && (x < W * 0.14 || x > W * 0.86)) { G.slot = clamp(G.slot + (x < W / 2 ? -1 : 1), 0, 3); sfx.tick(); return; }
+  // 던지기 전: 물 위를 누르고 끌어서 던질 곳을 정하고, 떼면 던짐
+  if (G.mode === 'play' && !G.paused && (G.state === 'ready' || G.state === 'aiming')) {
+    const p = screenToWater(x, y);
+    if (p) { G.aimPtr = true; Object.assign(G.aim, p); aimClamp(G.aim); setState('aiming'); G.aimT = 1; sfx.tick(); return; }
+  }
   mouseDown = true; gest = { x, y, h: null, acc: 0 };
 };
+const gEnd = () => {
+  mouseDown = false;
+  if (G.aimPtr) { G.aimPtr = false; if (G.mode === 'play' && G.state === 'aiming' && !G.paused) startWindup(); }
+};
 const gMove = (x, y) => {
+  if (G.aimPtr) { const p = screenToWater(x, y); if (p) { Object.assign(G.aim, p); aimClamp(G.aim); } return; }
   if (!mouseDown || !gest) return;
   const dx = x - gest.x, dy = y - gest.y; if (dx * dx + dy * dy < 64) return;
   const h = Math.atan2(dy, dx);
@@ -195,10 +204,10 @@ const gMove = (x, y) => {
 };
 fxc.addEventListener('mousedown', e => { if (e.button === 0) gStart(e.clientX, e.clientY); });
 addEventListener('mousemove', e => gMove(e.clientX, e.clientY));
-addEventListener('mouseup', () => { mouseDown = false; });
+addEventListener('mouseup', gEnd);
 fxc.addEventListener('touchstart', e => { e.preventDefault(); gStart(e.touches[0].clientX, e.touches[0].clientY); }, { passive: false });
 fxc.addEventListener('touchmove', e => { e.preventDefault(); gMove(e.touches[0].clientX, e.touches[0].clientY); }, { passive: false });
-fxc.addEventListener('touchend', e => { if (!e.touches.length) mouseDown = false; });
+fxc.addEventListener('touchend', e => { if (!e.touches.length) gEnd(); });
 addEventListener('gamepadconnected', () => { sfx.tick(); updatePadInfo(); });
 addEventListener('gamepaddisconnected', () => updatePadInfo());
 
@@ -214,8 +223,6 @@ function touchMode() {
   const down = e => { e.preventDefault(); initAudio(); touchAct = true; touchTap = true; act.classList.add('down'); act.setPointerCapture && act.setPointerCapture(e.pointerId); };
   const up = () => { touchAct = false; act.classList.remove('down'); };
   act.addEventListener('pointerdown', down); act.addEventListener('pointerup', up); act.addEventListener('pointercancel', up); act.addEventListener('lostpointercapture', up);
-  const slot = d => e => { e.preventDefault(); initAudio(); if (G.mode === 'play' && G.state === 'ready' && !G.paused) { const ns = clamp(G.slot + d, 0, 3); if (ns !== G.slot) { G.slot = ns; sfx.tick(); } } };
-  $('t-left').addEventListener('pointerdown', slot(-1)); $('t-right').addEventListener('pointerdown', slot(1));
   $('t-pause').addEventListener('pointerdown', e => { e.preventDefault(); if (G.mode === 'play' && !G.paused && G.state !== 'over') pauseGame(); });
   // 원판을 손가락으로 빙글빙글: 45도마다 1칸 (스틱 돌리기와 같음)
   const ang = e => { const r = crank.getBoundingClientRect(); return Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)); };
@@ -234,7 +241,7 @@ function updateTouch() {
   if (on !== touchUI.on) { touchUI.on = on; document.body.classList.toggle('touch', on); }
   if (!on) return;
   const st = G.state, f = G.interested;
-  const lbl = st === 'ready' ? '던지기' : st === 'charging' ? '놓으면 던짐' : st === 'waiting' ? (f && f.st === 'bite' ? '챔질!' : '챔질') : st === 'fight' ? '감는 중' : st === 'lifting' ? '확인' : '';
+  const lbl = st === 'ready' ? '던지기' : st === 'aiming' ? '놓으면 던짐' : st === 'waiting' ? (f && f.st === 'bite' ? '챔질!' : '챔질') : st === 'fight' ? '감는 중' : st === 'lifting' ? '확인' : '';
   setT($('t-act-l'), 'tact', lbl);
   const box = $('touch');
   if (box.dataset.st !== st) box.dataset.st = st;
@@ -510,18 +517,18 @@ function updateWorld(dt) {
 
 // ---------- 낚싯대 ----------
 // 낚싯대 끝 (raise: 물고기를 건져 올릴 때 낚싯대를 위로 듦 0→1)
+// rodAz: 낚싯대가 가리키는 방향 (던질 곳/찌/물고기 쪽으로 돌아감)
 const tipPos = () => {
   const Y = TIP_Y + G.tipBack, Z = TIP_Z + G.tipBack * 0.6, r = G.raise;
-  if (!r) return { X: G.rodX, Y, Z };
   // 위로 들면서 화면 가운데 쪽으로 살짝 기울임 (매달린 물고기가 낚싯대에 안 겹치게)
   const b = rodBase(), vx = G.rodX - b.X, vy = Y - b.Y, vz = Z - b.Z, hl = Math.hypot(vx, vy), L = Math.hypot(hl, vz);
-  const az = Math.atan2(vx, -vy) + r * 0.32 * (G.rodX < A / 2 ? 1 : -1), el = Math.atan2(vz, hl) + r * 0.95;
+  const az = G.rodAz - r * 0.3, el = Math.atan2(vz, hl) + r * 0.95;
   return { X: b.X + Math.sin(az) * Math.cos(el) * L, Y: b.Y - Math.cos(az) * Math.cos(el) * L, Z: b.Z + Math.sin(el) * L };
 };
 const entry = () => ({ X: G.rodX, Y: ENTRY_Y });
 
 // ---------- 게임 진행 ----------
-function setState(s) { G.state = s; G.stateT = 0; }
+function setState(s) { G.state = s; G.stateT = 0; if (s === 'ready') G.aimArm = false; }
 function clearFishing() {
   G.bob.show = false; G.fight = null; G.lift = null;
   if (G.interested) { G.interested.st = 'hold'; G.interested = null; }
@@ -532,7 +539,8 @@ function startGame(kind, duel) {
   hideCard(true);
   G.mode = 'play'; G.kind = kind; G.duel = duel || null; G.paused = false; G.money = 0; G.oppMoney = 0; G.catches = [];
   G.lastBeep = 99; G.cd = 0; G.duelRes = null; G.timeLeft = duel ? duel.dur / 1000 : 0;
-  G.slot = 0; G.rodX = SLOTS[0]; G.tipBack = 0; G.tipVel = 0;
+  G.rodX = ROD_X; G.rodAz = -0.28; G.tipBack = 0; G.tipVel = 0; G.aimPtr = false; G.aimArm = false;
+  G.aim = aimClamp({ X: ROD_X - 0.04, Y: 0.42 });
   clearFishing();
   document.body.classList.add('playing'); document.body.classList.toggle('duel', kind === 'duel');
   $('p-quit').textContent = kind === 'duel' ? '기권하기' : '그만하기';
@@ -604,13 +612,34 @@ function quitGame() {
   } else quitSolo();
 }
 
+// ---------- 던질 곳 정하기 (스틱/방향키로 표시를 움직이고, 놓으면 던짐) ----------
+const aimReach = () => 0.25 + 0.62 * (1 + ROD().cast); // 낚싯대가 좋을수록 멀리
+function aimClamp(a) {
+  const b = rodBase();
+  a.X = clamp(a.X, 0.06, A - 0.06); a.Y = clamp(a.Y, 0.1, ENTRY_Y - 0.07);
+  let dx = a.X - b.X, dy = a.Y - b.Y, d = Math.hypot(dx, dy), az = Math.atan2(dx, -dy);
+  const azc = clamp(az, -1.15, 0.9), dm = aimReach();
+  if (azc !== az || d > dm) { d = Math.min(d, dm); a.X = b.X + Math.sin(azc) * d; a.Y = b.Y - Math.cos(azc) * d; a.Y = Math.min(a.Y, ENTRY_Y - 0.07); }
+  return a;
+}
+const aimOk = () => dep(G.aim.X, G.aim.Y) > 0.04;
+// 화면 위 한 점 → 물 위 위치 (손가락/마우스로 정할 때)
+function screenToWater(x, y) {
+  const dxn = (x - W / 2) / (CAM.fn * H), dyn = -(y - H / 2) / (CAM.fn * H);
+  const dY = CAM.fw[1] + CAM.up[1] * dyn, dZ = CAM.fw[2] + CAM.up[2] * dyn;
+  if (dZ > -0.01) return null;
+  const t = -CAM.Z / dZ;
+  return { X: CAM.X + dxn * t, Y: CAM.Y + dY * t };
+}
+function startWindup() { setState('windup'); G.aimPtr = false; }
 function cast() {
   const tip = tipPos();
-  const dist = lerp(0.1, 0.52 * (1 + ROD().cast), G.power);
-  const tx = tip.X + rand(-0.015, 0.015);
-  let ty = Math.max(tip.Y - dist, 0.17);
-  for (let i = 0; i < 60 && dep(tx, ty) < 0.04; i++) ty += 0.01;
-  G.cast = { x0: tip.X, y0: tip.Y, z0: tip.Z - 0.04, x1: tx, y1: Math.min(ty, ENTRY_Y), t: 0, dur: 0.45 + G.power * 0.45, peak: 0.08 + G.power * 0.16 };
+  let tx = G.aim.X + rand(-0.008, 0.008), ty = G.aim.Y + rand(-0.008, 0.008);
+  // 물이 아닌 곳이면 낚싯대 쪽으로 당겨서 물을 찾음
+  const dx = tip.X - tx, dy = tip.Y - ty, d0 = Math.hypot(dx, dy) || 1;
+  for (let i = 0; i < 80 && dep(tx, ty) < 0.04; i++) { tx += dx / d0 * 0.01; ty += dy / d0 * 0.01; }
+  const k = clamp(Math.hypot(tx - tip.X, ty - tip.Y) / 0.8, 0, 1);
+  G.cast = { x0: tip.X, y0: tip.Y, z0: tip.Z - 0.04, x1: tx, y1: Math.min(ty, ENTRY_Y), t: 0, dur: 0.4 + k * 0.5, peak: 0.06 + k * 0.18 };
   G.bob.show = true; G.bob.under = false; G.bob.dip = 0;
   G.tipVel = -2.6;
   setState('flying'); sfx.whoosh();
@@ -717,16 +746,22 @@ function update(rdt) {
       } else if (G.stateT > 0.9) { setState('ready'); banner('START!', 900, 'start', '시작'); }
       break;
     case 'ready':
-      if (inp.edgeX && inp.rate < 5) {
-        const ns = clamp(G.slot + inp.edgeX, 0, 3);
-        if (ns !== G.slot) { G.slot = ns; sfx.tick(); }
-      }
-      if (inp.actPressed) { setState('charging'); G.chargeT = 0; G.power = 0; }
+      if (inp.dir < 0) G.aimArm = true; // 감던 스틱을 한 번 놓은 뒤부터 조준
+      if (G.aimArm && inp.dir >= 0) { setState('aiming'); G.aimT = 0; sfx.tick(); }
+      else if (inp.actPressed && !G.aimPtr) startWindup(); // 버튼: 지금 표시된 곳으로 바로 던짐
       break;
-    case 'charging':
-      G.chargeT += dt;
-      G.power = 0.5 - 0.5 * Math.cos(G.chargeT * Math.PI / 1.0);
-      if (!inp.act) cast();
+    case 'aiming': // 스틱을 누르고 있는 동안 던질 곳 표시가 움직임 (위: 멀리, 아래: 가까이, 왼쪽/오른쪽: 방향)
+      if (G.aimPtr) break;
+      if (inp.dir >= 0) {
+        G.aimT += rdt;
+        const a = inp.dir * Math.PI / 4, sp = 0.26 + 0.42 * Math.min(1, G.aimT / 0.8);
+        G.aim.X += Math.sin(a) * sp * rdt; G.aim.Y -= Math.cos(a) * sp * rdt; aimClamp(G.aim);
+        if (inp.actPressed) startWindup();
+      } else if (G.aimT >= 0.12) startWindup(); // 놓으면 던짐
+      else setState('ready'); // 아주 짧게 톡: 조금만 옮김
+      break;
+    case 'windup': // 낚싯대를 뒤로 젖혔다가
+      if (G.stateT >= 0.2) cast();
       break;
     case 'flying': {
       const c = G.cast; c.t += dt;
@@ -764,9 +799,12 @@ function update(rdt) {
   updateHud(false);
 }
 function updateRod(dt) {
-  const target = SLOTS[G.slot];
-  G.rodX += (target - G.rodX) * Math.min(1, dt * 7);
-  const tb = G.state === 'charging' ? G.power * 0.075 : 0;
+  // 낚싯대가 던질 곳 / 찌 / 물고기 쪽을 향함
+  { const b = rodBase(), st = G.state, F = G.fight;
+    const P = st === 'ready' || st === 'aiming' || st === 'windup' ? G.aim : st === 'flying' && G.cast ? { X: G.cast.x1, Y: G.cast.y1 }
+      : st === 'waiting' && G.bob.show ? G.bob : st === 'fight' && F ? F.f : null;
+    if (P) { const az = clamp(Math.atan2(P.X - b.X, b.Y - P.Y), -1.15, 0.9); G.rodAz += angDiff(az, G.rodAz) * Math.min(1, dt * (st === 'aiming' ? 9 : 4)); } }
+  const tb = G.state === 'windup' ? 0.085 * clamp(G.stateT / 0.12, 0, 1) : G.state === 'aiming' ? 0.012 : 0;
   G.tipVel += (-(G.tipBack - tb) * 140 - G.tipVel * 11) * dt;
   G.tipBack += G.tipVel * dt;
   if (G.state !== 'lifting') G.raise = Math.max(0, G.raise - dt * 1.4);
@@ -983,10 +1021,10 @@ function lineEnd() {
   if (G.state === 'fight' && G.fight) { const f = G.fight.f; return { X: f.X, Y: f.Y, Z: 0, sag: 0 }; }
   if (B.show) return { X: B.X, Y: B.Y, Z: B.z + floatH(B), sag: G.state === 'waiting' ? 1 : 0.15 };
   if (G.state === 'lifting' && G.lift) { const p = liftPos(G.lift); return { X: p.X, Y: p.Y, Z: p.Z, sag: 0 }; }
-  if (G.state === 'ready' || G.state === 'charging' || G.state === 'intro') { const t = G.tip3 || tipPos(); return { X: t.X, Y: t.Y, Z: t.Z - HANG, sag: 0, hang: true }; }
+  if (G.state === 'ready' || G.state === 'aiming' || G.state === 'windup' || G.state === 'intro') { const t = G.tip3 || tipPos(); return { X: t.X, Y: t.Y, Z: t.Z - HANG, sag: 0, hang: true }; }
   return null;
 }
-function drawLine(g) {
+function drawLine(g, in3d) {
   const E = lineEnd(); if (!E) return;
   const end = project(E.X, E.Y, E.Z), T = g.T;
   const sag = E.sag * Math.min(40 * K, Math.hypot(end.x - T.x, end.y - T.y) * 0.1);
@@ -996,6 +1034,7 @@ function drawLine(g) {
   fx.save();
   fx.strokeStyle = 'rgba(0,0,0,.16)'; fx.lineWidth = 1.4 * K;
   fx.beginPath(); fx.moveTo(ts.x, ts.y); fx.lineTo(es.x, es.y); fx.stroke();
+  if (in3d) { fx.restore(); return; } // 줄은 3D 층에서 그림 (여기서는 그림자만)
   const col = lineColor();
   if (col === 'red') { fx.shadowColor = 'rgba(255,40,20,.9)'; fx.shadowBlur = 8 * K; fx.strokeStyle = '#ff2a18'; fx.lineWidth = 2.4 * K; }
   else { fx.strokeStyle = 'rgba(236,240,234,.8)'; fx.lineWidth = 1.1 * K; }
@@ -1037,13 +1076,17 @@ function drawFloat(x, y, s, dip, mode) {
   fx.restore();
   fx.fillStyle = 'rgba(255,255,255,.4)'; fx.beginPath(); fx.ellipse(x, y, u * 0.55, u * 0.55 * sq, 0, 0, TAU); fx.fill();
 }
-function drawBobber() {
+function drawBobber(in3d) {
   const B = G.bob;
   if (!B.show || G.state === 'fight') return;
   if (B.z > 0.001) {
     const sh = groundShadow(B.X, B.Y, B.z), u = fUnit(sh.s);
     fx.fillStyle = 'rgba(0,0,0,.22)'; fx.beginPath(); fx.ellipse(sh.x, sh.y, u * 0.6, u * 1.2 * squash(B.Y), 0, 0, TAU); fx.fill();
-    const p = project(B.X, B.Y, B.z); if (!hidden(p)) drawFloat(p.x, p.y, p.s, 0, 'air');
+    const p = project(B.X, B.Y, B.z); if (!in3d && !hidden(p)) drawFloat(p.x, p.y, p.s, 0, 'air');
+  } else if (in3d) {
+    // 3D 찌 둘레의 물 테두리만
+    const p = project(B.X, B.Y, 0), u = fUnit(p.s), sq = squash(B.Y);
+    if (!hidden(p)) { fx.strokeStyle = 'rgba(255,255,255,.3)'; fx.lineWidth = 1; fx.beginPath(); fx.ellipse(p.x, p.y, u * 1.5, u * 1.5 * sq, 0, 0, TAU); fx.stroke(); }
   } else {
     const p = project(B.X, B.Y, 0); if (!hidden(p)) drawFloat(p.x, p.y, p.s, B.dip, B.under ? 'under' : 'float');
   }
@@ -1083,7 +1126,29 @@ function frame3() {
     const sw = L.t < LIFT.drop ? Math.sin(L.t * 9) * 0.12 : liftSwing(L);
     fish = { key: L, sp: L.f.sp, mouth: liftPos(L), len: liftLen(L.f), spin: 0.15 + Math.sin(G.t * 1.3) * 0.45, swing: sw, tilt: -0.3, t: G.t * 1.15, k: 1 };
   }
-  return { W, H, pr: Math.min(DPR, 2), cam: CAM, rod: { i: P.rod, base: rodBase(), tip: tipPos(), bend: G.bendV, reel: G.reelAngle, roll: ROLL3 }, fish };
+  // 찌와 줄
+  const B = G.bob, E = lineEnd(), st = G.state;
+  let float = null;
+  if (E && E.hang) float = { hang: HANG };
+  else if (B.show && st !== 'fight') {
+    const p = project(B.X, B.Y, 0), air = B.z > 0.001;
+    if (air || !hidden(p)) float = { top: { X: B.X, Y: B.Y, Z: air ? B.z + 0.018 : B.under ? 0.003 : floatH(B) }, tiltX: air ? 0 : Math.sin(G.t * 2.1) * 0.06, tiltZ: air ? 0 : Math.sin(G.t * 1.7) * 0.06 };
+  }
+  const line = E ? { to: E, hang: E.hang ? HANG : 0, sag: E.sag, red: lineColor() === 'red' } : null;
+  const aim = st === 'ready' || st === 'aiming' || st === 'windup' ? { X: G.aim.X, Y: G.aim.Y, ok: aimOk(), t: G.t, big: st === 'aiming', peak: 0.06 + clamp(Math.hypot(G.aim.X - G.rodX, G.aim.Y - TIP_Y) / 0.8, 0, 1) * 0.18 } : null;
+  return { W, H, pr: Math.min(DPR, 2), cam: CAM, rod: { i: P.rod, base: rodBase(), tip: tipPos(), bend: G.bendV, reel: G.reelAngle, roll: ROLL3 }, fish, float, line, aim };
+}
+// 3D를 못 쓰는 기기: 던질 곳 표시를 2D로
+function drawAim2D(g) {
+  const st = G.state; if (st !== 'ready' && st !== 'aiming' && st !== 'windup') return;
+  const a = G.aim, p = project(a.X, a.Y, 0), r = 0.03 * p.s * (st === 'aiming' ? 1.15 : 1) * (1 + Math.sin(G.t * 6) * 0.08), ok = aimOk();
+  fx.save();
+  fx.strokeStyle = ok ? 'rgba(255,246,200,.9)' : 'rgba(255,106,90,.8)'; fx.fillStyle = fx.strokeStyle; fx.lineWidth = Math.max(1.5, r * 0.2);
+  fx.beginPath(); fx.ellipse(p.x, p.y, r, r * squash(a.Y), 0, 0, TAU); fx.stroke();
+  fx.beginPath(); fx.ellipse(p.x, p.y, r * 0.15, r * 0.15 * squash(a.Y), 0, 0, TAU); fx.fill();
+  const t = tipPos(), pk = 0.06 + clamp(Math.hypot(a.X - t.X, a.Y - t.Y) / 0.8, 0, 1) * 0.18, ph = (G.t * 1.4) % 1;
+  for (let i = 0; i < 18; i++) { const u = (i + ph) / 18, q = project(lerp(t.X, a.X, u), lerp(t.Y, a.Y, u), lerp(t.Z, 0, u) + 4 * pk * u * (1 - u)); fx.beginPath(); fx.arc(q.x, q.y, 2.2, 0, TAU); fx.fill(); }
+  fx.restore();
 }
 function drawLift(in3d) {
   const L = G.lift; if (!L) return;
@@ -1202,10 +1267,10 @@ function render(dt) {
     if (G.tip3) { const tp = project(G.tip3.X, G.tip3.Y, G.tip3.Z); g.T = { x: tp.x, y: tp.y }; g.tw = G.tip3; g.spine = o3.spine; }
     r3dirty = !!o3;
     drawRodShadow(g);
-    drawBobber();
+    drawBobber(!!o3);
     drawLift(!!o3);
-    drawLine(g);
-    if (!o3) drawRod();
+    drawLine(g, !!o3);
+    if (!o3) { drawAim2D(g); drawRod(); }
   } else if (r3dirty) { r3dirty = false; FG.F3.gameClear(); }
   drawCardFish();
   drawParade(parade, dt); drawParade(tallyP, dt); updateTally(dt);
@@ -1375,7 +1440,7 @@ function drawCardFish() {
 }
 
 // ---------- HUD ----------
-const hud = { score: $('h-score'), count: $('h-count'), time: $('h-time'), timer: $('hud-timer'), slots: [...document.querySelectorAll('#h-slots i')],
+const hud = { score: $('h-score'), count: $('h-count'), time: $('h-time'), timer: $('hud-timer'),
   opp: $('o-money'), spin: document.querySelector('#reel .spin'), spinA: 0, spinT: 0,
   reel: $('reel'), fill: document.querySelector('#reel .fill'), mark: document.querySelector('#reel .mark'), rv: $('reel-val'), need: $('reel-need'), hint: $('hint') };
 const last = {};
@@ -1383,8 +1448,8 @@ const setT = (el, key, v) => { if (last[key] !== v) { last[key] = v; el.textCont
 function hintText() {
   const f = G.interested;
   if (touchUI.on) switch (G.state) {
-    case 'ready': return '던지기 버튼을 꾹 눌렀다 떼세요   ·   화살표: 자리 옮기기';
-    case 'charging': return `떼면 던집니다   힘 ${Math.round(G.power * 100)}%`;
+    case 'ready': return '물 위를 눌러 끌어서 던질 곳을 정하고, 손을 떼면 던져요';
+    case 'aiming': return aimOk() ? '손을 떼면 던져요' : '거기는 물이 아니에요';
     case 'waiting':
       if (f && f.st === 'bite') return '지금! 챔질 버튼!';
       if (f && f.st === 'nibble') return '톡톡... 아직 참아요';
@@ -1395,8 +1460,8 @@ function hintText() {
   }
   switch (G.state) {
     case 'intro': return '';
-    case 'ready': return '버튼을 꾹 눌렀다 떼면 던지기   ·   스틱 왼쪽/오른쪽: 자리 옮기기';
-    case 'charging': return `떼면 던집니다   힘 ${Math.round(G.power * 100)}%`;
+    case 'ready': return '스틱으로 던질 곳을 정하고 놓으면 던져요   ·   버튼: 바로 던지기';
+    case 'aiming': return aimOk() ? '놓으면 던져요   ·   위: 멀리  아래: 가까이  왼쪽/오른쪽: 방향' : '거기는 물이 아니에요';
     case 'flying': return '';
     case 'waiting':
       if (f && f.st === 'bite') return '지금! 버튼을 눌러요!';
@@ -1418,7 +1483,6 @@ function updateHud(force) {
     hud.timer.classList.toggle('warn', G.timeLeft <= 10 && G.state !== 'intro');
     setT(hud.opp, 'opp', fmtWon(G.oppMoney));
   }
-  hud.slots.forEach((el, i) => el.classList.toggle('on', i === G.slot));
   const h = hintText();
   setT(hud.hint, 'hint', h);
   hud.hint.classList.toggle('alert', !!(G.interested && G.interested.st === 'bite') || !!(G.fight && G.fight.meter > 0.3));
@@ -1750,7 +1814,7 @@ function layout() {
   rockL = Object.assign({ cx: cr[0], cy: cr[1] }, R.zbuf);
   if (R.invalidate2d) R.invalidate2d();
   initWorld();
-  G.rodX = SLOTS[G.slot];
+  G.rodX = ROD_X;
   if (G.mode === 'play' && !['over', 'intro'].includes(G.state)) {
     G.fight = null; G.lift = null; G.bob.show = false; hideCard(true); setState('ready');
   }
@@ -1785,5 +1849,5 @@ const nap = () => new Promise(r => setTimeout(r, 16));
   lastT = performance.now();
   requestAnimationFrame(frame);
 })();
-window.__fishing = { G, inp, S, UI, P, T: { showCard, makeFish, startGame, quitSolo, liftFish, hook } };
+window.__fishing = { G, inp, S, UI, P, T: { showCard, makeFish, startGame, quitSolo, liftFish, hook, frame3 } };
 })();

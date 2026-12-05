@@ -601,6 +601,69 @@ function gameRod(i) {
 function disposeObj(o) {
   o.traverse(c => { if (c.geometry) c.geometry.dispose(); if (c.material) c.material.dispose(); });
 }
+
+// ---------- 찌, 낚싯줄, 던질 곳 표시 (게임 화면 3D) ----------
+const WATER = new T.Plane(new T.Vector3(0, 1, 0), 0); // 물 아래는 안 보이게 자름
+// 찌: 위에서부터 빨강 꼭지, 검은 띠, 노랑, 흰 몸통, 아래 다리. 원점 = 가만히 떠 있을 때 물 높이, 꼭지 끝 = +FLOAT_TOP
+const FLOAT_TOP = 0.0185;
+function buildFloat() {
+  const g = new T.Group();
+  const paint = (c, e = 0) => new T.MeshPhysicalMaterial({ color: c, emissive: c, emissiveIntensity: e, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.08, clippingPlanes: [WATER] });
+  const part = (geo, mat, y) => { const m = new T.Mesh(geo, mat); m.position.y = y; g.add(m); return m; };
+  const ar = 0.0017;
+  part(new T.CylinderGeometry(ar * 0.7, ar, 0.0099, 14), paint(0xff3d14, 0.35), 0.0136);
+  part(new T.SphereGeometry(ar * 0.7, 12, 8, 0, TAU, 0, Math.PI / 2), paint(0xff3d14, 0.35), 0.0185);
+  part(new T.CylinderGeometry(ar, ar, 0.0028, 14), paint(0x111111), 0.00725);
+  part(new T.CylinderGeometry(ar, ar, 0.0078, 14), paint(0xffd23a, 0.15), 0.0020);
+  const body = part(new T.SphereGeometry(0.0045, 24, 16), paint(0xf6f6f0), -0.0128); body.scale.set(1, 2.45, 1);
+  part(new T.CylinderGeometry(0.0007, 0.0009, 0.009, 8), paint(0x3a3a36), -0.0275);
+  g.traverse(o => { if (o.isMesh) o.frustumCulled = false; });
+  return g;
+}
+// 낚싯줄: 화면에서 일정한 굵기의 띠 (카메라를 향함)
+const LN = 28;
+function buildLine() {
+  const geo = new T.BufferGeometry(), idx = [];
+  geo.setAttribute('position', new T.Float32BufferAttribute(new Float32Array((LN + 1) * 6), 3));
+  for (let i = 0; i < LN; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  geo.setIndex(idx);
+  const m = new T.Mesh(geo, new T.MeshBasicMaterial({ color: 0xeef2ea, transparent: true, opacity: 0.85, side: T.DoubleSide, depthWrite: false, toneMapped: false }));
+  m.frustumCulled = false; m.renderOrder = 5;
+  return m;
+}
+const _a = new T.Vector3(), _b = new T.Vector3(), _c = new T.Vector3(), _t = new T.Vector3(), _s = new T.Vector3(), _fw = new T.Vector3();
+const linePts = Array.from({ length: LN + 1 }, () => new T.Vector3());
+function setLine(m, A, B, sag, px, cam, H, fn) {
+  _c.addVectors(A, B).multiplyScalar(0.5); _c.y -= sag * 2; // 2차 곡선의 조절점 (가운데가 sag 만큼 처짐)
+  for (let i = 0; i <= LN; i++) {
+    const u = i / LN, a = (1 - u) * (1 - u), b = 2 * (1 - u) * u, c = u * u;
+    linePts[i].set(a * A.x + b * _c.x + c * B.x, a * A.y + b * _c.y + c * B.y, a * A.z + b * _c.z + c * B.z);
+  }
+  cam.getWorldDirection(_fw);
+  const pa = m.geometry.attributes.position;
+  for (let i = 0; i <= LN; i++) {
+    const P = linePts[i];
+    _t.subVectors(linePts[Math.min(LN, i + 1)], linePts[Math.max(0, i - 1)]);
+    _a.subVectors(P, cam.position);
+    const zc = Math.max(0.02, _a.dot(_fw)), w = px * zc / (H * fn) / 2;
+    _s.crossVectors(_t, _a).normalize().multiplyScalar(w);
+    pa.setXYZ(i * 2, P.x + _s.x, P.y + _s.y, P.z + _s.z); pa.setXYZ(i * 2 + 1, P.x - _s.x, P.y - _s.y, P.z - _s.z);
+  }
+  pa.needsUpdate = true;
+}
+// 던질 곳 표시: 물 위 동그라미 + 날아갈 길 (점선)
+function buildAim() {
+  const g = new T.Group();
+  const mat = new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false, side: T.DoubleSide });
+  const ring = new T.Mesh(new T.RingGeometry(0.78, 1, 48).rotateX(-Math.PI / 2), mat); ring.renderOrder = 4;
+  const ring2 = new T.Mesh(new T.RingGeometry(0.42, 0.52, 40).rotateX(-Math.PI / 2), mat); ring2.renderOrder = 4;
+  const dot = new T.Mesh(new T.CircleGeometry(0.14, 20).rotateX(-Math.PI / 2), mat); dot.renderOrder = 4;
+  const mark = new T.Group(); mark.add(ring, ring2, dot); g.add(mark);
+  const dg = new T.SphereGeometry(1, 10, 8), dots = [];
+  for (let i = 0; i < 18; i++) { const d = new T.Mesh(dg, mat); d.renderOrder = 4; g.add(d); dots.push(d); }
+  g.traverse(o => { if (o.isMesh) o.frustumCulled = false; });
+  return { g, mark, ring, ring2, mat, dots };
+}
 const GM = { r: null, sc: null, cam: null, rodI: -1, rod: null, fish: null, fkey: null, piv: null, lost: false };
 const _v = new T.Vector3(), _m = new T.Matrix4(), UP = new T.Vector3(0, 1, 0);
 F3.gameInit = cv => {
@@ -614,7 +677,10 @@ F3.gameInit = cv => {
     const L = FG.LIGHT, sun = new T.DirectionalLight(0xfff0da, 1.35); sun.position.set(L[0], L[2], L[1]); sc.add(sun);
     const sky = new T.DirectionalLight(0xbcdcff, 0.45); sky.position.set(0.6, 0.5, -0.8); sc.add(sky);
     sc.add(new T.HemisphereLight(0xdcecff, 0x46553a, 0.5));
-    Object.assign(GM, { r, sc, cam: new T.PerspectiveCamera(50, 1, 0.01, 20) });
+    r.localClippingEnabled = true;
+    const flt = buildFloat(), line = buildLine(), aim = buildAim();
+    sc.add(flt, line, aim.g);
+    Object.assign(GM, { r, sc, cam: new T.PerspectiveCamera(50, 1, 0.01, 20), flt, line, aim });
     return true;
   } catch (e) { console.warn('게임 3D 층을 쓸 수 없어요', e); return false; }
 };
@@ -677,6 +743,42 @@ F3.gameFrame = o => {
       P.scale.setScalar(f.len / (2 * I.half));
       P.rotation.set(f.tilt || 0, f.spin || 0, f.swing || 0, 'YXZ');
       flop(I, f.t, f.k == null ? 1 : f.k);
+    }
+    // 찌 (top: 꼭지 끝 위치. hang: 낚싯대 끝에 매달림)
+    const tipV = out && out.tip ? g2t(out.tip.X, out.tip.Y, out.tip.Z) : null;
+    const fo = o.float;
+    GM.flt.visible = !!(fo && (fo.top || (fo.hang && tipV)));
+    if (GM.flt.visible) {
+      if (fo.hang) _c.set(tipV.x, tipV.y - fo.hang, tipV.z); else _c.copy(g2t(fo.top.X, fo.top.Y, fo.top.Z));
+      // 멀리 있어도 잘 보이게 (화면에서 최소 크기)
+      cam.getWorldDirection(_fw); _a.subVectors(_c, cam.position);
+      const k = Math.max(1, (fo.minPx || 46) / (0.05 * o.H * c.fn / Math.max(0.05, _a.dot(_fw))));
+      GM.flt.scale.setScalar(k);
+      GM.flt.position.set(_c.x, _c.y - FLOAT_TOP * k, _c.z);
+      GM.flt.rotation.set(fo.tiltX || 0, 0, fo.tiltZ || 0);
+    }
+    // 낚싯줄 (낚싯대 끝 → 찌/물고기)
+    const ln = o.line;
+    GM.line.visible = !!(ln && tipV);
+    if (GM.line.visible) {
+      if (ln.hang) _b.set(tipV.x, tipV.y - ln.hang, tipV.z); else _b.copy(g2t(ln.to.X, ln.to.Y, ln.to.Z));
+      const d = tipV.distanceTo(_b);
+      setLine(GM.line, tipV, _b, (ln.sag || 0) * Math.min(0.045, d * 0.12), ln.red ? 2.6 : 1.25, cam, o.H, c.fn);
+      GM.line.material.color.setHex(ln.red ? 0xff2a18 : 0xeef2ea); GM.line.material.opacity = ln.red ? 1 : 0.85;
+    }
+    // 던질 곳 표시
+    const am = o.aim, AM = GM.aim;
+    AM.g.visible = !!(am && tipV);
+    if (AM.g.visible) {
+      const k = 1 + Math.sin(am.t * 6) * 0.08, R0 = 0.03 * (am.big ? 1.15 : 1);
+      AM.mark.position.set(am.X, 0.002, am.Y); AM.mark.scale.setScalar(R0 * k);
+      AM.ring2.rotation.y = am.t * 1.5;
+      AM.mat.color.setHex(am.ok ? 0xfff6c8 : 0xff6a5a); AM.mat.opacity = am.ok ? 0.9 : 0.75;
+      _b.set(am.X, 0, am.Y); const n = AM.dots.length, ph = (am.t * 1.4) % 1;
+      AM.dots.forEach((dm, i) => {
+        const u = (i + ph) / n; dm.position.lerpVectors(tipV, _b, u); dm.position.y += 4 * am.peak * u * (1 - u);
+        _a.subVectors(dm.position, cam.position); dm.scale.setScalar(Math.max(0.0012, 2.2 * _a.length() / (o.H * c.fn)));
+      });
     }
     r.render(GM.sc, cam);
     return out || {};
