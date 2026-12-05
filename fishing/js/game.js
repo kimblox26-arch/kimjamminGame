@@ -83,7 +83,8 @@ const FS = 1.35; // 물고기를 조금 크게 보이게 // 높이 Z인 물체�
 // ---------- 상태 ----------
 const G = {
   mode: 'menu', state: 'idle', paused: false, t: 0,
-  slot: 0, rodX: 0.13, tipBack: 0, tipVel: 0, power: 0, chargeT: 0, reelAngle: 0,
+  slot: 0, rodX: 0.13, tipBack: 0, tipVel: 0, power: 0, chargeT: 0, reelAngle: 0, raise: 0, timeScale: 1,
+  bendV: [0, 0, -0.08], bendVel: [0, 0, 0], tip3: null,
   bob: { X: 0, Y: 0, z: 0, dip: 0, under: false, show: false, moveT: 0, land: null },
   fish: [], boots: [], leaves: [], specks: [], ripples: [], parts: [], striders: [], fall: [],
   interested: null, waitT: 0, fight: null, lift: null, cast: null, lostT: 0,
@@ -133,6 +134,7 @@ const sfx = {
   plop() { tone(520, 0.12, 'sine', 0.18, 130); noise(0.18, 0.12, 'lowpass', 1800, 300); },
   nibble() { tone(700, 0.05, 'sine', 0.07, 320); },
   bite() { tone(320, 0.25, 'sine', 0.2, 85); noise(0.25, 0.15, 'lowpass', 1200, 200); },
+  slow() { noise(1.9, 0.14, 'bandpass', 900, 150, 0, 1.3); tone(92, 1.7, 'sine', 0.13, 52); },
   splash(big = 1) { noise(0.35 + big * 0.35, 0.18 + big * 0.2, 'lowpass', 3000, 250); noise(0.3, 0.08 * big, 'highpass', 5000, null, 0.05); },
   escape() { tone(520, 0.3, 'triangle', 0.1, 170); tone(180, 0.4, 'sine', 0.1, 90, 0.1); },
   catch(rare) { const ns = rare ? [523, 659, 784, 988, 1175] : [587, 740, 880]; ns.forEach((f, i) => { tone(f, 0.35, 'triangle', 0.1, null, i * 0.08); tone(f * 2, 0.2, 'sine', 0.03, null, i * 0.08); }); },
@@ -169,6 +171,13 @@ addEventListener('keydown', e => {
   keys.add(e.code);
 });
 addEventListener('keyup', e => keys.delete(e.code));
+// PC 버전 (윈도우 프로그램): F11 = 전체 화면 (브라우저에서는 브라우저가 알아서 함)
+addEventListener('keydown', e => {
+  const N = window.Neutralino;
+  if (e.code !== 'F11' || !N || !N.window) return;
+  e.preventDefault();
+  N.window.isFullScreen().then(f => f ? N.window.exitFullScreen() : N.window.setFullScreen()).catch(() => {});
+});
 addEventListener('blur', () => { keys.clear(); mouseDown = false; });
 addEventListener('wheel', e => { if (G.mode === 'play') { e.preventDefault(); if (e.deltaY) wheelAcc += clamp(Math.abs(e.deltaY) / 50, 1, 4); } }, { passive: false });
 const gStart = (x, y) => {
@@ -500,7 +509,15 @@ function updateWorld(dt) {
 }
 
 // ---------- 낚싯대 ----------
-const tipPos = () => ({ X: G.rodX, Y: TIP_Y + G.tipBack, Z: TIP_Z + G.tipBack * 0.6 });
+// 낚싯대 끝 (raise: 물고기를 건져 올릴 때 낚싯대를 위로 듦 0→1)
+const tipPos = () => {
+  const Y = TIP_Y + G.tipBack, Z = TIP_Z + G.tipBack * 0.6, r = G.raise;
+  if (!r) return { X: G.rodX, Y, Z };
+  // 위로 들면서 화면 가운데 쪽으로 살짝 기울임 (매달린 물고기가 낚싯대에 안 겹치게)
+  const b = rodBase(), vx = G.rodX - b.X, vy = Y - b.Y, vz = Z - b.Z, hl = Math.hypot(vx, vy), L = Math.hypot(hl, vz);
+  const az = Math.atan2(vx, -vy) + r * 0.32 * (G.rodX < A / 2 ? 1 : -1), el = Math.atan2(vz, hl) + r * 0.95;
+  return { X: b.X + Math.sin(az) * Math.cos(el) * L, Y: b.Y - Math.cos(az) * Math.cos(el) * L, Z: b.Z + Math.sin(el) * L };
+};
 const entry = () => ({ X: G.rodX, Y: ENTRY_Y });
 
 // ---------- 게임 진행 ----------
@@ -578,7 +595,7 @@ function showDuelResult() {
   document.body.classList.remove('playing', 'duel');
   G.mode = 'menu';
   UI.show('scr-result');
-  startParade(parade, G.catches.filter(c => !c.boot), 1.1, true);
+  startParade(parade, G.catches.filter(c => !c.boot), 1.0, true);
 }
 function quitGame() {
   if (G.kind === 'duel') {
@@ -648,10 +665,10 @@ function escapeFish() {
 function liftFish() {
   const F = G.fight, f = F.f;
   if (F.boot) { /* 부츠는 이미 목록에서 빠짐 */ } else G.fish.splice(G.fish.indexOf(f), 1);
-  G.lift = { f, t: 0, X: f.X, Y: f.Y, boot: F.boot, shown: false };
+  G.lift = { f, t: 0, X: f.X, Y: f.Y, boot: F.boot, shown: false, up: false };
   G.fight = null; setState('lifting');
-  sfx.splash(1.3); addRipple(f.X, f.Y, 1.3); splash(f.X, f.Y, 26 + f.p * 30, 1.2);
-  rumble(0.7, 0.9, 350);
+  sfx.splash(0.8); addRipple(f.X, f.Y, 0.9); splash(f.X, f.Y, 12 + f.p * 14, 0.8);
+  rumble(0.5, 0.7, 200);
   // 잡자마자 보유 금액에 더함 (앱을 꺼도 남음)
   const value = F.boot ? 0 : f.value || 0;
   G.money += value; P.money += value; P.earned += value; saveP();
@@ -660,8 +677,14 @@ function liftFish() {
   if (G.kind === 'duel' && G.net && !F.boot) G.net.send({ t: 'catch', name: f.sp.name, cm: f.cm, value });
 }
 
-function update(dt) {
-  pollInput(dt);
+// 건져 올리기 순서 (게임 시간): 수면에서 버팀 → 하늘로 솟구침 (슬로우 모션) → 떨어져 낚싯대 끝에 매달림 → 정보창
+const LIFT = { up: 0.1, top: 0.6, drop: 0.84, card: 0.9 };
+const liftScale = t => t < 0.08 ? 1 : t < 0.15 ? lerp(1, 0.24, (t - 0.08) / 0.07) : t < 0.56 ? 0.24 : t < 0.76 ? lerp(0.24, 1, (t - 0.56) / 0.2) : 1;
+function update(rdt) {
+  pollInput(rdt);
+  const ts = G.mode === 'play' && G.state === 'lifting' && G.lift ? liftScale(G.lift.t) : 1;
+  if (ts !== G.timeScale) { if ((ts < 0.8) !== (G.timeScale < 0.8)) document.body.classList.toggle('slowmo', ts < 0.8); G.timeScale = ts; }
+  const dt = rdt * ts;
   updateTouch();
   if (G.mode !== 'play') touchAct = false;
   G.t += dt;
@@ -669,7 +692,7 @@ function update(dt) {
   if (dbg.style.display === 'block') updateDebug();
   updateAmbience(dt);
   updateWorld(dt);
-  updateCard(dt);
+  updateCard(rdt);
   updateMatch();
   // 대결 시간은 일시정지 중에도 흐름 (상대와 같은 시계)
   if (G.mode === 'play' && G.kind === 'duel' && G.duel && G.state !== 'over') {
@@ -720,12 +743,17 @@ function update(dt) {
     case 'fight': updateFight(dt); break;
     case 'lifting': {
       const L = G.lift; L.t += dt;
-      if (!L.shown && L.t >= 0.3) { L.shown = true; showCard(L.f, L.pts, L.boot); sfx.catch(!L.boot && (L.f.sp.rare || L.f.p > 0.75)); }
-      if (L.t < 0.9 && Math.random() < dt * 30) {
-        const p = liftPos(L), lw = L.f.len / 800;
-        G.parts.push({ X: p.X + rand(-0.15, 0.15) * lw, Y: p.Y, Z: p.Z - lw * rand(0.1, 0.6), vX: rand(-0.02, 0.02), vY: rand(-0.02, 0.02), vZ: rand(-0.04, 0.01), r: rand(0.0012, 0.0026), t: 0, life: 2 });
+      G.raise = Math.max(G.raise, 1 - Math.pow(1 - clamp(L.t / 0.5, 0, 1), 3));
+      if (!L.up && L.t >= LIFT.up) { // 물 밖으로 확!
+        L.up = true; const f = L.f;
+        sfx.splash(1.6); sfx.slow(); addRipple(L.X, L.Y, 1.6); splash(L.X, L.Y, 40 + f.p * 40, 1.7); rumble(1, 0.8, 380);
       }
-      if (L.t > 3.3 || (L.t > 1.2 && inp.actPressed)) { hideCard(); G.lift = null; setState('ready'); }
+      if (!L.shown && L.t >= LIFT.card) { L.shown = true; showCard(L.f, L.pts, L.boot); sfx.catch(!L.boot && (L.f.sp.rare || L.f.p > 0.75)); }
+      if (L.up && L.t < 1.4 && Math.random() < dt * 45) { // 몸에서 떨어지는 물방울
+        const p = liftPos(L), lw = liftLen(L.f);
+        G.parts.push({ X: p.X + rand(-0.12, 0.12) * lw, Y: p.Y + rand(-0.05, 0.05) * lw, Z: p.Z - lw * rand(0.1, 0.9), vX: rand(-0.03, 0.03), vY: rand(-0.03, 0.03), vZ: rand(-0.05, 0.04), r: rand(0.0012, 0.003), t: 0, life: 3 });
+      }
+      if (L.t > LIFT.card + 2.6 || (L.t > LIFT.card + 0.45 && inp.actPressed)) { hideCard(); G.lift = null; setState('ready'); }
       break;
     }
     case 'lost':
@@ -741,6 +769,21 @@ function updateRod(dt) {
   const tb = G.state === 'charging' ? G.power * 0.075 : 0;
   G.tipVel += (-(G.tipBack - tb) * 140 - G.tipVel * 11) * dt;
   G.tipBack += G.tipVel * dt;
+  if (G.state !== 'lifting') G.raise = Math.max(0, G.raise - dt * 1.4);
+  // 3D 낚싯대 휨 (게임 좌표 방향, 크기 = 끝이 꺾이는 각도). 기본은 무게로 살짝 처짐
+  const tw = tipPos(), bend = [0, 0, -0.08];
+  let dir = null, amt = 0;
+  if (G.state === 'fight' && G.fight) {
+    const f = G.fight.f, r = clamp(inp.rate / 8 / (G.fight.req || 1), 0, 1.2);
+    dir = [f.X - tw.X, f.Y - tw.Y, -tw.Z]; amt = 0.5 + 0.6 * r + 0.06 * Math.sin(G.t * 23) * r;
+  } else if (G.state === 'waiting' && G.bob.show) {
+    const B = G.bob; dir = [B.X - tw.X, B.Y - tw.Y, -tw.Z]; amt = B.under ? 0.4 : 0.1;
+  } else if (G.state === 'lifting' && G.lift) {
+    const m = liftPos(G.lift); dir = [m.X - tw.X, m.Y - tw.Y, m.Z - tw.Z]; amt = liftLoad(G.lift);
+  }
+  if (dir) { const l = Math.hypot(dir[0], dir[1], dir[2]) || 1; for (let k = 0; k < 3; k++) bend[k] += dir[k] / l * amt; }
+  bend[1] -= G.tipVel * 0.06; bend[2] -= G.tipVel * 0.1; // 던질 때 낚싯대 끝이 늦게 따라오며 휘청
+  for (let k = 0; k < 3; k++) { G.bendVel[k] += ((bend[k] - G.bendV[k]) * 160 - G.bendVel[k] * 14) * dt; G.bendV[k] += G.bendVel[k] * dt; }
 }
 function updateWaiting(dt) {
   const B = G.bob;
@@ -849,7 +892,7 @@ function drawShadows() {
   shx.globalAlpha = 1;
 }
 const groundShadow = (X, Y, Z) => project(X + SUN[0] * Z, Y + SUN[1] * Z, 0);
-const rodBase = () => ({ X: G.rodX + 0.06, Y: 0.95, Z: 0.09 });
+const rodBase = () => ({ X: G.rodX + 0.07, Y: 0.975, Z: 0.1 });
 function rodGeom() {
   const tw = tipPos(), bw = rodBase();
   const tp = project(tw.X, tw.Y, tw.Z), bp = project(bw.X, bw.Y, bw.Z);
@@ -870,10 +913,10 @@ function drawRodShadow(g) {
   fx.save();
   if ('filter' in fx) fx.filter = `blur(${3 * K}px)`;
   fx.strokeStyle = 'rgba(0,0,0,.3)'; fx.lineCap = 'round';
-  const N = 12; let prev = null;
+  const N = g.spine ? g.spine.length - 1 : 12; let prev = null;
   for (let i = 0; i <= N; i++) {
-    const u = i / N, X = lerp(g.bw.X, g.tw.X, u), Y = lerp(g.bw.Y, g.tw.Y, u), Z = lerp(g.bw.Z, g.tw.Z, u);
-    const p = groundShadow(X, Y, Z);
+    const u = i / N, w = g.spine ? g.spine[i] : { X: lerp(g.bw.X, g.tw.X, u), Y: lerp(g.bw.Y, g.tw.Y, u), Z: lerp(g.bw.Z, g.tw.Z, u) };
+    const p = groundShadow(w.X, w.Y, w.Z);
     if (prev) { fx.lineWidth = lerp(10, 2, u) * K; fx.beginPath(); fx.moveTo(prev.x, prev.y); fx.lineTo(p.x, p.y); fx.stroke(); }
     prev = p;
   }
@@ -940,7 +983,7 @@ function lineEnd() {
   if (G.state === 'fight' && G.fight) { const f = G.fight.f; return { X: f.X, Y: f.Y, Z: 0, sag: 0 }; }
   if (B.show) return { X: B.X, Y: B.Y, Z: B.z + floatH(B), sag: G.state === 'waiting' ? 1 : 0.15 };
   if (G.state === 'lifting' && G.lift) { const p = liftPos(G.lift); return { X: p.X, Y: p.Y, Z: p.Z, sag: 0 }; }
-  if (G.state === 'ready' || G.state === 'charging' || G.state === 'intro') { const t = tipPos(); return { X: t.X, Y: t.Y, Z: t.Z - HANG, sag: 0, hang: true }; }
+  if (G.state === 'ready' || G.state === 'charging' || G.state === 'intro') { const t = G.tip3 || tipPos(); return { X: t.X, Y: t.Y, Z: t.Z - HANG, sag: 0, hang: true }; }
   return null;
 }
 function drawLine(g) {
@@ -1006,21 +1049,56 @@ function drawBobber() {
   }
 }
 // 끌어올리는 물고기: 줄이 묶인 입 위치 (세계)
+const liftLen = f => clamp(0.03 + f.cm * 0.0028, 0.055, 0.22); // 3D 물고기 길이 (세계 단위)
 function liftPos(L) {
-  const u = Math.min(1, L.t / 0.6), e = 1 - Math.pow(1 - u, 3), t = tipPos();
-  return { X: lerp(L.X, t.X, e * 0.75), Y: lerp(L.Y, t.Y, e * 0.75), Z: lerp(0, Math.max(0.07, t.Z - 0.03), e) };
+  if (L.t < LIFT.up) { const k = L.t * 70; return { X: L.X + Math.sin(k) * 0.003, Y: L.Y, Z: 0 }; }
+  const t = tipPos(), ln = 0.05, lw = liftLen(L.f);
+  const top = { X: lerp(t.X, A / 2, 0.25), Y: t.Y - 0.06, Z: t.Z + 0.03 + lw * 0.3 };
+  if (L.t < LIFT.top) { // 던져 올린 공처럼 점점 느려지며 솟구침
+    const u = (L.t - LIFT.up) / (LIFT.top - LIFT.up), e = 1 - (1 - u) * (1 - u), a = (1 - e) * (1 - e), b = 2 * (1 - e) * e, c = e * e;
+    const m = { X: lerp(L.X, top.X, 0.3), Y: lerp(L.Y, top.Y, 0.3), Z: top.Z * 0.95 };
+    return { X: a * L.X + b * m.X + c * top.X, Y: a * L.Y + b * m.Y + c * top.Y, Z: b * m.Z + c * top.Z };
+  }
+  const hang = { X: t.X, Y: t.Y, Z: t.Z - ln };
+  if (L.t < LIFT.drop) { const u = (L.t - LIFT.top) / (LIFT.drop - LIFT.top), e = u * u; return { X: lerp(top.X, hang.X, e), Y: lerp(top.Y, hang.Y, e), Z: lerp(top.Z, hang.Z, e) }; }
+  const th = liftSwing(L);
+  return { X: hang.X + Math.sin(th) * ln, Y: hang.Y, Z: hang.Z + (1 - Math.cos(th)) * ln };
 }
-function drawLift() {
-  const L = G.lift; if (!L || L.t > 3.4) return;
-  const w = liftPos(L), p = project(w.X, w.Y, w.Z), f = L.f;
-  const lw = f.len / 800 * FS * 1.1 * (1 + Math.min(1, L.t / 0.6) * 0.25), len = lw * p.s;
-  const sw = Math.sin(G.t * 5) * 0.25;
-  const sp = groundShadow(w.X, w.Y, Math.max(0, w.Z - lw * 0.5));
-  fx.save();
-  fx.fillStyle = 'rgba(0,0,0,.22)';
-  if ('filter' in fx) fx.filter = `blur(${4 * K}px)`;
-  fx.beginPath(); fx.ellipse(sp.x, sp.y, len * 0.16, len * 0.4 * squash(w.Y), sw, 0, TAU); fx.fill();
-  fx.restore();
+// 매달린 뒤 흔들림 (진자)
+const liftSwing = L => { const u = Math.max(0, L.t - LIFT.drop); return 0.45 * Math.exp(-2.2 * u) * Math.sin(u * 7.5) + Math.sin(G.t * 1.7) * 0.06; };
+// 낚싯대에 걸리는 힘 (휨 정도)
+function liftLoad(L) {
+  const t = L.t, w = clamp((L.f.kg || 0.3) / 2.5, 0, 1);
+  if (t < LIFT.up) return 1.05 + w * 0.4;
+  if (t < LIFT.top) return lerp(1 + w * 0.3, 0.12, (t - LIFT.up) / (LIFT.top - LIFT.up));
+  if (t < LIFT.drop) return 0.1;
+  return 0.28 + w * 0.4;
+}
+// 3D 층에 넘길 값
+let ROLL3 = 0.9;
+function frame3() {
+  const L = G.lift, live = L && !L.boot && G.state === 'lifting' && L.t >= LIFT.up;
+  let fish = null;
+  if (live) {
+    const sw = L.t < LIFT.drop ? Math.sin(L.t * 9) * 0.12 : liftSwing(L);
+    fish = { key: L, sp: L.f.sp, mouth: liftPos(L), len: liftLen(L.f), spin: 0.15 + Math.sin(G.t * 1.3) * 0.45, swing: sw, tilt: -0.3, t: G.t * 1.15, k: 1 };
+  }
+  return { W, H, pr: Math.min(DPR, 2), cam: CAM, rod: { i: P.rod, base: rodBase(), tip: tipPos(), bend: G.bendV, reel: G.reelAngle, roll: ROLL3 }, fish };
+}
+function drawLift(in3d) {
+  const L = G.lift; if (!L) return;
+  const w = liftPos(L), p = project(w.X, w.Y, w.Z), f = L.f, use3 = in3d && !L.boot;
+  const lw = use3 ? liftLen(f) : f.len / 800 * FS * 1.1 * (1 + Math.min(1, L.t / 0.6) * 0.25), len = lw * p.s;
+  const sw = use3 ? 0 : Math.sin(G.t * 5) * 0.25;
+  if (L.t >= LIFT.up) {
+    const sp = groundShadow(w.X, w.Y, Math.max(0, w.Z - lw * 0.5)), sl = lw * sp.s;
+    fx.save();
+    fx.fillStyle = `rgba(0,0,0,${clamp(0.3 - w.Z * 0.5, 0.08, 0.25)})`;
+    if ('filter' in fx) fx.filter = `blur(${4 * K}px)`;
+    fx.beginPath(); fx.ellipse(sp.x, sp.y, sl * 0.16, sl * 0.4 * squash(w.Y), sw, 0, TAU); fx.fill();
+    fx.restore();
+  }
+  if (use3) return;
   fx.save();
   fx.translate(p.x, p.y);
   fx.rotate(-Math.PI / 2 + sw);
@@ -1101,7 +1179,8 @@ function drawRays() {
   }
   fx.restore();
 }
-let frameAcc = 0, frameN = 0;
+let frameAcc = 0, frameN = 0, r3dirty = false;
+const g3 = FG.F3.ok && FG.F3.gameInit($('r3'));
 function render(dt) {
   // 해상도 바꾸기는 그리기 직전에 (바꾼 프레임이 검게 비지 않게)
   if (G.resizeGL) { G.resizeGL = false; R.resize(W, H, glScale()); }
@@ -1117,12 +1196,17 @@ function render(dt) {
   drawRays();
   if (G.mode === 'play' && G.state !== 'over') {
     const g = rodGeom();
+    // 3D 낚싯대/물고기 (안 되면 2D 그림)
+    const o3 = g3 ? FG.F3.gameFrame(frame3()) : null;
+    G.tip3 = o3 && o3.tip || null;
+    if (G.tip3) { const tp = project(G.tip3.X, G.tip3.Y, G.tip3.Z); g.T = { x: tp.x, y: tp.y }; g.tw = G.tip3; g.spine = o3.spine; }
+    r3dirty = !!o3;
     drawRodShadow(g);
     drawBobber();
-    drawLift();
+    drawLift(!!o3);
     drawLine(g);
-    drawRod();
-  }
+    if (!o3) drawRod();
+  } else if (r3dirty) { r3dirty = false; FG.F3.gameClear(); }
   drawCardFish();
   drawParade(parade, dt); drawParade(tallyP, dt); updateTally(dt);
   drawShop(dt);
@@ -1144,8 +1228,26 @@ function startParade(pr, list, gap, loop) {
   const r = pr.c.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1);
   pr.c.width = Math.round((r.width || 800) * d); pr.c.height = Math.round((r.height || 150) * d); pr.d = d;
 }
-// 3D 물고기 크기 (실제 길이에 비례, 화면에 맞게)
-const plen = (c, w, h) => clamp(46 + c.cm * 3.4, 70, Math.min(300, w * 0.36, h * 1.45));
+// 물고기 크기: 길이에 비례하되 차이가 너무 크지 않게 (화면에 맞게)
+const plen = (c, w, h) => { const hi = Math.min(150, w * 0.26, h * 1.4); return clamp(60 + c.cm * 1.6, hi * 0.58, hi); };
+const STEP_T = 0.42; // 한 칸 움직이는 시간 (나머지는 멈춰 있음)
+// 하나씩 끊어서 나옴: 새 물고기가 왼쪽에서 들어오면 줄 전체가 한 칸씩 오른쪽으로 밀림. 물고기 사이 간격은 늘 같음
+function paradeLayout(pr, w, h) {
+  const n = pr.list.length, lens = pr.list.map(it => plen(it.c, w, h)), avg = lens.reduce((a, b) => a + b, 0) / n;
+  const GAP = Math.max(24, w * 0.03), X0 = Math.max(14, w * 0.02);
+  let k = Math.floor(pr.t / pr.gap) + 1; // 지금까지 나온 수 (결과 화면은 다 나온 뒤에도 빈 칸으로 계속 밀어냄)
+  if (!pr.loop) k = Math.min(k, n);
+  const p = pr.loop || k < n || pr.t < (n - 1) * pr.gap + STEP_T ? clamp((pr.t - (k - 1) * pr.gap) / STEP_T, 0, 1) : 1;
+  const e = p < 1 ? 1 - Math.pow(1 - p, 3) : 1;
+  const wd = m => m < n ? lens[m] : avg;
+  const xAt = (i, s) => { let x = X0; for (let m = s - 1; m > i; m--) x += wd(m) + GAP; return x + lens[i] / 2; };
+  const out = [];
+  for (let i = 0; i < Math.min(k, n); i++) {
+    const from = i === k - 1 ? -lens[i] * 0.6 : xAt(i, k - 1), x = lerp(from, xAt(i, k), e);
+    out.push({ it: pr.list[i], len: lens[i], x, tt: pr.t - i * pr.gap, moving: e < 1 });
+  }
+  return out;
+}
 function drawParade(pr, dt) {
   if (!pr.on) return;
   if (!UI.cur || UI.cur.id !== pr.screen) { pr.on = false; return; }
@@ -1158,34 +1260,22 @@ function drawParade(pr, dt) {
     g.fillStyle = 'rgba(255,255,255,.8)'; g.font = '17px "Jua", sans-serif';
     g.fillText('잡은 물고기가 없어요', w / 2, h / 2 + 6); return;
   }
-  const speed = Math.max(170, w / 3.6), n = pr.list.length;
-  const cycle = pr.loop ? Math.max(n * pr.gap, (w + 500) / speed) + 1.2 : 1e9; // 결과 화면은 다 지나가면 다시
-  // 3D: 보이는 물고기를 한 번에 그림 (계속 파닥파닥)
-  const items = [];
-  for (const it of pr.list) {
-    if (pr.t < it.delay) continue;
-    const len = plen(it.c, w, h), tt = ((pr.t - it.delay) % cycle + cycle) % cycle;
-    const x = -len * 0.6 + tt * speed;
-    if (x > w + len * 0.7) continue;
-    items.push({ key: it, sp: it.sp, len, x, y: h * 0.42, tt });
-  }
-  const in3d = FG.F3.ok && items.length && FG.F3.drawParade(pr.c, d, items);
-  for (const it of pr.list) {
-    if (pr.t < it.delay) continue;
-    const c = it.c, len = in3d ? plen(c, w, h) : clamp(c.cm * 3.2, 34, Math.min(240, w * 0.36)); // 실제 길이에 비례
-    const tt = ((pr.t - it.delay) % cycle + cycle) % cycle;
-    const x = -len * 0.6 + tt * speed;
-    if (x > w + len * 0.6) continue;
-    const y = h * 0.4 + Math.sin(tt * 2.2 + it.delay) * 4;
-    const fade = clamp(Math.min(tt * 2.5, (w + len * 0.6 - x) / 60), 0, 1);
+  let L = paradeLayout(pr, w, h);
+  // 결과 화면: 마지막 물고기까지 오른쪽으로 다 나가면 처음부터 다시
+  if (pr.loop && L.length === pr.list.length && L[L.length - 1].x - L[L.length - 1].len / 2 > w + 10) { pr.t = 0; L = paradeLayout(pr, w, h); }
+  const vis = L.filter(o => o.x - o.len / 2 < w + 10 && o.x + o.len / 2 > -10);
+  const in3d = FG.F3.ok && vis.length && FG.F3.drawParade(pr.c, d, vis.map(o => ({ key: o.it, sp: o.it.sp, len: o.len, x: o.x, y: h * 0.42, tt: o.tt })));
+  for (const o of vis) {
+    const c = o.it.c, x = o.x, len = o.len;
     if (!in3d) {
-      g.save(); g.globalAlpha = fade;
+      const y = h * 0.4 + Math.sin(o.tt * 2.2) * 3;
+      g.save();
       g.fillStyle = 'rgba(0,0,0,.2)'; g.beginPath(); g.ellipse(x, h * 0.4 + len * 0.13 + 8, len * 0.42, 4, 0, 0, TAU); g.fill();
-      g.translate(x, y); g.rotate(Math.sin(tt * 3 + it.delay) * 0.05);
-      FG.drawRealFish(g, it.sp, len, tt * 1.3, 0.06);
+      g.translate(x, y); g.rotate(Math.sin(o.tt * 3) * 0.05);
+      FG.drawRealFish(g, o.it.sp, len, o.tt * 1.3, 0.06);
       g.restore();
     }
-    g.save(); g.globalAlpha = fade;
+    g.save();
     g.font = '15px "Jua", sans-serif'; g.strokeStyle = 'rgba(8,20,32,.85)'; g.lineWidth = 4;
     g.strokeText(c.name, x, h - 30); g.fillStyle = '#fff'; g.fillText(c.name, x, h - 30);
     const v = c.protect ? '방생 0원' : `+${fmtWon(c.value || 0)}`;
@@ -1199,7 +1289,7 @@ function drawParade(pr, dt) {
 const tally = { list: [], idx: 0, total: 0, disp: 0, done: true, gap: 1, sum: 0 };
 function startTally() {
   const list = G.catches.filter(c => !c.boot);
-  Object.assign(tally, { list, idx: 0, total: 0, disp: 0, done: false, gap: clamp(10 / Math.max(1, list.length), 0.45, 1.1), sum: list.reduce((a, c) => a + (c.value || 0), 0) });
+  Object.assign(tally, { list, idx: 0, total: 0, disp: 0, done: false, gap: clamp(9 / Math.max(1, list.length), 0.7, 1.05), sum: list.reduce((a, c) => a + (c.value || 0), 0) });
   startParade(tallyP, list, tally.gap, false);
   $('t-total').textContent = fmtWon(0); $('t-cur').textContent = '';
   $('t-count').textContent = list.length ? `0 / ${list.length}마리` : '';
@@ -1212,7 +1302,7 @@ function tallyText() {
 }
 function updateTally(dt) {
   if (tally.done || !UI.cur || UI.cur.id !== 'scr-tally') return;
-  while (tally.idx < tally.list.length && tallyP.t >= tallyP.list[tally.idx].delay + 0.3) {
+  while (tally.idx < tally.list.length && tallyP.t >= tally.idx * tallyP.gap + STEP_T) { // 물고기가 제자리에 멈출 때
     const c = tally.list[tally.idx++]; tally.total += c.value || 0;
     $('t-cur').textContent = `${c.name} ${c.cm.toFixed(1)}cm · ${fmtW(c.kg)}  ${c.protect ? '방생' : '+' + fmtWon(c.value || 0)}`;
     $('t-cur').classList.remove('pop'); void $('t-cur').offsetWidth; $('t-cur').classList.add('pop');
@@ -1225,9 +1315,8 @@ function updateTally(dt) {
 }
 function skipTally() {
   if (tally.done) return;
-  // 아직 안 나온 물고기는 빠르게 한꺼번에 지나가게
-  let k = 0;
-  for (let i = tally.idx; i < tallyP.list.length; i++) tallyP.list[i].delay = tallyP.t + 0.08 * k++;
+  // 아직 안 나온 물고기는 한 번에 다 나온 모습으로
+  tallyP.t = Math.max(tallyP.t, (tallyP.list.length - 1) * tallyP.gap + STEP_T);
   tally.idx = tally.list.length; tally.total = tally.disp = tally.sum;
   $('t-cur').textContent = '';
   finishTally();
@@ -1696,5 +1785,5 @@ const nap = () => new Promise(r => setTimeout(r, 16));
   lastT = performance.now();
   requestAnimationFrame(frame);
 })();
-window.__fishing = { G, inp, S, UI, P, T: { showCard, makeFish, startGame, quitSolo } };
+window.__fishing = { G, inp, S, UI, P, T: { showCard, makeFish, startGame, quitSolo, liftFish, hook } };
 })();

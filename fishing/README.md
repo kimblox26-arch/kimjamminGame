@@ -54,7 +54,9 @@ http://localhost:8080/fishing/      (fishing/index.html 을 바로 열어도 실
 | SELECT | 입력 확인 화면 |
 
 - 큰 물고기일수록 더 빨리 돌려야 합니다. 화면 위 릴 회전 막대의 노란 선보다 느리면 줄이 빨갛게 깜빡이고, 깜빡임이 점점 빨라지다가 놓칩니다. 큰 물고기는 금방, 작은 물고기는 늦게 깜빡이기 시작합니다.
-- 끝까지 감으면 물고기가 물을 튀기며 올라오고, 정보창(3D 물고기, 별, 길이, 무게, 시세, 값)이 4초 동안 나옵니다. 큰 개체는 "BIG!", ★5는 "LEGEND!".
+- 끝까지 감으면 낚싯대를 위로 들어 물고기를 건져 올립니다. 물고기가 물을 튀기며 하늘로 솟구치는 순간은 슬로우 모션, 그다음 낚싯대 끝에 매달려 흔들리고 정보창(3D 물고기, 별, 길이, 무게, 시세, 값)이 나옵니다.
+- 손에 든 낚싯대는 상점의 3D 모형 그대로입니다 (대나무/글라스/카본 민장대, 릴 달린 루어대, 수제 명품대). 물고기가 당기면 끝이 휘고, 스틱을 돌리면 릴 손잡이가 같이 돕니다.
+- 정산/결과 화면에서는 잡은 물고기가 한 마리씩 "착, 착" 끊어서 나오고, 물고기 사이 간격은 늘 같습니다. 큰 개체는 "BIG!", ★5는 "LEGEND!".
 - 걸리면 "HIT!", 놓치면 "MISS" 알림이 뜨고, 대결이 끝나면 "TIME UP!" 뒤 승리 / 패배 / 무승부 결과가 나옵니다.
 - 설정: 이름, Firebase 주소, 조작(자동 / 터치 / 컨트롤러), 무게 단위(kg / g), 소리, 진동.
 - 메뉴는 스틱 위/아래로 고르고 버튼으로 결정합니다. 설정에서는 스틱 왼쪽/오른쪽으로 값을 바꿉니다.
@@ -74,11 +76,12 @@ http://localhost:8080/fishing/      (fishing/index.html 을 바로 열어도 실
 - `tools/` 장면 굽기 도구: `node tools/bake.js` (Playwright 필요, 3D 광선 추적 셰이더는 `tools/scene.js`), 글꼴 줄이기 `tools/font.py`
 - `font.css` 둥근 글꼴 Jua(SIL OFL 1.1)에서 게임에 쓰인 글자만 담음 — 인터넷 없이도 같은 글꼴
 - `js/fish.js` 물고기 20종 + 부츠, 그림자와 실제 모습 그리기
-- `js/fish3d.js` 3D 물고기 모형(몸통, 지느러미, 유리알 눈, 비늘 요철, 파닥파닥 움직임)과 3D 낚싯대 모형 (three.js)
+- `js/fish3d.js` 3D 물고기 모형(몸통, 지느러미, 유리알 눈, 비늘 요철, 파닥파닥 움직임), 3D 낚싯대 모형(가이드, 릴, 손잡이), 게임 화면 위 3D 층(휘는 낚싯대, 건져 올린 물고기) (three.js)
 - `js/game.js` 게임 진행, 모드, 돈과 상점, 입력(컨트롤러/터치), 소리, 메뉴
 - `js/net.js` Firebase 연결 (랭킹, 대결 매칭)
 - `js/lib/` three.js r149 (MIT), Firebase JS SDK 10.14 compat (Apache-2.0) — 인터넷 없이도 불러옴
 - `firebase/database.rules.json` Firebase 보안 규칙
+- `pc/` 윈도우 PC 버전 만들기 (`pc/build.sh`, Neutralino)
 
 ## 안드로이드 앱 (APK)
 
@@ -88,3 +91,12 @@ http://localhost:8080/fishing/      (fishing/index.html 을 바로 열어도 실
 - 터치: 컨트롤러가 없으면 화면 버튼(던지기/챔질 버튼, 릴 원판, 자리 화살표)으로 할 수 있습니다.
 - 직접 만들기: Ubuntu에서 `apt install aapt apksigner zipalign dalvik-exchange android-sdk-platform-23` 후 `fishing/android/build.sh` 실행.
   서명 키(`fishing/android/debug.keystore`, 비밀번호 android)는 테스트용 디버그 키입니다.
+
+## PC 버전 (윈도우)
+
+- 내려받기: [valley-fishing-win.zip](https://github.com/kimblox26-arch/kimjamminGame/raw/ccr-2e281f05-cr6zfn/fishing/pc/valley-fishing-win.zip) (약 3MB)
+- 압축을 풀고 `ValleyFishing.exe` 를 두 번 클릭하면 됩니다. 설치는 필요 없어요. (`resources.neu` 는 exe 옆에 같이 두세요)
+- 아케이드 스틱(X6)이나 게임패드를 USB로 꽂으면 그대로 됩니다. 키보드/마우스도 됩니다. F11 은 전체 화면.
+- 윈도우 10/11 에 기본으로 들어 있는 Microsoft Edge WebView2 로 화면을 그립니다.
+- 크롬/엣지에서 `index.html` 을 열어도 똑같이 할 수 있습니다.
+- 직접 만들기: `fishing/pc/build.sh` (node, npm, zip 필요. Neutralino 실행 파일을 GitHub에서 받아 옴)

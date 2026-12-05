@@ -23,9 +23,9 @@ const canvas = (w, h) => { const c = document.createElement('canvas'); c.width =
 const ctex = (c, srgb = true) => { const t = new T.CanvasTexture(c); if (srgb) t.encoding = T.sRGBEncoding; t.anisotropy = 4; return t; };
 
 // ---------- 주변 빛 (반사용 환경 지도) ----------
-let ENV = null;
-function env() {
-  if (ENV) return ENV;
+const ENVS = new Map(); // 렌더러마다 따로 (WebGL 화면끼리 텍스처를 못 나눔)
+function env(r = R3) {
+  if (ENVS.has(r)) return ENVS.get(r);
   const sc = new T.Scene();
   const geo = new T.SphereGeometry(10, 48, 24), pos = geo.attributes.position, col = [];
   const sky = new T.Color(0x9cc6e6), hor = new T.Color(0xe8e2cf), gr0 = new T.Color(0x6f7258), gr1 = new T.Color(0x1d2016), c = new T.Color();
@@ -39,10 +39,10 @@ function env() {
   // 사진관 조명판 (매끈한 표면에 길쭉한 반짝임)
   const box = (w, h, x, y, z, k) => { const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: new T.Color(k, k * 0.97, k * 0.92), side: T.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); sc.add(m); };
   box(7, 2.6, -3, 6.5, 5, 5); box(2.4, 7, 7.5, 1.5, -1, 2.6); box(9, 1.2, 1, 3.5, -7.5, 1.8); box(5, 1.5, -6, -1, 5, 0.9);
-  const pm = new T.PMREMGenerator(R3);
-  ENV = pm.fromScene(sc, 0.015).texture;
-  pm.dispose();
-  return ENV;
+  const pm = new T.PMREMGenerator(r), e = pm.fromScene(sc, 0.015).texture;
+  pm.dispose(); geo.dispose();
+  ENVS.set(r, e);
+  return e;
 }
 function stageLights(sc) {
   sc.environment = env();
@@ -235,7 +235,7 @@ function makeFishInst(sp) {
   fish.position.x = -(t.len[0] + t.len[1]) / 2;
   grp.add(fish);
   const sh = new T.Mesh(new T.PlaneGeometry(1, 1), shadowMat()); sh.rotation.x = -Math.PI / 2; sh.renderOrder = -1;
-  const inst = { sp, grp, fish, U, shadow: sh, mats: [bodyM, finM, pectM, eyeM], H: t.sh.H,
+  const inst = { sp, grp, fish, U, shadow: sh, mats: [bodyM, finM, pectM, eyeM], H: t.sh.H, half: (t.len[1] - t.len[0]) / 2,
     dispose() { for (const m of inst.mats) m.dispose(); sh.geometry.dispose(); sh.material.dispose(); t.refs--; } };
   return inst;
 }
@@ -374,42 +374,61 @@ function blank(grp, y0, y1, r0, r1, mat, joints, jointMat) {
   }
   return rAt;
 }
-// 가이드 (줄이 지나가는 고리) — 낚싯대 아래쪽(-x)
-function guides(grp, rAt, list, mat, wrapMat) {
+// 두 점을 잇는 가는 막대 (가이드 다리 등)
+function seg(grp, x0, y0, x1, y1, r, mat) {
+  const d = Math.hypot(x1 - x0, y1 - y0), g = new T.CylinderGeometry(r, r, d, 6);
+  const m = new T.Mesh(g, mat); m.position.set((x0 + x1) / 2, (y0 + y1) / 2, 0);
+  m.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), new T.Vector3((x1 - x0) / d, (y1 - y0) / d, 0)); grp.add(m); return m;
+}
+// 가이드 (줄이 지나가는 고리): 금속 테 + 안쪽 세라믹 링 + 두 다리, 다리는 실로 감아 붙임 — 낚싯대 아래쪽(-x)
+function guides(grp, rAt, list, mat, wrapMat, line) {
+  const ins = M.phys({ color: 0x24262a, metalness: 0.5, roughness: 0.1, clearcoat: 1, clearcoatRoughness: 0.02 });
   for (const [y, rg] of list) {
-    const br = rAt(y), off = br + 0.006 + rg;
-    ring(grp, rg, Math.max(0.0012, rg * 0.13), y, mat, -off, 0);
-    // 다리
-    const leg = new T.CylinderGeometry(0.0012, 0.0016, off - rg, 6); leg.rotateZ(Math.PI / 2); leg.translate(-(off - rg) / 2 - br * 0.3, 0, 0);
-    const l1 = new T.Mesh(leg, mat); l1.position.y = y - rg * 0.4; l1.rotation.z = -0.35; grp.add(l1);
-    if (wrapMat) cyl(grp, br + 0.0012, br + 0.001, y - rg * 0.9 - 0.012, y - rg * 0.9 + 0.006, wrapMat, 16);
+    const br = rAt(y), off = br + 0.004 + rg * 1.15, tb = Math.max(0.0011, rg * 0.12);
+    ring(grp, rg, tb, y, mat, -off, 0);
+    ring(grp, rg * 0.8, tb * 0.9, y, ins, -off, 0);
+    const big = rg > 0.012, lr = Math.max(0.0009, rg * 0.07);
+    seg(grp, -off + rg * 0.9, y - rg * 0.15, -br * 0.9, y - rg * (big ? 1.6 : 2.2), lr, mat);
+    if (big) seg(grp, -off + rg * 0.9, y + rg * 0.15, -br * 0.9, y + rg * 1.6, lr, mat);
+    if (wrapMat) {
+      const ws = big ? [y - rg * 1.6, y + rg * 1.6] : [y - rg * 2.2];
+      for (const w of ws) cyl(grp, rAt(w) + 0.0011, rAt(w) + 0.001, w - 0.012, w + 0.012, wrapMat, 16);
+    }
+    if (line) line.push([-off + rg * 0.1, y]);
   }
 }
-// 스피닝 릴
+// 스피닝 릴: 몸통, 다리, 로터, 스풀(감긴 줄), 드랙 손잡이, 베일과 라인 롤러, 돌아가는 손잡이
 function reel(grp, y, body, accent, spoolM) {
-  const r = new T.Group(); r.position.set(-0.016, y, 0); r.scale.set(1 / ROD_K, 1, 1 / ROD_K); grp.add(r);
-  const T_ = texs();
-  // 다리와 몸통
-  const foot = new T.Mesh(new T.BoxGeometry(0.008, 0.06, 0.012), body); foot.position.set(-0.004, 0.0, 0); r.add(foot);
-  const stem = new T.Mesh(new T.BoxGeometry(0.065, 0.014, 0.012), body); stem.position.set(-0.04, -0.005, 0); stem.rotation.z = -0.25; r.add(stem);
-  const hb = new T.Mesh(new T.SphereGeometry(0.045, 28, 20), body); hb.scale.set(0.9, 1.15, 0.72); hb.position.set(-0.1, -0.01, 0); r.add(hb);
-  const plate = new T.Mesh(new T.CylinderGeometry(0.038, 0.038, 0.012, 32), accent); plate.rotation.x = Math.PI / 2; plate.position.set(-0.1, -0.01, 0.034); r.add(plate);
-  // 손잡이
-  const sh = new T.Mesh(new T.CylinderGeometry(0.005, 0.005, 0.05, 10), accent); sh.rotation.x = Math.PI / 2; sh.position.set(-0.1, -0.01, 0.055); r.add(sh);
-  const arm = new T.Mesh(new T.BoxGeometry(0.012, 0.075, 0.006), accent); arm.position.set(-0.1, -0.045, 0.08); r.add(arm);
-  const knob = new T.Mesh(new T.CylinderGeometry(0.011, 0.013, 0.03, 18), body); knob.rotation.x = Math.PI / 2; knob.position.set(-0.1, -0.08, 0.095); r.add(knob);
-  // 로터, 스풀(감긴 줄), 베일
-  cyl(r, 0.04, 0.034, 0.04, 0.07, body).position.x = -0.1;
-  const sp1 = cyl(r, 0.031, 0.031, 0.07, 0.1, spoolM); sp1.position.x = -0.1;
-  const lip = cyl(r, 0.036, 0.034, 0.1, 0.108, accent); lip.position.x = -0.1;
-  const ln = cyl(r, 0.033, 0.033, 0.074, 0.098, M.phys({ map: T_.line, roughness: 0.3, clearcoat: 0.3 })); ln.position.x = -0.1;
-  const bail = new T.Mesh(new T.TorusGeometry(0.041, 0.0022, 8, 40, Math.PI), M.metal(0xe8e8e8, 0.12));
+  const r = new T.Group(); r.position.set(-0.016, y, 0); r.scale.set(1 / ROD_K, 1, 1 / ROD_K); r.userData.rigid = true; grp.add(r);
+  const T_ = texs(), chrome = M.metal(0xe4e6e8, 0.12);
+  const foot = new T.Mesh(new T.BoxGeometry(0.007, 0.075, 0.013), body); r.add(foot);
+  const stem = new T.Mesh(new T.CylinderGeometry(0.006, 0.009, 0.06, 12), body); stem.rotation.z = Math.PI / 2 + 0.25; stem.position.set(-0.035, -0.006, 0); r.add(stem);
+  const hb = new T.Mesh(new T.SphereGeometry(0.045, 32, 22), body); hb.scale.set(0.9, 1.15, 0.72); hb.position.set(-0.1, -0.01, 0); r.add(hb);
+  const plate = new T.Mesh(new T.CylinderGeometry(0.036, 0.038, 0.01, 32), accent); plate.rotation.x = Math.PI / 2; plate.position.set(-0.1, -0.012, 0.032); r.add(plate);
+  const cap = new T.Mesh(new T.CylinderGeometry(0.012, 0.014, 0.012, 20), chrome); cap.rotation.x = Math.PI / 2; cap.position.set(-0.1, -0.012, -0.034); r.add(cap);
+  // 손잡이 (z축으로 돎)
+  const hg = new T.Group(); hg.position.set(-0.1, -0.012, 0.037); r.add(hg); r.userData.handle = hg;
+  const sh = new T.Mesh(new T.CylinderGeometry(0.0045, 0.0045, 0.02, 10), accent); sh.rotation.x = Math.PI / 2; sh.position.z = 0.01; hg.add(sh);
+  const arm = new T.Mesh(new T.BoxGeometry(0.011, 0.07, 0.005), accent); arm.position.set(0, -0.032, 0.021); hg.add(arm);
+  const ks = new T.Mesh(new T.CylinderGeometry(0.0025, 0.0025, 0.012, 8), chrome); ks.rotation.x = Math.PI / 2; ks.position.set(0, -0.064, 0.028); hg.add(ks);
+  const knob = new T.Mesh(new T.CylinderGeometry(0.009, 0.011, 0.026, 18), body); knob.rotation.x = Math.PI / 2; knob.position.set(0, -0.064, 0.045); hg.add(knob);
+  // 로터, 스풀, 줄, 드랙
+  cyl(r, 0.04, 0.034, 0.035, 0.07, body).position.x = -0.1;
+  cyl(r, 0.031, 0.031, 0.07, 0.1, spoolM).position.x = -0.1;
+  cyl(r, 0.036, 0.034, 0.1, 0.108, accent).position.x = -0.1;
+  cyl(r, 0.0325, 0.0325, 0.074, 0.098, M.phys({ map: T_.line, roughness: 0.3, clearcoat: 0.3 })).position.x = -0.1;
+  cyl(r, 0.017, 0.015, 0.108, 0.125, accent).position.x = -0.1;
+  const dk = cyl(r, 0.0155, 0.0155, 0.112, 0.122, M.phys({ color: 0x0c0c0e, roughness: 0.6, clearcoat: 0 }), 12); dk.position.x = -0.1;
+  // 베일 (반원 철사) + 라인 롤러
+  const bail = new T.Mesh(new T.TorusGeometry(0.041, 0.0022, 8, 40, Math.PI), chrome);
   bail.rotation.x = Math.PI / 2; bail.rotation.z = 0.3; bail.position.set(-0.1, 0.066, 0); r.add(bail);
+  const roll = new T.Mesh(new T.CylinderGeometry(0.0045, 0.0045, 0.01, 12), chrome); roll.position.set(-0.1 + 0.041 * Math.cos(0.3), 0.066, -0.041 * Math.sin(0.3)); r.add(roll);
   return r;
 }
 const ROD_K = 1.7;
-function buildRod(i) {
-  const T_ = texs(), grp = new T.Group(), L = 2;
+// 낚싯대 모형: 아래(손잡이 끝)가 y=0, 끝이 y≈2. meta = 끝 높이, 줄이 지나는 길(릴 → 가이드 → 끝)
+function buildRodModel(i) {
+  const T_ = texs(), grp = new T.Group(), meta = { tipY: 2, line: [], reel: null };
   const gold = M.metal(0xd8aa48, 0.2), chrome = M.metal(0xdcdfe3, 0.1), gun = M.metal(0x3b3f45, 0.32);
   switch (i) {
     case 0: { // 대나무
@@ -420,6 +439,7 @@ function buildRod(i) {
       const node = M.phys({ color: 0x8a6428, roughness: 0.5, clearcoat: 0.3 });
       for (let y = 0.36; y < 1.86; y += 0.19) ring(grp, rAt(y) + 0.0005, Math.max(0.0012, rAt(y) * 0.16), y, node);
       cyl(grp, 0.0015, 0.001, 1.92, 1.99, M.phys({ color: 0xd8382e, roughness: 0.6, clearcoat: 0 }), 8);
+      meta.tipY = 1.99;
       break;
     }
     case 1: { // 글라스 민장대
@@ -429,6 +449,7 @@ function buildRod(i) {
       cyl(grp, 0.021, 0.02, 0.32, 0.345, chrome);
       blank(grp, 0.33, 1.95, 0.019, 0.0035, gm, [0.75, 1.15, 1.55], chrome);
       cyl(grp, 0.0016, 0.001, 1.95, 2.02, M.phys({ color: 0xf2c230, roughness: 0.6, clearcoat: 0 }), 8);
+      meta.tipY = 2.02;
       break;
     }
     case 2: { // 카본 계류대
@@ -438,6 +459,7 @@ function buildRod(i) {
       cyl(grp, 0.0225, 0.019, 0.3, 0.33, gold);
       blank(grp, 0.32, 1.96, 0.0175, 0.003, cm, [0.74, 1.13, 1.52], gold);
       cyl(grp, 0.0016, 0.001, 1.96, 2.03, M.phys({ color: 0xff6a2a, roughness: 0.6, clearcoat: 0 }), 8);
+      meta.tipY = 2.03;
       break;
     }
     case 3: case 4: { // 스피닝 루어 세트 / 고탄성 카본 루어 세트
@@ -448,15 +470,21 @@ function buildRod(i) {
       const grip = prem ? M.phys({ map: T_.eva, roughness: 0.85, clearcoat: 0 }) : M.phys({ map: T_.cork, roughness: 0.85, clearcoat: 0 });
       cyl(grp, 0.022, 0.021, 0, 0.11, grip);
       cyl(grp, 0.023, 0.023, -0.012, 0.004, prem ? gold : gun);
+      // 릴 시트 (릴 다리를 조이는 나사)
       cyl(grp, 0.017, 0.017, 0.11, 0.25, prem ? M.phys({ map: T_.carbon, roughness: 0.3, clearcoat: 1 }) : gun);
       cyl(grp, 0.019, 0.018, 0.11, 0.135, gm); cyl(grp, 0.018, 0.019, 0.225, 0.25, gm);
+      for (let k = 0; k < 6; k++) ring(grp, 0.0186, 0.0011, 0.115 + k * 0.0035, gm);
       cyl(grp, 0.021, 0.017, 0.25, 0.37, grip);
       cyl(grp, 0.0175, 0.0165, 0.37, 0.385, gm);
       const rAt = blank(grp, 0.38, 2.0, 0.0155, 0.0026, paint);
       const wrap = M.phys({ map: T_.thread, color: prem ? 0xd8aa48 : 0x10161e, roughness: 0.4, clearcoat: 1 });
-      guides(grp, rAt, [[0.62, 0.03], [0.9, 0.021], [1.15, 0.014], [1.36, 0.01], [1.55, 0.008], [1.72, 0.007], [1.86, 0.006]], gm, wrap);
-      ring(grp, 0.004, 0.0012, 2.0, gm, 0, 0);
-      reel(grp, 0.18, prem ? M.phys({ color: 0x15161a, metalness: 0.6, roughness: 0.25, clearcoat: 1 }) : M.metal(0xb9c0c8, 0.25),
+      cyl(grp, 0.0158, 0.0154, 0.385, 0.42, wrap); // 훅 키퍼 자리 장식 실
+      meta.line.push([-0.016 - 0.1 / ROD_K + 0.034 / ROD_K, 0.18 + 0.09]);
+      guides(grp, rAt, [[0.62, 0.03], [0.9, 0.021], [1.15, 0.014], [1.36, 0.01], [1.55, 0.008], [1.72, 0.007], [1.86, 0.006]], gm, wrap, meta.line);
+      ring(grp, 0.004, 0.0012, 2.0, gm, -0.003, 0);
+      cyl(grp, 0.003, 0.0028, 1.985, 2.0, gm, 10);
+      meta.tipY = 2.0;
+      meta.reel = reel(grp, 0.18, prem ? M.phys({ color: 0x15161a, metalness: 0.6, roughness: 0.25, clearcoat: 1 }) : M.metal(0xb9c0c8, 0.25),
         prem ? gold : M.phys({ color: 0x14161a, roughness: 0.4, clearcoat: 1 }), prem ? M.metal(0xc99a3a, 0.18) : M.metal(0x8b949e, 0.2));
       break;
     }
@@ -470,11 +498,17 @@ function buildRod(i) {
       for (const y of [0.76, 1.16, 1.56]) { cyl(grp, rAt(y) + 0.0022, rAt(y) + 0.0018, y + 0.008, y + 0.045, silk, 18); cyl(grp, rAt(y) + 0.0024, rAt(y) + 0.0024, y + 0.045, y + 0.05, gold, 18); }
       cyl(grp, 0.0215, 0.02, 0.37, 0.42, silk);
       cyl(grp, 0.0016, 0.001, 1.97, 2.04, M.phys({ color: 0xe8c040, roughness: 0.4 }), 8);
+      meta.tipY = 2.04;
       break;
     }
   }
+  meta.line.push([0, meta.tipY]);
+  return { grp, meta };
+}
+function buildRod(i) {
+  const { grp } = buildRodModel(i);
   grp.scale.set(ROD_K, 1, ROD_K); // 화면에서 잘 보이게 조금 굵게
-  grp.position.y = -L * 0.46; // 가운데를 축으로
+  grp.position.y = -2 * 0.46; // 가운데를 축으로
   const outer = new T.Group(), spin = new T.Group();
   spin.add(grp); outer.add(spin);
   return { outer, spin };
@@ -504,5 +538,163 @@ F3.drawRod = (cv, i, dt) => {
 F3.rodDrag = (dx, end) => {
   if (end) { rodV.drag = null; return; }
   rodV.drag = true; rodV.ang += dx * 0.012; rodV.vel = clamp(dx * 0.6, -6, 6);
+};
+
+// ---------- 게임 화면: 손에 든 낚싯대 + 끌어올린 물고기 (물 그림 위에 겹친 3D 층) ----------
+// 게임 세계 (X 오른쪽, Y 가까운 쪽, Z 위) → three (x, y 위, z 가까운 쪽)
+const GAME_TH = 1.7; // 게임 화면에서는 손에 든 느낌이 나게 굵게
+const g2t = (X, Y, Z) => new T.Vector3(X, Z, Y);
+const t2g = v => ({ X: v.x, Y: v.z, Z: v.y });
+// 낚싯대 휨: 끝으로 갈수록 많이 휨 (각도 = uB × (s/L)^2.5)
+const BEND = `
+uniform float uB; uniform vec2 uD; uniform float uL;
+float rbA(float s) { float m = clamp(s / uL, 0.0, 1.2); return uB * m * m * sqrt(m); }
+vec2 rbP(float s) {
+  if (s <= 0.0) return vec2(0.0, s);
+  vec2 p = vec2(0.0); float ds = s / 10.0;
+  for (int i = 0; i < 10; i++) { float ph = rbA((float(i) + 0.5) * ds); p += vec2(sin(ph), cos(ph)) * ds; }
+  return p;
+}`;
+function bendMat(mat, U) {
+  mat.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, U);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\n' + BEND)
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+{ float ph = rbA(position.y), c = cos(ph), s = sin(ph); float nd = dot(objectNormal.xz, uD), ny = objectNormal.y;
+  vec2 pp = objectNormal.xz - nd * uD; float d2 = nd * c + ny * s; objectNormal = vec3(pp.x + d2 * uD.x, ny * c - nd * s, pp.y + d2 * uD.y); }`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+{ float ph = rbA(position.y), c = cos(ph), s = sin(ph); vec2 P = rbP(position.y); float od = dot(position.xz, uD);
+  vec2 pp = position.xz - od * uD; float dd = P.x + od * c; transformed = vec3(pp.x + dd * uD.x, P.y - od * s, pp.y + dd * uD.y); }`);
+  };
+  mat.customProgramCacheKey = () => 'rod-bend';
+}
+const rbA = (s, B, L) => B * Math.pow(clamp(s / L, 0, 1.2), 2.5);
+function rbPt(x, y, B, D, L, out) { // 낚싯대 안의 점 (z=0) → 휜 뒤 위치
+  let px = 0, py = y;
+  if (y > 0) { py = 0; const n = 24, ds = y / n; for (let i = 0; i < n; i++) { const ph = rbA((i + 0.5) * ds, B, L); px += Math.sin(ph) * ds; py += Math.cos(ph) * ds; } }
+  const ph = rbA(y, B, L), c = Math.cos(ph), s = Math.sin(ph), od = x * D.x, dd = px + od * c;
+  return out.set(x - od * D.x + dd * D.x, py - od * s, -od * D.y + dd * D.y);
+}
+function gameRod(i) {
+  const { grp, meta } = buildRodModel(i), TH = GAME_TH;
+  grp.scale.set(ROD_K * TH, 1, ROD_K * TH); grp.updateMatrixWorld(true);
+  const root = new T.Group(), body = new T.Group(), U = { uB: { value: 0 }, uD: { value: new T.Vector2(-1, 0) }, uL: { value: meta.tipY } };
+  root.add(body);
+  const rigid = [], meshes = [], mats = new Set();
+  const inRigid = o => { for (let p = o; p; p = p.parent) if (p.userData.rigid) return true; return false; };
+  grp.traverse(o => { if (o.userData.rigid) rigid.push(o); else if (o.isMesh && !inRigid(o)) meshes.push(o); });
+  // 모양을 낚싯대 좌표로 굳힘 → 꼭짓점마다 휨 계산
+  for (const m of meshes) { const g = m.geometry.clone(); g.applyMatrix4(m.matrixWorld); m.geometry.dispose(); body.add(new T.Mesh(g, m.material)); mats.add(m.material); }
+  for (const mt of mats) bendMat(mt, U);
+  { const all = new Set(); root.traverse(o => { if (o.material) all.add(o.material); }); for (const mt of all) if (mt.envMapIntensity != null) mt.envMapIntensity *= 0.55; }
+  for (const r of rigid) { r.matrixWorld.decompose(r.position, r.quaternion, r.scale); r.scale.setScalar(TH); r.removeFromParent(); root.add(r); }
+  const R = { root, U, meta, handle: meta.reel ? meta.reel.userData.handle : null, line: null, mats };
+  if (meta.line.length > 1) {
+    const lg = new T.BufferGeometry(); lg.setAttribute('position', new T.Float32BufferAttribute(new Float32Array(meta.line.length * 3), 3));
+    R.line = new T.Line(lg, new T.LineBasicMaterial({ color: 0xeef3ee, transparent: true, opacity: 0.85, toneMapped: false }));
+    R.line.frustumCulled = false; root.add(R.line);
+  }
+  root.traverse(o => { if (o.isMesh) o.frustumCulled = false; });
+  return R;
+}
+function disposeObj(o) {
+  o.traverse(c => { if (c.geometry) c.geometry.dispose(); if (c.material) c.material.dispose(); });
+}
+const GM = { r: null, sc: null, cam: null, rodI: -1, rod: null, fish: null, fkey: null, piv: null, lost: false };
+const _v = new T.Vector3(), _m = new T.Matrix4(), UP = new T.Vector3(0, 1, 0);
+F3.gameInit = cv => {
+  if (GM.r) return true;
+  if (!F3.ok) return false;
+  try {
+    const r = new T.WebGLRenderer({ canvas: cv, antialias: true, alpha: true, powerPreference: 'default' });
+    r.outputEncoding = T.sRGBEncoding; r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 1.05; r.setClearColor(0, 0);
+    cv.addEventListener('webglcontextlost', e => { e.preventDefault(); GM.lost = true; });
+    const sc = new T.Scene(); sc.environment = env(r);
+    const L = FG.LIGHT, sun = new T.DirectionalLight(0xfff0da, 1.35); sun.position.set(L[0], L[2], L[1]); sc.add(sun);
+    const sky = new T.DirectionalLight(0xbcdcff, 0.45); sky.position.set(0.6, 0.5, -0.8); sc.add(sky);
+    sc.add(new T.HemisphereLight(0xdcecff, 0x46553a, 0.5));
+    Object.assign(GM, { r, sc, cam: new T.PerspectiveCamera(50, 1, 0.01, 20) });
+    return true;
+  } catch (e) { console.warn('게임 3D 층을 쓸 수 없어요', e); return false; }
+};
+// o = { W, H, pr, cam: {X,Y,Z,pitch,fn}, rod: {i, base, tip, bend:[X,Y,Z], reel, roll} | null, fish: {key, sp, mouth, len, spin, swing, t} | null }
+// 돌려줌: { tip (휜 낚싯대 끝, 게임 좌표), spine: [밑→끝 점들] }
+F3.gameFrame = o => {
+  if (!GM.r || GM.lost) return null;
+  try {
+    const r = GM.r, c = o.cam, cam = GM.cam;
+    if (r.getPixelRatio() !== o.pr) r.setPixelRatio(o.pr);
+    r.getSize(v2); if (v2.x !== o.W || v2.y !== o.H) r.setSize(o.W, o.H, false);
+    cam.fov = 2 * Math.atan(0.5 / c.fn) * 180 / Math.PI; cam.aspect = o.W / o.H; cam.updateProjectionMatrix();
+    const sp = Math.sin(c.pitch), cp = Math.cos(c.pitch);
+    cam.position.set(c.X, c.Z, c.Y); cam.up.set(0, cp, -sp); cam.lookAt(c.X, c.Z - sp, c.Y - cp);
+    let out = null;
+    // 낚싯대
+    if (o.rod) {
+      if (GM.rodI !== o.rod.i) {
+        if (GM.rod) { GM.sc.remove(GM.rod.root); disposeObj(GM.rod.root); }
+        GM.rod = gameRod(o.rod.i); GM.rodI = o.rod.i; GM.sc.add(GM.rod.root);
+      }
+      const R = GM.rod, b = g2t(o.rod.base.X, o.rod.base.Y, o.rod.base.Z), t = g2t(o.rod.tip.X, o.rod.tip.Y, o.rod.tip.Z);
+      const Ym = t.clone().sub(b), len = Ym.length(); Ym.divideScalar(len);
+      const Xm = UP.clone().addScaledVector(Ym, -Ym.y).normalize();
+      if (o.rod.roll) Xm.applyAxisAngle(Ym, o.rod.roll);
+      const Zm = Xm.clone().cross(Ym);
+      R.root.quaternion.setFromRotationMatrix(_m.makeBasis(Xm, Ym, Zm));
+      R.root.position.copy(b); R.root.scale.setScalar(len / R.meta.tipY);
+      R.root.visible = true;
+      const bv = g2t(o.rod.bend[0], o.rod.bend[1], o.rod.bend[2]), bx = bv.dot(Xm), bz = bv.dot(Zm), bm = Math.hypot(bx, bz);
+      if (bm > 1e-5) R.U.uD.value.set(bx / bm, bz / bm);
+      R.U.uB.value = Math.min(1.7, bm);
+      if (R.handle) R.handle.rotation.z = -o.rod.reel;
+      R.root.updateMatrixWorld(true);
+      const B = R.U.uB.value, D = R.U.uD.value, L = R.meta.tipY;
+      if (R.line) {
+        const pa = R.line.geometry.attributes.position;
+        R.meta.line.forEach(([x, y], k) => { rbPt(x * ROD_K * GAME_TH, k || !R.handle ? y : R.meta.line[0][1] + (y - R.meta.line[0][1]), B, D, L, _v); pa.setXYZ(k, _v.x, _v.y, _v.z); });
+        pa.needsUpdate = true;
+      }
+      const spine = [];
+      for (let k = 0; k <= 8; k++) { rbPt(0, L * k / 8, B, D, L, _v); spine.push(t2g(_v.applyMatrix4(R.root.matrixWorld))); }
+      out = { tip: spine[8], spine };
+    } else if (GM.rod) GM.rod.root.visible = false;
+    // 끌어올린 물고기 (입에 줄이 걸려 매달림)
+    const f = o.fish;
+    if (!f || GM.fkey !== f.key) {
+      if (GM.fish) { GM.sc.remove(GM.piv); GM.fish.dispose(); GM.fish = null; GM.piv = null; GM.fkey = null; }
+      if (f) {
+        const I = makeFishInst(f.sp); I.seed = Math.random() * 10;
+        const piv = new T.Group(); piv.add(I.grp); GM.sc.add(piv);
+        I.grp.rotation.z = Math.PI / 2; I.grp.position.y = -I.half;
+        I.grp.traverse(m => { if (m.isMesh) m.frustumCulled = false; });
+        Object.assign(GM, { fish: I, piv, fkey: f.key });
+      }
+    }
+    if (f && GM.fish) {
+      const I = GM.fish, P = GM.piv;
+      P.position.copy(g2t(f.mouth.X, f.mouth.Y, f.mouth.Z));
+      P.scale.setScalar(f.len / (2 * I.half));
+      P.rotation.set(f.tilt || 0, f.spin || 0, f.swing || 0, 'YXZ');
+      flop(I, f.t, f.k == null ? 1 : f.k);
+    }
+    r.render(GM.sc, cam);
+    return out || {};
+  } catch (e) { console.error(e); GM.lost = true; return null; }
+};
+F3.gameClear = () => { if (GM.r && !GM.lost) { GM.r.clear(); } };
+
+// ---------- 아이콘 등에 쓰는 한 장 그림: 물고기를 원하는 자세로 ----------
+F3.pose = (cv, sp, o = {}) => {
+  if (!F3.ok) return false;
+  const sc = new T.Scene(); stageLights(sc);
+  const I = makeFishInst(sp); I.seed = o.seed || 1; sc.add(I.grp);
+  flop(I, o.t || 0, o.k == null ? 1 : o.k);
+  I.grp.rotation.set(o.rx || 0, o.ry == null ? Math.PI - F3.yaw : o.ry, o.rz || 0);
+  const cam = new T.PerspectiveCamera(o.fov || 24, cv.width / cv.height, 0.05, 50);
+  cam.position.set(0, o.camY || 0, o.dist || 3.2); cam.lookAt(0, 0, 0);
+  renderTo(cv, sc, cam);
+  sc.remove(I.grp); I.dispose();
+  return true;
 };
 })();
