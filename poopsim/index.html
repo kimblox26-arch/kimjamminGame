@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>똥싸기 시뮬레이터 — POOP SIMULATOR</title>
+<meta name="theme-color" content="#0f141b">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./css/style.css?v=1">
+<script type="importmap">
+{ "imports": { "three": "../vendor/three/three.module.min.js", "three/addons/": "../vendor/three/addons/" } }
+</script>
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<!-- 로딩 -->
+<section id="loading" class="screen">
+  <div class="load-box">
+    <div class="load-logo">똥싸기 <b>시뮬레이터</b></div>
+    <div class="load-bar"><i></i></div>
+    <div class="load-text">화장실 청소 중...</div>
+  </div>
+  <div class="load-tip">TIP. 초록색에 멈출수록 크고 귀한 똥이 나옵니다</div>
+</section>
+
+<!-- 메인 메뉴 -->
+<section id="menu" class="screen hidden">
+  <div class="menu-shade"></div>
+  <div class="menu-left">
+    <div class="logo">
+      <img class="logo-poop" alt="">
+      <div class="logo-text"><span class="l1">똥싸기</span><span class="l2">시뮬레이터</span><span class="l3">POOP SIMULATOR</span></div>
+    </div>
+    <nav class="menu-nav">
+      <button class="mbtn primary" data-act="play"><span>게임 시작</span><em>▶</em></button>
+      <button class="mbtn" data-act="new"><span>새로 시작</span></button>
+      <button class="mbtn" data-act="howto"><span>조작법</span></button>
+      <button class="mbtn" data-act="settings"><span>설정</span></button>
+      <button class="mbtn" data-act="credits"><span>제작진</span></button>
+    </nav>
+  </div>
+  <aside class="news">
+    <div class="news-head">새 소식 <span>UPDATE 1.0</span></div>
+    <div class="news-card"><img class="news-img" alt=""><div><b>무지개똥 등장!</b><p>초록색 PERFECT 구간에서만 나오는 전설의 똥. 기본 가격의 ×20!</p></div></div>
+    <div class="news-card"><div class="news-ico">🐕</div><div><b>똥개 상점 오픈</b><p>화장실 왼쪽 상점에서 똥을 팔고 업그레이드하세요.</p></div></div>
+  </aside>
+  <div class="menu-foot"><span>v1.0.0</span><span>© 똥싸기 시뮬레이터 · 모든 소리는 실시간 합성</span></div>
+</section>
+
+<!-- 게임 HUD -->
+<section id="hud" class="hidden">
+  <div class="hud-tl">
+    <div class="pill coin-pill"><i class="coin"></i><b id="coins">0</b></div>
+    <div class="pill small"><span>💩</span><b id="poopCount">0</b><span class="dim">총 싼 똥</span></div>
+  </div>
+  <button id="pauseBtn" class="icon-btn" aria-label="일시정지"><i></i><i></i></button>
+  <div id="objective" class="objective"></div>
+  <div id="actions"></div>
+  <div id="hotbarWrap"><div class="hotbar-title">인벤토리 <span id="invCount">0</span></div><div id="hotbar"></div></div>
+  <div id="joystick"><div class="ring"></div><div class="knob"></div></div>
+  <div id="bubble" class="bubble hidden">멍멍!</div>
+</section>
+<div id="toasts"></div>
+
+<!-- 힘주기 타이밍 -->
+<section id="timing" class="hidden">
+  <div class="timing-box">
+    <div class="timing-title">힘 줄 타이밍!</div>
+    <div class="tbar">
+      <div class="seg black" style="flex:17"></div><div class="seg red" style="flex:15"></div><div class="seg yellow" style="flex:12"></div><div class="seg green" style="flex:12"></div><div class="seg yellow" style="flex:12"></div><div class="seg red" style="flex:15"></div><div class="seg black" style="flex:17"></div>
+      <div class="cursor"></div>
+    </div>
+    <div class="timing-hint">화면 아무 곳이나 터치!</div>
+    <div class="timing-result"></div>
+  </div>
+</section>
+
+<!-- 결과 카드 -->
+<section id="result" class="hidden">
+  <div class="result-card">
+    <div class="rc-shine"></div>
+    <div class="rc-top">새 똥이 나왔다!</div>
+    <div class="rc-img"><img alt=""></div>
+    <div class="rc-name"></div>
+    <div class="rc-stats">
+      <div><span>무게</span><b class="rc-w"></b></div>
+      <div><span>크기</span><b class="rc-s"></b></div>
+      <div><span>가치</span><b class="rc-v"></b></div>
+    </div>
+    <div class="rc-hint">변기 앞에서 <b>똥꺼내기</b>를 눌러 챙기세요</div>
+  </div>
+</section>
+
+<!-- 상점 -->
+<section id="shop" class="overlay hidden">
+  <div class="panel shop-panel">
+    <button class="xbtn" data-close aria-label="닫기">✕</button>
+    <div class="shop-sign">똥 삽니다</div>
+    <div class="shop-dog"><div class="dog-face">🐕</div><div class="dog-talk"><b>똥개</b><p class="type"></p></div></div>
+    <div class="shop-btns">
+      <button class="big-btn sell" data-act="sell"><span class="ico">💰</span>똥팔기<em>▾</em></button>
+      <div class="sub-opts">
+        <button class="sub-btn" data-act="sellOne">한개만 팔기</button>
+        <button class="sub-btn all" data-act="sellAll">전부팔기 <small class="all-val"></small></button>
+      </div>
+      <button class="big-btn up" data-act="upgrade"><span class="ico">⬆</span>업그레이드</button>
+    </div>
+  </div>
+</section>
+
+<!-- 팔 똥 고르기 (인벤토리 메뉴) -->
+<section id="picker" class="overlay hidden">
+  <div class="panel picker-panel">
+    <button class="xbtn" data-close aria-label="뒤로가기">✕</button>
+    <div class="panel-title">팔 똥 고르기 <span class="sub">내 인벤토리</span></div>
+    <div class="scroll-area"><div class="pick-grid"></div></div>
+    <div class="picker-foot">
+      <div class="pick-info">팔 똥을 선택하세요</div>
+      <button class="sell-btn" disabled>팔기</button>
+    </div>
+  </div>
+</section>
+
+<!-- 업그레이드 -->
+<section id="upgrades" class="overlay hidden">
+  <div class="panel up-panel">
+    <button class="xbtn" data-close aria-label="뒤로가기">✕</button>
+    <div class="panel-title">업그레이드 <span class="sub">보유 <i class="coin sm"></i><b class="up-coins">0</b></span></div>
+    <div class="scroll-area up-scroll"><div class="up-list"></div></div>
+    <div class="scroll-hint">위아래로 드래그해서 더 보기</div>
+  </div>
+</section>
+
+<!-- 일시정지 -->
+<section id="pause" class="overlay hidden">
+  <div class="panel pause-panel">
+    <div class="panel-title">일시정지</div>
+    <button class="mbtn wide primary" data-act="resume"><span>계속하기</span></button>
+    <button class="mbtn wide" data-act="settings"><span>설정</span></button>
+    <button class="mbtn wide" data-act="howto"><span>조작법</span></button>
+    <button class="mbtn wide" data-act="menu"><span>메인 메뉴로</span></button>
+  </div>
+</section>
+
+<!-- 공용 창 (설정/조작법/제작진/확인) -->
+<section id="modal" class="overlay hidden">
+  <div class="panel modal-panel">
+    <button class="xbtn" data-close aria-label="닫기">✕</button>
+    <div class="panel-title"></div>
+    <div class="modal-body"></div>
+  </div>
+</section>
+
+<div id="fade"></div>
+<script type="module" src="./js/main.js?v=1"></script>
+</body>
+</html>
