@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0d1030">
+<meta name="screen-orientation" content="landscape">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>클래스 퀘스트 — RPG 학급운영</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<div id="stage">
+
+  <!-- ============ 메인 화면 ============ -->
+  <section id="title" class="screen active">
+    <canvas id="fx"></canvas>
+    <div class="bg" aria-hidden="true">
+      <div class="moon"></div>
+      <svg class="layer far" viewBox="0 0 1600 300" preserveAspectRatio="none"><path d="M0 300V170L120 110 230 160 360 70 480 150 600 95 720 160 860 60 990 150 1120 90 1250 160 1380 80 1500 140 1600 100V300Z"/></svg>
+      <svg class="castle" viewBox="0 0 260 200"><path d="M20 200V95h14V80h10v15h12V80h10v15h14V60l10-18 10 18v35h18V30h10V14h8v16h4V14h8v16h4V14h8v16h10v65h18V60l10-18 10 18v140Z"/><rect class="win" x="122" y="52" width="6" height="12" rx="3"/><rect class="win" x="50" y="120" width="6" height="10" rx="3"/><rect class="win" x="204" y="118" width="6" height="10" rx="3"/><path class="win" d="M115 200v-40a10 10 0 0 1 20 0v40Z"/></svg>
+      <svg class="layer near" viewBox="0 0 1600 220" preserveAspectRatio="none"><path d="M0 220V120L160 70 300 130 470 80 640 140 800 100 980 150 1150 85 1320 135 1480 95 1600 125V220Z"/></svg>
+      <div class="fog"></div>
+    </div>
+
+    <div class="title-wrap">
+      <div class="title-left">
+        <div class="tag">RPG 학급운영</div>
+        <h1 class="logo"><span>클래스</span><b>퀘스트</b></h1>
+        <p class="tagline">잔소리 대신 <em>미션</em>을, 칭찬 대신 <em>경험치</em>를.</p>
+        <nav class="menu">
+          <button class="mbtn primary" data-go="teacher"><i>▶</i><span>선생님으로 시작<small>인증 없이 바로 입장</small></span></button>
+          <button class="mbtn" data-go="student"><i>🎒</i><span>학생으로 입장<small>내 상태창 보기</small></span></button>
+          <button class="mbtn" data-go="guide"><i>📜</i><span>게임 가이드<small>레벨 · 등급 · 보상</small></span></button>
+        </nav>
+      </div>
+      <div class="title-right">
+        <div class="status-card demo" id="heroCard"></div>
+        <div class="tap-hint">👆 상태창을 눌러 경험치를 받아 보세요</div>
+      </div>
+    </div>
+
+    <footer class="tfoot">
+      <span>설치 없이 바로 시작 · 기본 기능 무료</span>
+      <div class="icons">
+        <button class="ibtn" id="sndBtn" title="소리">🔊</button>
+        <button class="ibtn" id="fsBtn" title="전체 화면">⛶</button>
+      </div>
+    </footer>
+  </section>
+
+  <!-- ============ 선생님 대시보드 ============ -->
+  <section id="teacher" class="screen">
+    <header class="topbar">
+      <button class="back" data-go="title">◀ 메인</button>
+      <input id="className" class="class-name" maxlength="20" aria-label="학급 이름">
+      <span class="pill" id="tCount"></span>
+      <div class="spacer"></div>
+      <button class="tbtn" id="allReward">🎁 전체 보상 +30</button>
+    </header>
+    <div class="dash">
+      <aside class="side">
+        <button class="tab active" data-tab="roster">🛡️ 학생 목록</button>
+        <button class="tab" data-tab="pick">🎲 랜덤 뽑기</button>
+        <form id="addForm" class="add">
+          <input id="addName" maxlength="10" placeholder="학생 이름" autocomplete="off">
+          <button>추가</button>
+        </form>
+      </aside>
+      <main class="main">
+        <div class="panel-roster grid" id="roster"></div>
+        <div class="panel-pick hidden" id="pickPanel">
+          <div class="slot" id="slot">?</div>
+          <button class="mbtn primary small" id="pickBtn"><i>🎲</i><span>뽑기!</span></button>
+        </div>
+      </main>
+      <aside class="detail" id="detail"></aside>
+    </div>
+  </section>
+
+  <!-- ============ 학생 화면 ============ -->
+  <section id="student" class="screen">
+    <header class="topbar">
+      <button class="back" data-go="title">◀ 메인</button>
+      <h2 id="sTitle">누구인가요?</h2>
+    </header>
+    <div class="who grid" id="whoGrid"></div>
+    <div class="mine hidden" id="mine"></div>
+  </section>
+
+  <!-- ============ 가이드 ============ -->
+  <div class="modal hidden" id="guide">
+    <div class="sheet">
+      <h3>📜 게임 가이드</h3>
+      <div class="guide-cols">
+        <div>
+          <h4>이렇게 진행해요</h4>
+          <ol>
+            <li>선생님으로 시작 → 학생을 추가해요.</li>
+            <li>학생을 눌러 미션·칭찬 보상을 줘요.</li>
+            <li>경험치가 쌓이면 레벨과 등급이 올라요.</li>
+            <li>학생은 학생으로 입장해 자기 상태창을 봐요.</li>
+          </ol>
+          <p class="note">데이터는 이 기기(브라우저)에 저장돼요.</p>
+        </div>
+        <div>
+          <h4>등급</h4>
+          <ul class="tiers" id="tierList"></ul>
+        </div>
+      </div>
+      <button class="mbtn primary small" data-close><span>확인</span></button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+</div>
+<script src="./app.js"></script>
+</body>
+</html>
