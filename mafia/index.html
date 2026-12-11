@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>마피아 게임</title>
+<meta name="claude:search" content="AI 주민들과 원탁에 둘러앉아 하는 1인용 마피아 추리 게임. 밤에는 마피아·경찰·의사가 능력을 쓰고, 낮에는 대화로 의심하고 변호하며 투표로 처형합니다. 와인색 펠트 원탁과 모자 쓴 인물들이 있는 느와르 분위기의 화면. 마피아, 늑대인간, 사회적 추리 게임과 비슷합니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 느와르 추리극 — 낮게 깔린 긴장감, 짧고 단단한 말
+   IDEA: 뒷골목 카드 테이블 — 둘러앉은 원탁 자체가 게임판
+   PICTURE: 와인색 펠트 원탁, 가운데 달/해가 밤낮을 알리고 모자 쓴 인물들이 둘러앉음
+   COLOUR and TYPE: 밤 잉크 #120d16 / 낮 본지 #ebe1d0, 펠트 와인, 핏빛 강조; Black Han Sans + Noto Sans KR
+   LAYOUT: 왼쪽 원탁+행동 바, 오른쪽 대화록; 860px 아래에선 세로로 쌓기 */
+:root{color-scheme:dark;--bg:#120d16;--panel:#1c1520;--line:#3a2c38;--ink:#f1e6d8;--mute:#a7978c;--acc:#e0313f;--felt:#6b1e2a;--felt2:#320b14;--glow:#2a1d33}
+body.day{color-scheme:light;--bg:#ebe1d0;--panel:#f8f2e8;--line:#d6c7b1;--ink:#22171b;--mute:#6d5c55;--acc:#b5182a;--felt:#8a2a37;--felt2:#4f1320;--glow:#fff8ea}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse 90% 60% at 35% -10%,var(--glow),var(--bg) 65%) fixed,var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip;transition:background-color .9s,color .9s}
+h1,h2{font-family:"Black Han Sans","Noto Sans KR",sans-serif;font-weight:400;line-height:1.05;margin:0;text-wrap:balance}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:14px max(4vw,14px);border-bottom:1px solid var(--line)}
+.top h1{font-size:34px;color:var(--acc)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;flex:1}
+.chip{padding:4px 12px;border:1px solid var(--line);border-radius:99px;font-size:14px;font-weight:600;white-space:nowrap}
+.chip:empty{display:none}
+.wrap{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:20px;padding:18px max(4vw,14px) 28px;max-width:1240px;margin:auto}
+.table{position:relative;aspect-ratio:1;width:min(100%,600px);margin:0 auto}
+.felt{position:absolute;inset:18%;border-radius:50%;background:radial-gradient(circle at 50% 38%,var(--felt),var(--felt2) 72%);box-shadow:0 0 0 9px #2b1a14,0 0 0 12px #6b4a2e,0 28px 60px rgba(0,0,0,.45),inset 0 0 50px rgba(0,0,0,.55);display:grid;place-items:center}
+.lamp{display:grid;justify-items:center;gap:4px;width:56%;color:#f3e9d2;text-align:center}
+.lamp svg{width:70%;filter:drop-shadow(0 0 18px rgba(255,236,200,.35))}
+.lamp b{font:400 clamp(16px,3vw,24px)/1.1 "Black Han Sans",sans-serif}
+.lamp small{font-size:13px;opacity:.75}
+body.day .moon,body:not(.day) .sun{display:none}
+.seat{position:absolute;transform:translate(-50%,-50%);width:clamp(62px,16%,96px);display:grid;justify-items:center;gap:2px;padding:4px 2px;background:none;border:0;border-radius:14px;color:var(--ink);font:inherit;cursor:default}
+.seat.can{cursor:pointer}.seat.can:hover .av{transform:translateY(-3px)}
+.av{position:relative;width:78%;aspect-ratio:1;border-radius:50%;background:var(--panel);box-shadow:0 0 0 2px var(--line),0 6px 14px rgba(0,0,0,.3);transition:transform .15s,box-shadow .15s;overflow:visible}
+.av svg{width:100%;height:100%;border-radius:50%;display:block}
+.seat.sel .av{box-shadow:0 0 0 4px var(--acc),0 0 22px var(--acc)}
+.seat.dead .av{filter:grayscale(1) brightness(.55)}
+.seat.dead .av::after{content:"";position:absolute;inset:44% -6%;background:var(--acc);border-radius:3px;transform:rotate(-24deg);opacity:.85}
+.seat.dead .nm{text-decoration:line-through;color:var(--mute)}
+.nm{font-weight:800;font-size:14px;white-space:nowrap}.nm small{color:var(--acc);font-size:13px}
+.tag{font-size:13px;line-height:1;padding:3px 7px;border-radius:99px;white-space:nowrap;background:var(--line)}
+.tag.m{background:var(--acc);color:#fff}.tag.c{background:#2f7d5b;color:#fff}.tag.cl{border:1px dashed var(--mute);background:none}
+.vc{position:absolute;right:-6px;top:-6px;min-width:24px;height:24px;border-radius:12px;background:var(--acc);color:#fff;font:800 14px/24px sans-serif;text-align:center;font-style:normal}
+.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 10px;margin-top:14px;padding:12px 14px;min-height:70px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+.bar p{margin:0;flex:1 1 220px;text-align:center}
+.chat{display:flex;flex-direction:column;height:min(80vh,740px);background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.log{flex:1;overflow-y:auto;padding:12px 14px;scroll-behavior:smooth}
+.msg{display:flex;gap:9px;margin:8px 0;align-items:flex-start}
+.msg svg{width:32px;height:32px;flex:none;border-radius:50%;background:var(--bg)}
+.msg p{margin:1px 0 0;overflow-wrap:anywhere}.msg b{font-size:14px}
+.msg.me{flex-direction:row-reverse;text-align:right}
+.sys{margin:12px 0;text-align:center;color:var(--mute);font-size:14px}
+.sys.big{color:var(--ink);font-weight:800;font-size:15px}
+.priv{margin:8px 0;padding:8px 11px;border-left:3px solid var(--acc);border-radius:6px;background:color-mix(in srgb,var(--acc) 13%,transparent);font-size:15px}
+.vote{font-size:13px;color:var(--mute);margin:2px 0 2px 41px}
+.quick{display:flex;flex-wrap:wrap;gap:6px;padding:10px 12px 0;border-top:1px solid var(--line)}
+.inp{display:flex;gap:6px;padding:10px 12px 12px}
+.inp input{flex:1;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:16px "Noto Sans KR",sans-serif}
+.btn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink);font:700 15px "Noto Sans KR",sans-serif;cursor:pointer;white-space:nowrap}
+.btn.sm{min-height:40px;padding:0 12px;font-size:14px}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn:disabled{opacity:.38;cursor:not-allowed}
+.btn:not(:disabled):hover{filter:brightness(1.12)}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.ov{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:16px;background:rgba(12,7,14,.8);backdrop-filter:blur(3px)}
+.ov[hidden]{display:none}
+.card{width:min(100%,540px);max-height:94vh;overflow:auto;padding:26px clamp(18px,4vw,32px);border-radius:18px;background:var(--panel);border:1px solid var(--line);box-shadow:0 30px 80px rgba(0,0,0,.5)}
+.card h1{font-size:52px;color:var(--acc)}.card h2{font-size:38px}
+.lead{color:var(--mute);margin:8px 0 18px}
+.row{display:grid;gap:6px;margin:14px 0}.row>span{font-weight:700;font-size:14px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{min-height:42px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:none;color:var(--ink);font:600 15px "Noto Sans KR",sans-serif;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+.card input[type=text]{width:100%;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:16px "Noto Sans KR",sans-serif}
+.chk{display:flex;align-items:center;gap:8px;margin:14px 0;font-weight:600}.chk input{width:20px;height:20px;accent-color:var(--acc)}
+details{margin:10px 0 18px;font-size:15px;color:var(--mute)}summary{cursor:pointer;font-weight:700;color:var(--ink);min-height:32px}
+details ul{padding-left:18px;margin:6px 0}
+.big{width:100%;min-height:52px;font-size:17px}
+.roles{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin:16px 0 20px}
+.roles div{display:flex;align-items:center;gap:6px;font-size:14px}.roles svg{width:34px;height:34px;flex:none}
+.roles .x{opacity:.55}
+.btns{display:flex;gap:8px}.btns .btn{flex:1}
+@media(max-width:860px){.wrap{grid-template-columns:minmax(0,1fr)}.chat{height:62vh}}
+@media(max-width:600px){.top h1{font-size:28px}.nm{font-size:13px}.wrap{padding-inline:10px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>마피아</h1>
+  <div class="chips"><span id="phase" class="chip"></span><span id="clock" class="chip"></span><span id="alive" class="chip"></span></div>
+  <button class="btn sm" id="newg">새 게임</button>
+</header>
+<main class="wrap">
+  <section>
+    <div class="table">
+      <div class="felt"><div class="lamp">
+        <svg viewBox="0 0 100 100" aria-hidden="true">
+          <g class="moon"><mask id="cm"><rect width="100" height="100" fill="#fff"/><circle cx="64" cy="38" r="28" fill="#000"/></mask><circle cx="50" cy="52" r="32" fill="#f3e9d2" mask="url(#cm)"/><circle cx="80" cy="22" r="2" fill="#f3e9d2"/><circle cx="88" cy="46" r="1.4" fill="#f3e9d2"/></g>
+          <g class="sun" id="sun"><circle cx="50" cy="50" r="22" fill="#ffd98a"/></g>
+        </svg>
+        <b id="lampt">마피아</b><small id="lamps"></small>
+      </div></div>
+      <div id="seats"></div>
+    </div>
+    <div id="bar" class="bar"></div>
+  </section>
+  <section class="chat">
+    <div id="log" class="log" aria-live="polite"></div>
+    <div id="quick" class="quick">
+      <button class="btn sm" data-q="acc" data-need="1">의심하기</button>
+      <button class="btn sm" data-q="def" data-need="1">변호하기</button>
+      <button class="btn sm" data-q="polm" data-need="1">경찰: 마피아다</button>
+      <button class="btn sm" data-q="polc" data-need="1">경찰: 시민이다</button>
+      <button class="btn sm" data-q="doc">의사라고 밝히기</button>
+    </div>
+    <form id="f" class="inp"><input id="msg" placeholder="하고 싶은 말 (이름을 넣으면 반응해요)" maxlength="80" autocomplete="off"><button class="btn pri" id="send">보내기</button></form>
+  </section>
+</main>
+
+<div class="ov" id="setup">
+  <div class="card">
+    <h1>마피아</h1>
+    <p class="lead">AI 주민들과 원탁에 앉았습니다. 밤마다 누군가 사라집니다. 낮의 대화와 투표로 마피아를 찾아내세요.</p>
+    <div class="row"><span>내 이름</span><input type="text" id="o-name" maxlength="6"></div>
+    <div class="row"><span>인원</span><div class="seg" id="o-n"></div></div>
+    <div class="row"><span>내 직업</span><div class="seg" id="o-role"></div></div>
+    <div class="row"><span>낮 토론 시간</span><div class="seg" id="o-time"></div></div>
+    <label class="chk"><input type="checkbox" id="o-reveal"> 죽은 사람의 직업 공개</label>
+    <details><summary>규칙 보기</summary><ul>
+      <li><b>마피아</b>: 밤마다 한 명을 제거합니다. 마피아 수가 나머지와 같아지면 승리.</li>
+      <li><b>경찰</b>: 밤마다 한 명을 조사해 마피아인지 알아냅니다.</li>
+      <li><b>의사</b>: 밤마다 한 명을 지킵니다. 자기 자신도 가능.</li>
+      <li><b>시민</b>: 능력은 없지만 토론과 투표로 마피아를 모두 처형하면 승리.</li>
+      <li>낮에는 자리를 눌러 사람을 고른 뒤 <b>의심 · 변호 · 경찰/의사 주장</b> 버튼으로 AI를 설득하세요. 직접 쓴 말에 이름이 들어가도 반응합니다.</li>
+      <li>투표에서 2표 이상, 단독 최다 득표자가 처형됩니다. 거짓말로 직업을 주장할 수도 있어요.</li>
+    </ul></details>
+    <button class="btn pri big" id="start">게임 시작</button>
+  </div>
+</div>
+<div class="ov" id="over" hidden><div class="card" id="overc"></div></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const NAMES=['서연','도윤','하은','지호','수아','예준','지우','시우','유나','현우','채원','태오'];
+const COLORS=['#d94f3d','#3d7dd9','#e0a63a','#4fa36b','#8e5bd0','#d45a9c','#3aa5a5','#c7783a','#6b7bd9','#9aa03a'];
+const SKIN=['#f1c9a5','#e8b98f','#d9a273','#f5d4b8'];
+const ROLE={mafia:'마피아',police:'경찰',doctor:'의사',citizen:'시민'};
+const WAS={mafia:'마피아였습니다',police:'경찰이었습니다',doctor:'의사였습니다',citizen:'시민이었습니다'};
+const DESC={mafia:'밤마다 한 명을 제거하세요. 정체를 들키지 마세요.',police:'밤마다 한 명을 조사할 수 있습니다.',doctor:'밤마다 한 명을 마피아로부터 지킬 수 있습니다.',citizen:'능력은 없습니다. 대화와 투표로 마피아를 찾아내세요.'};
+const ACC=[n=>`${n}님이 좀 수상해요.`,n=>`솔직히 ${n}님이 마피아 같아요.`,n=>`${n}님 말하는 게 계속 걸리네요.`,n=>`저는 ${n}님한테 투표할 생각이에요.`,n=>`${n}님, 아까부터 너무 조용하신데요?`,n=>`제일 의심되는 건 ${n}님이에요.`];
+const AGREE=[n=>`저도 ${n}님 의심돼요.`,n=>`동의해요. ${n}님 이상해요.`,n=>`${n}님 쪽으로 표 모읍시다.`];
+const HUNCH=[n=>`근거는 약한데… ${n}님 느낌이 별로예요.`,n=>`${n}님은 어떻게 생각하세요? 반응 좀 보고 싶네요.`];
+const DOUBT=[n=>`${n}님 경찰이라는 말, 저는 못 믿겠어요.`,n=>`${n}님 너무 확신하시는 게 오히려 수상해요.`];
+const DENY=['저 아니에요! 진짜 시민이에요.','억울해요. 저는 정말 아닙니다.','저를 처형하면 시민 쪽 손해예요.'];
+const COUNTER=[n=>`${n}님, 근거도 없이 왜 저를 몰아가세요? 그게 더 수상해요.`,n=>`저를 의심하는 ${n}님이야말로 마피아 아니에요?`];
+const FILL=['아직 잘 모르겠어요. 좀 더 들어볼게요.','다들 너무 조용하네요.','어젯밤 일 생각하면 소름 돋네요.','성급하게 투표하지 말아요.','경찰 계시면 슬슬 말해주세요.','저는 시민이에요. 진짜로요.','누가 거짓말하는지 보일 것 같기도 하고…'];
+const LAST=['전 정말 아니었어요…','후회하실 거예요.','시민 여러분, 잘 찾아보세요.','이렇게 끝나네요.'];
+const rnd=a=>a[Math.floor(Math.random()*a.length)];
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const maxBy=(a,f)=>{let b=null,v=-Infinity;for(const x of a){const y=f(x);if(y>v){v=y;b=x}}return b};
+let opts={name:'민호',n:8,role:'random',time:90,reveal:true};
+try{Object.assign(opts,JSON.parse(localStorage.getItem('mafia-opts')||'{}'))}catch(e){}
+let G=null;
+const nm=id=>G.ps[id].name;
+
+// 해 광선
+$('#sun').insertAdjacentHTML('beforeend',Array.from({length:12},(_,i)=>`<rect x="48" y="8" width="4" height="13" rx="2" fill="#ffd98a" transform="rotate(${i*30} 50 50)"/>`).join(''));
+
+function avatar(p){
+  const c=p.color,h=['#1a1418','#2b2230','#3a2a22'][p.id%3];
+  const hat=[`<path d="M11 24h42l-4 3H15z" fill="${h}"/><path d="M20 24.5c0-10 5-14 12-14s12 4 12 14z" fill="${h}"/><path d="M20 21h24v3H20z" fill="${c}"/>`,
+    `<ellipse cx="31" cy="20" rx="15" ry="6.5" fill="${h}"/><circle cx="31" cy="13.5" r="2.2" fill="${h}"/>`,
+    `<path d="M20 30c-1-11 5-16 12-16s13 5 12 16c-4-6-8-7-12-7s-8 1-12 7z" fill="#2a1d17"/>`][p.hat];
+  return `<svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" fill="${c}" opacity=".18"/><path d="M9 64c1-13 10-20 23-20s22 7 23 20z" fill="${c}"/><path d="M26 44l6 9 6-9z" fill="#f3e9d2"/><circle cx="32" cy="31" r="11.5" fill="${p.skin}"/><circle cx="27.5" cy="32" r="1.6" fill="#1a1418"/><circle cx="36.5" cy="32" r="1.6" fill="#1a1418"/><path d="M29 37q3 2 6 0" stroke="#5a3a2e" stroke-width="1.4" fill="none"/>${hat}</svg>`;
+}
+
+/* ---------- 로그 ---------- */
+function addLog(html,cls){const d=document.createElement('div');d.className=cls;d.innerHTML=html;const L=$('#log');L.append(d);L.scrollTop=L.scrollHeight}
+const sys=(t,big)=>addLog(esc(t),'sys'+(big?' big':''));
+const priv=t=>addLog(esc(t),'priv');
+function say(p,t){addLog(`${avatar(p)}<div><b style="color:${p.color}">${esc(p.name)}</b><p>${esc(t)}</p></div>`,'msg'+(p.bot?'':' me'))}
+
+/* ---------- 게임 생성 ---------- */
+function newGame(){
+  const n=opts.n,roles=[];
+  const cnt={mafia:n>=10?3:n>=7?2:1,police:1,doctor:1};
+  for(const k in cnt)for(let i=0;i<cnt[k];i++)roles.push(k);
+  while(roles.length<n)roles.push('citizen');
+  shuffle(roles);
+  if(opts.role!=='random'){const i=roles.indexOf(opts.role);[roles[0],roles[i]]=[roles[i],roles[0]]}
+  const names=shuffle(NAMES.filter(x=>x!==opts.name)),cols=shuffle(COLORS.slice());
+  const ps=roles.map((r,i)=>({id:i,name:i?names[i]:opts.name,role:r,alive:true,bot:i>0,color:cols[i%cols.length],skin:rnd(SKIN),hat:Math.floor(Math.random()*3),
+    sus:Array.from({length:n},()=>Math.random()*.2),known:{},findings:[],claimed:false,said:0,toAnswer:null,savedOk:null}));
+  for(const p of ps){p.known[p.id]=p.role==='mafia'?'mafia':'citizen';if(p.role==='mafia')for(const q of ps)if(q.role==='mafia')q.known[p.id]='mafia'}
+  G={ps,n,day:0,phase:'start',sel:null,claims:[],acc:[],defs:[],votes:{},tally:{},wait:null,react:[],skip:false,timerEnd:0,over:false,fakeUsed:false};
+  $('#log').innerHTML='';$('#over').hidden=true;$('#setup').hidden=true;
+  const me=ps[0];
+  sys(`${n}명이 원탁에 앉았습니다. 마피아 ${cnt.mafia}명, 경찰 1명, 의사 1명, 시민 ${n-cnt.mafia-2}명.`,1);
+  priv(`당신의 직업은 ${ROLE[me.role]}입니다. ${DESC[me.role]}`);
+  if(me.role==='mafia'){const f=ps.filter(p=>p.bot&&p.role==='mafia');if(f.length)priv(`동료 마피아: ${f.map(p=>p.name).join(', ')}`)}
+  night();
+}
+
+/* ---------- 판단 도우미 ---------- */
+const eff=(b,id)=>b.known[id]?(b.known[id]==='mafia'?9:-9):b.sus[id];
+const aliveBots=()=>G.ps.filter(p=>p.bot&&p.alive);
+const trust=(b,a)=>Math.max(.15,Math.min(1,1-eff(b,a)/2));
+const today=()=>G.acc.filter(a=>a.day===G.day);
+function pubSus(id){const bs=aliveBots().filter(b=>b.role!=='mafia'&&b.id!==id);const s=bs.reduce((t,b)=>t+Math.max(-3,Math.min(3,eff(b,id))),0)/(bs.length||1);return s+.3*today().filter(a=>a.to===id).length}
+const underFire=b=>today().filter(a=>a.to===b.id).length>=2;
+function later(b,fn,ms){G.react.push({t:Date.now()+(ms||1400+Math.random()*2400),fn:fn||(()=>botSpeak(b))})}
+
+function accuse(f,t,w){
+  const g=G;g.acc.push({from:f,to:t,day:g.day});
+  for(const b of aliveBots()){
+    if(b.id===f)continue;
+    if(b.id===t){if(b.role!=='mafia')b.sus[f]+=.35;if(b.toAnswer==null&&b.said<4){b.toAnswer=f;later(b)}continue}
+    if(b.role==='mafia')continue;
+    if(b.known[t]){b.sus[f]+=b.known[t]==='citizen'?.4*w:-.3;continue}
+    b.sus[t]+=.45*w*trust(b,f);
+  }
+}
+function defendBy(f,t){
+  G.defs.push({from:f,to:t});
+  for(const b of aliveBots()){
+    if(b.id===f||b.id===t||b.role==='mafia')continue;
+    if(b.known[t]){if(b.known[t]==='mafia')b.sus[f]+=.6;continue}
+    b.sus[t]-=.3*trust(b,f);
+  }
+}
+function addClaim(by,t,m){
+  const g=G,c=g.ps[by];g.claims.push({by,t,m,day:g.day});
+  const rivals=g.ps.filter(p=>p.alive&&p.claimed==='police'&&p.id!==by).length;
+  for(const b of aliveBots()){
+    if(b.id===by||b.role==='mafia')continue;
+    if(b.role==='police'){b.sus[by]+=4;if(!b.mustClaim){b.mustClaim=true;later(b)}continue}
+    if(b.known[t]){if((b.known[t]==='mafia')!==m)b.sus[by]+=3;else b.sus[by]-=.5;continue}
+    const tr=trust(b,by)*(rivals?.55:1);
+    b.sus[t]+=m?1.5*tr:-1.1*tr;
+  }
+  if(m&&g.ps[t].role==='mafia'&&c.role!=='mafia'&&!g.fakeUsed){
+    const mb=aliveBots().filter(p=>p.role==='mafia'&&!p.claimed);
+    if(mb.length&&Math.random()<.55){g.fakeUsed=true;const f=rnd(mb);later(f,()=>fakeClaim(f,by),2200+Math.random()*2000)}
+  }
+}
+function fakeClaim(f,cl){
+  if(!f.alive||G.phase!=='day'||!G.ps[cl].alive)return;
+  f.claimed='police';say(f,`잠깐만요, 제가 진짜 경찰입니다! 어젯밤 ${nm(cl)}님을 조사했는데 마피아였어요.`);
+  addClaim(f.id,cl,true);accuse(f.id,cl,.8);
+}
+
+/* ---------- AI 대화 ---------- */
+function wantsClaim(b){
+  if(b.role!=='police'||!b.alive)return false;
+  const un=b.findings.filter(f=>!f.told);
+  return b.mustClaim||un.some(f=>f.m&&G.ps[f.t].alive)||(un.length&&(b.claimed||G.day>=3||underFire(b)));
+}
+function policeTalk(b){
+  const g=G,un=b.findings.filter(f=>!f.told);let txt=b.claimed?'':'저 경찰입니다. ';
+  txt+=un.map(f=>`${f.day}번째 밤에 ${nm(f.t)}님을 조사했는데 ${f.m?'마피아였어요':'시민이었어요'}.`).join(' ');
+  const hit=un.find(f=>f.m&&g.ps[f.t].alive);if(hit)txt+=` ${nm(hit.t)}님한테 투표해 주세요!`;
+  const fakes=b.mustClaim?g.ps.filter(p=>p.alive&&p.claimed==='police'&&p.id!==b.id):[];
+  if(fakes.length)txt+=` 경찰이라고 한 ${fakes.map(p=>p.name+'님').join(', ')}은 가짜예요.`;
+  b.claimed='police';b.mustClaim=false;
+  say(b,txt.trim()||'아직 확실한 건 없어요.');
+  for(const f of un){f.told=true;addClaim(b.id,f.t,f.m)}
+  for(const p of fakes)accuse(b.id,p.id,1);
+}
+function botSpeak(b){
+  const g=G;if(!b.alive||g.phase!=='day'||b.said>=5)return;
+  b.said++;
+  if(wantsClaim(b))return policeTalk(b);
+  if(b.toAnswer!=null){const a=b.toAnswer;b.toAnswer=null;
+    const counter=b.role==='mafia'?g.ps[a].role!=='mafia'&&Math.random()<.6:eff(b,a)>.5;
+    if(counter&&g.ps[a].alive){say(b,rnd(COUNTER)(nm(a)));accuse(b.id,a,.5)}else say(b,rnd(DENY));return}
+  if(b.role==='doctor'&&!b.claimed&&underFire(b)&&Math.random()<.6){
+    b.claimed='doctor';say(b,`저 의사예요.${b.savedOk!=null?` 어젯밤 ${nm(b.savedOk)}님을 살린 게 저예요.`:''} 저를 처형하면 시민이 손해예요.`);
+    for(const c of aliveBots())if(c!==b&&c.role!=='mafia')c.sus[b.id]-=.6;return}
+  const others=g.ps.filter(p=>p.alive&&p.id!==b.id);
+  if(b.role==='mafia'){
+    const mate=others.find(p=>p.role==='mafia'&&underFire(p));
+    if(mate&&Math.random()<.4){say(b,`${mate.name}님은 아닌 것 같아요. 너무 몰아가는 거 아니에요?`);defendBy(b.id,mate.id);return}
+    const cands=others.filter(p=>p.role!=='mafia'),pc=cands.find(p=>p.claimed==='police');
+    if(pc&&Math.random()<.45){say(b,rnd(DOUBT)(pc.name));accuse(b.id,pc.id,.6);return}
+    if(Math.random()<.7){const t=maxBy(cands,p=>pubSus(p.id)+Math.random()*.7);if(t){say(b,rnd(ACC)(t.name));accuse(b.id,t.id,.6);return}}
+    return say(b,rnd(FILL));
+  }
+  const t=maxBy(others,p=>eff(b,p.id)+Math.random()*.15);
+  if(t&&eff(b,t.id)>.35){const ag=today().some(a=>a.to===t.id&&a.from!==b.id);say(b,rnd(ag?AGREE:ACC)(t.name));accuse(b.id,t.id,Math.min(1,.3+eff(b,t.id)/3));return}
+  if(t&&Math.random()<.3){say(b,rnd(HUNCH)(t.name));accuse(b.id,t.id,.3);return}
+  say(b,rnd(FILL));
+}
+function chatter(skip){const c=aliveBots().filter(b=>b.id!==skip&&b.said<5);if(c.length&&Math.random()<.7)later(rnd(c))}
+
+/* ---------- 밤 ---------- */
+function mafiaPick(){
+  const g=G,c=g.ps.filter(p=>p.alive&&p.role!=='mafia');
+  return maxBy(c,p=>(p.claimed==='police'?4:0)+(p.claimed==='doctor'?2.5:0)+g.acc.filter(a=>a.from===p.id&&g.ps[a.to].role==='mafia').length*.8+Math.random()*1.5);
+}
+function docPick(d){
+  const al=G.ps.filter(p=>p.alive),pc=maxBy(al.filter(p=>p.claimed==='police'&&p!==d),p=>-eff(d,p.id));
+  if(pc&&eff(d,pc.id)<1&&Math.random()<.8)return pc.id;
+  if(Math.random()<.3)return d.id;
+  return maxBy(al.filter(p=>p!==d),p=>-Math.max(-2,eff(d,p.id))+Math.random()*1.5).id;
+}
+function polPick(b){const c=G.ps.filter(p=>p.alive&&!b.known[p.id]);const t=maxBy(c,p=>eff(b,p.id)+Math.random()*.8);return t?t.id:null}
+function waitAction(){return new Promise(r=>{G.wait=r;render()})}
+function act(v){if(G&&G.wait){const w=G.wait;G.wait=null;w(v)}}
+
+async function night(){
+  const g=G,me=g.ps[0];
+  g.phase='night';g.sel=null;document.body.className='';
+  sys(`${g.day+1}번째 밤 · 도시가 잠들었습니다.`,1);
+  if(me.alive&&me.role==='mafia'){const mate=aliveBots().find(p=>p.role==='mafia');if(mate)addLog(`<b>[마피아] ${esc(mate.name)}</b>: ${esc(mafiaPick().name)}님을 노리는 게 좋겠어요.`,'priv')}
+  render();
+  let ch=null;
+  if(me.alive)ch=await waitAction();else await sleep(1600);
+  if(g!==G)return;
+  const al=g.ps.filter(p=>p.alive),mafs=al.filter(p=>p.role==='mafia');
+  let kill=null;
+  if(me.alive&&me.role==='mafia')kill=ch;else if(mafs.length)kill=mafiaPick().id;
+  const doc=al.find(p=>p.role==='doctor');let save=null;
+  if(doc)save=doc===me?ch:docPick(doc);
+  const pol=al.find(p=>p.role==='police');
+  if(pol){const t=pol===me?ch:polPick(pol);if(t!=null){const m=g.ps[t].role==='mafia';pol.known[t]=m?'mafia':'citizen';pol.findings.push({t,m,day:g.day+1});
+    if(pol===me)priv(`조사 결과: ${nm(t)}님은 ${m?'마피아입니다!':'마피아가 아닙니다.'}`)}}
+  g.phase='dawn';g.sel=null;render();await sleep(1100);if(g!==G)return;
+  g.day++;document.body.className='day';
+  sys(`${g.day}일차 아침`,1);
+  if(kill!=null&&kill===save){sys('누군가 습격당했지만 의사의 치료로 목숨을 건졌습니다.');
+    if(doc===me)priv(`당신이 지킨 ${nm(save)}님을 살려냈습니다. 이 사람은 마피아가 아닙니다.`);
+    else doc.savedOk=save;doc.known[save]='citizen'}
+  else if(kill!=null){const v=g.ps[kill];die(v,'night');sys(`${v.name}님이 밤사이 살해당했습니다.${opts.reveal?` 직업은 ${WAS[v.role]}.`:''}`)}
+  else sys('조용한 밤이었습니다.');
+  render();
+  if(end())return;
+  day();
+}
+
+/* ---------- 낮 ---------- */
+async function day(){
+  const g=G;g.phase='day';g.sel=null;g.skip=false;g.react=[];
+  for(const p of g.ps){p.said=0;p.toAnswer=null}
+  const T=opts.time*1000,t0=Date.now();g.timerEnd=t0+T;
+  const q=[];
+  for(const b of aliveBots()){const k=1+(Math.random()<.65)+(Math.random()<.3);for(let i=0;i<k;i++)q.push({t:t0+1500+Math.random()*(T-4000),id:b.id});if(wantsClaim(b))q.push({t:t0+1200+Math.random()*2500,id:b.id})}
+  q.sort((a,b)=>a.t-b.t);
+  render();
+  while(Date.now()<g.timerEnd&&!g.skip){
+    await sleep(200);if(g!==G)return;
+    const now=Date.now();
+    while(q.length&&q[0].t<=now)botSpeak(g.ps[q.shift().id]);
+    const due=g.react.filter(r=>r.t<=now);g.react=g.react.filter(r=>r.t>now);due.forEach(r=>r.fn());
+    tick();
+  }
+  for(const b of aliveBots())if(wantsClaim(b)){b.said=0;botSpeak(b)}
+  vote();
+}
+function tick(){const g=G;if(g&&g.phase==='day'){const s=Math.max(0,Math.ceil((g.timerEnd-Date.now())/1000));$('#clock').textContent=`남은 시간 ${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`}else $('#clock').textContent=''}
+
+/* ---------- 투표 ---------- */
+function botVote(b){
+  const g=G,o=g.ps.filter(p=>p.alive&&p.id!==b.id);
+  if(b.role==='mafia')return maxBy(o.filter(p=>p.role!=='mafia'),p=>pubSus(p.id)+(g.tally[p.id]||0)*.4+Math.random()*.5).id;
+  const sc=p=>eff(b,p.id)+(g.tally[p.id]||0)*.25;
+  const t=maxBy(o,p=>sc(p)+Math.random()*.3);
+  return sc(t)<.3&&Math.random()<.5?null:t.id;
+}
+async function vote(){
+  const g=G,me=g.ps[0];g.phase='vote';g.sel=null;g.votes={};g.tally={};
+  sys('투표 시간입니다.',1);render();
+  const cast=(v,t)=>{g.votes[v]=t;if(t!=null)g.tally[t]=(g.tally[t]||0)+1;addLog(`${esc(nm(v))} → ${t==null?'기권':esc(nm(t))}`,'vote');renderSeats()};
+  if(me.alive){const t=await waitAction();if(g!==G)return;cast(0,t)}
+  for(const b of shuffle(aliveBots())){await sleep(450);if(g!==G)return;cast(b.id,botVote(b))}
+  await sleep(700);if(g!==G)return;
+  const e=Object.entries(g.tally).sort((a,b)=>b[1]-a[1]);
+  if(!e.length||e[0][1]<2)sys('표가 모이지 않아 아무도 처형되지 않았습니다.');
+  else if(e[1]&&e[1][1]===e[0][1])sys('동표가 나와 아무도 처형되지 않았습니다.');
+  else{const v=g.ps[+e[0][0]];if(v.bot)say(v,rnd(LAST));await sleep(900);if(g!==G)return;
+    die(v,'vote');sys(`${v.name}님이 ${e[0][1]}표로 처형되었습니다.${opts.reveal?` 직업은 ${WAS[v.role]}.`:''}`,1)}
+  render();
+  if(end())return;
+  await sleep(1300);if(g!==G)return;
+  night();
+}
+
+/* ---------- 죽음과 학습 ---------- */
+function die(p,how){
+  const g=G,isM=p.role==='mafia';p.alive=false;
+  if(p===g.ps[0])priv('당신은 죽었습니다. 이제 모든 직업을 보며 관전합니다.');
+  for(const b of aliveBots()){
+    if(b.role==='mafia')continue;
+    if(opts.reveal){
+      b.known[p.id]=isM?'mafia':'citizen';
+      for(const c of g.claims){if(c.t===p.id&&c.by!==b.id&&!b.known[c.by])b.sus[c.by]+=c.m===isM?-.9:3;
+        if(c.by===p.id&&isM&&!b.known[c.t])b.sus[c.t]+=c.m?-1.2:1}
+      if(p.role==='police'){for(const q of g.ps)if(q.claimed==='police'&&q!==p&&q!==b)b.sus[q.id]+=4;for(const f of p.findings)if(f.told)b.known[f.t]=f.m?'mafia':'citizen'}
+      for(const d of g.defs)if(d.to===p.id&&d.from!==b.id)b.sus[d.from]+=isM?.6:-.2;
+      if(how==='vote'){for(const v in g.votes)if(g.votes[v]===p.id&&+v!==b.id)b.sus[v]+=isM?-.4:.35;
+        for(const a of today())if(a.to===p.id&&a.from!==b.id)b.sus[a.from]+=isM?-.3:.25}
+    }
+    if(how==='night'){for(const a of g.acc)if(a.from===p.id&&a.day===g.day-1&&a.to!==b.id)b.sus[a.to]+=.35;
+      if(p.claimed==='police')for(const c of g.claims)if(c.by===p.id&&!b.known[c.t])b.sus[c.t]+=c.m?.8:-.5}
+  }
+}
+function end(){
+  const g=G,al=g.ps.filter(p=>p.alive),m=al.filter(p=>p.role==='mafia').length;
+  const w=m===0?'citizen':m>=al.length-m?'mafia':null;if(!w)return false;
+  g.over=true;g.phase='over';g.wait=null;render();
+  const me=g.ps[0],won=(me.role==='mafia')===(w==='mafia');
+  $('#overc').innerHTML=`<h2 style="color:var(--acc)">${w==='mafia'?'마피아 승리':'시민 승리'}</h2>
+    <p class="lead">${won?'당신의 편이 이겼습니다.':'당신의 편이 졌습니다.'} ${g.day}일 만에 끝났습니다. (당신: ${ROLE[me.role]})</p>
+    <div class="roles">${g.ps.map(p=>`<div class="${p.alive?'':'x'}">${avatar(p)}<span><b>${esc(p.name)}</b><br>${ROLE[p.role]}${p.alive?'':' · 사망'}</span></div>`).join('')}</div>
+    <div class="btns"><button class="btn pri" id="again">다시 하기</button><button class="btn" id="toset">설정 바꾸기</button></div>`;
+  setTimeout(()=>{if(G===g)$('#over').hidden=false},1200);
+  return true;
+}
+
+/* ---------- 화면 ---------- */
+function selectable(p){
+  const g=G,me=g&&g.ps[0];if(!g||g.over||!me.alive||!p.alive)return false;
+  if(g.phase==='night'){if(!g.wait)return false;if(me.role==='mafia')return p.role!=='mafia';if(me.role==='police')return !me.known[p.id];return me.role==='doctor'}
+  if(g.phase==='day')return p!==me;
+  if(g.phase==='vote')return !!g.wait&&p!==me;
+  return false;
+}
+function view(p){
+  const g=G,me=g.ps[0];
+  if(g.over||!me.alive||p===me||(!p.alive&&opts.reveal)||(me.role==='mafia'&&p.role==='mafia'))return{t:ROLE[p.role],c:p.role==='mafia'?'m':'c'};
+  if(me.known[p.id])return me.known[p.id]==='mafia'?{t:'마피아 (조사)',c:'m'}:{t:'시민 (확인)',c:'c'};
+  if(p.claimed)return{t:ROLE[p.claimed]+' 주장',c:'cl'};
+  return null;
+}
+function renderSeats(){
+  const g=G,n=g.n;
+  $('#seats').innerHTML=g.ps.map((p,i)=>{
+    const a=-Math.PI/2+i*2*Math.PI/n,x=50+41*Math.cos(a),y=50+41*Math.sin(a),v=view(p),can=selectable(p),tv=g.phase==='vote'?g.tally[i]||0:0;
+    return `<button class="seat${p.alive?'':' dead'}${g.sel===i?' sel':''}${can?' can':''}" style="left:${x}%;top:${y}%" data-i="${i}" aria-label="${esc(p.name)}${p.alive?'':' (사망)'}"${can?'':' aria-disabled="true"'}>
+      <span class="av">${avatar(p)}${tv?`<i class="vc">${tv}</i>`:''}</span><span class="nm">${esc(p.name)}${i===0?' <small>나</small>':''}</span>${v?`<span class="tag ${v.c}">${v.t}</span>`:''}</button>`}).join('');
+}
+function renderBar(){
+  const g=G,me=g.ps[0],s=g.sel!=null?g.ps[g.sel]:null,ok=!!s&&selectable(s),who=s?` — <b>${esc(s.name)}</b>`:'';let h='';
+  if(g.phase==='night'){
+    if(!me.alive)h='<p>관전 중입니다. 밤이 지나가고 있습니다…</p>';
+    else if(me.role==='citizen')h=`<p>당신은 시민입니다. 아침을 기다리세요.</p><button class="btn pri" data-a="sleep"${g.wait?'':' disabled'}>잠들기</button>`;
+    else{const L={mafia:['제거할 사람을 고르세요','제거'],police:['조사할 사람을 고르세요','조사'],doctor:['오늘 밤 지킬 사람을 고르세요','보호']}[me.role];
+      h=`<p>${L[0]}${who}</p><button class="btn pri" data-a="pick"${ok?'':' disabled'}>${L[1]}</button>${me.role==='police'?'<button class="btn" data-a="sleep">넘기기</button>':''}`}
+  }else if(g.phase==='day')h=`<p>${me.alive?`자리를 눌러 사람을 고른 뒤 의견 버튼을 누르세요${who}`:'관전 중입니다.'}</p><button class="btn" data-a="skip">바로 투표</button>`;
+  else if(g.phase==='vote')h=me.alive&&g.wait?`<p>처형할 사람에게 투표하세요${who}</p><button class="btn pri" data-a="pick"${ok?'':' disabled'}>투표</button><button class="btn" data-a="abstain">기권</button>`:'<p>개표 중…</p>';
+  else if(g.phase==='dawn')h='<p>날이 밝아옵니다…</p>';
+  else if(g.phase==='over')h='<p>게임이 끝났습니다.</p><button class="btn pri" data-a="again">다시 하기</button>';
+  $('#bar').innerHTML=h;
+  const dok=g.phase==='day'&&me.alive;
+  $('#quick').querySelectorAll('button').forEach(b=>b.disabled=!dok||(b.dataset.need&&!ok));
+  $('#msg').disabled=$('#send').disabled=!dok;
+}
+function render(){
+  const g=G;if(!g)return;
+  const al=g.ps.filter(p=>p.alive).length;
+  const ph={night:`${g.day+1}번째 밤`,dawn:'새벽',day:`${g.day}일차 · 토론`,vote:`${g.day}일차 · 투표`,over:'게임 끝',start:'준비'}[g.phase];
+  $('#phase').textContent=ph;$('#alive').textContent=`생존 ${al}/${g.n}`;
+  $('#lampt').textContent=g.phase==='night'||g.phase==='dawn'?`밤 ${g.day+1}`:g.phase==='over'?'끝':`${g.day}일차`;
+  $('#lamps').textContent=g.phase==='vote'?'투표 중':g.phase==='day'?'토론 중':g.phase==='over'?'':'모두 눈을 감으세요';
+  renderSeats();renderBar();tick();
+}
+
+/* ---------- 입력 ---------- */
+$('#seats').onclick=e=>{const b=e.target.closest('.seat');if(!b||!G)return;const i=+b.dataset.i;if(!selectable(G.ps[i]))return;G.sel=G.sel===i?null:i;render()};
+$('#bar').onclick=e=>{const b=e.target.closest('button');if(!b||b.disabled||!G)return;const a=b.dataset.a;
+  if(a==='sleep'||a==='abstain')act(null);
+  if(a==='pick'&&G.sel!=null&&selectable(G.ps[G.sel]))act(G.sel);
+  if(a==='skip')G.skip=true;
+  if(a==='again')newGame()};
+$('#quick').onclick=e=>{const b=e.target.closest('button');if(!b||b.disabled)return;const g=G,me=g.ps[0],q=b.dataset.q,t=g.sel;
+  if(q==='doc'){say(me,'저 의사예요. 저를 처형하면 시민 쪽이 손해예요.');me.claimed='doctor';
+    for(const c of aliveBots()){if(c.role==='mafia')continue;if(c.role==='doctor'){c.sus[0]+=4;later(c,()=>{if(!c.alive||g.phase!=='day')return;c.claimed='doctor';say(c,`제가 진짜 의사예요. ${me.name}님 거짓말하고 있어요!`);accuse(c.id,0,1)})}else c.sus[0]-=.5*trust(c,0)}
+    chatter();render();return}
+  if(t==null||!selectable(g.ps[t]))return;const N=g.ps[t].name;
+  if(q==='acc'){say(me,`${N}님이 수상해요. 마피아 같아요.`);accuse(0,t,.8);chatter(t)}
+  if(q==='def'){say(me,`${N}님은 시민 같아요. 믿어도 될 것 같아요.`);defendBy(0,t);chatter()}
+  if(q==='polm'||q==='polc'){const m=q==='polm';say(me,`${me.claimed==='police'?'':'저 경찰입니다. '}${N}님을 조사했는데 ${m?'마피아예요!':'시민이에요.'}`);me.claimed='police';addClaim(0,t,m);if(m)accuse(0,t,.5);chatter(t)}
+  g.sel=null;render()};
+$('#f').onsubmit=e=>{e.preventDefault();const g=G,txt=$('#msg').value.trim();if(!g||!txt||g.phase!=='day'||!g.ps[0].alive)return;$('#msg').value='';
+  say(g.ps[0],txt);let hit=null;
+  for(const p of g.ps){if(p.id===0||!p.alive||!txt.includes(p.name))continue;hit=p.id;
+    if(/(아니|아닌|믿|시민|착한|결백)/.test(txt))defendBy(0,p.id);else if(/(마피아|의심|수상|범인|거짓|투표|처형|이상)/.test(txt))accuse(0,p.id,.6)}
+  chatter(hit)};
+$('#newg').onclick=()=>{G=null;document.body.className='';$('#over').hidden=true;openSetup()};
+$('#over').onclick=e=>{if(e.target.id==='again')newGame();if(e.target.id==='toset'){$('#over').hidden=true;G=null;openSetup()}};
+
+/* ---------- 설정 ---------- */
+function seg(id,key,items){const el=$(id);el.innerHTML=items.map(([v,l])=>`<button type="button" data-v="${v}" aria-pressed="${String(opts[key])===String(v)}">${l}</button>`).join('');
+  el.onclick=e=>{const b=e.target.closest('button');if(!b)return;opts[key]=typeof opts[key]==='number'?+b.dataset.v:b.dataset.v;el.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b))}}
+function openSetup(){
+  seg('#o-n','n',[6,7,8,9,10].map(n=>[n,n+'명']));
+  seg('#o-role','role',[['random','랜덤'],['citizen','시민'],['mafia','마피아'],['police','경찰'],['doctor','의사']]);
+  seg('#o-time','time',[[45,'45초'],[90,'90초'],[150,'150초']]);
+  $('#o-name').value=opts.name;$('#o-reveal').checked=opts.reveal;$('#setup').hidden=false;
+}
+$('#start').onclick=()=>{opts.name=$('#o-name').value.trim().slice(0,6)||'민호';opts.reveal=$('#o-reveal').checked;
+  try{localStorage.setItem('mafia-opts',JSON.stringify(opts))}catch(e){}newGame()};
+openSetup();
+}
+</script>
+</body>
+</html>
