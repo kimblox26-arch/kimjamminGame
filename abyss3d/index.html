@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>심연의 등불: 지하 — 1인칭 공포 슈터</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": { "three": "../vendor/three/three.module.min.js", "three/addons/": "../vendor/three/addons/" } }
+</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="grain"></div>
+<div id="vignette"></div>
+<div id="dmg"></div>
+<div id="scope"><div class="ring"></div></div>
+
+<div id="hud" class="hide">
+  <div id="cross"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i></div>
+  <div id="hitm"></div>
+  <div id="dirs"></div>
+  <div id="floor"></div>
+  <div id="prompt"></div>
+  <div id="toasts"></div>
+  <div id="banner"><b></b><span></span></div>
+  <div id="bossbar"><span></span><div><i></i></div></div>
+  <div id="vitals">
+    <div class="row"><b>체력</b><div class="bar hp"><i></i></div><em id="hpN">100</em></div>
+    <div class="row"><b>방탄</b><div class="bar ar"><i></i></div><em id="arN">0</em></div>
+    <div class="row"><b>기력</b><div class="bar st"><i></i></div></div>
+    <div id="items"></div>
+  </div>
+  <div id="weap">
+    <div id="slots"></div>
+    <div id="wname"></div>
+    <div id="ammo"><b id="mag">12</b><span id="res">/ 48</span></div>
+  </div>
+</div>
+
+<div id="map" class="hide"><canvas></canvas><p>[M] 닫기</p></div>
+
+<div id="title" class="screen">
+  <div class="box">
+    <h1>심연의 등불<small>지하</small></h1>
+    <p class="sub">손전등 하나, 칼 한 자루, 총 몇 정. 그리고 아래로 이어지는 스무 개의 층.</p>
+    <button id="start" class="big">시작하기</button>
+    <div id="best"></div>
+    <details>
+      <summary>설정</summary>
+      <label>마우스 감도 <input id="sens" type="range" min="0.2" max="3" step="0.05"></label>
+      <label>화질 <select id="quality"><option value="0.4">낮음 (옛날 느낌)</option><option value="0.6">보통</option><option value="0.85">높음</option><option value="1">최고</option></select></label>
+      <label>시야각 <input id="fov" type="range" min="60" max="100" step="1"></label>
+      <label>소리 크기 <input id="vol" type="range" min="0" max="1" step="0.05"></label>
+      <label><input id="shadows" type="checkbox"> 손전등 그림자 (느릴 수 있음)</label>
+    </details>
+    <details>
+      <summary>조작법</summary>
+      <table class="keys">
+        <tr><td>WASD</td><td>이동</td><td>Shift</td><td>달리기</td></tr>
+        <tr><td>마우스</td><td>둘러보기</td><td>좌클릭</td><td>공격 / 사격</td></tr>
+        <tr><td>우클릭</td><td>조준 (저격 조준경)</td><td>R</td><td>장전</td></tr>
+        <tr><td>1 ~ 6 / 휠</td><td>무기 바꾸기</td><td>E</td><td>열기 / 읽기 / 내려가기</td></tr>
+        <tr><td>F</td><td>손전등</td><td>B</td><td>건전지 교체</td></tr>
+        <tr><td>Q</td><td>구급상자</td><td>Tab</td><td>인벤토리</td></tr>
+        <tr><td>M</td><td>지도</td><td>Esc</td><td>일시정지</td></tr>
+      </table>
+    </details>
+    <p class="tip">총소리는 놈들을 깨운다. 검은 조용하다. 그림자는 보고 있을 때 움직이지 않는다.</p>
+  </div>
+</div>
+
+<div id="pause" class="screen hide"><div class="box">
+  <h2>일시정지</h2>
+  <button id="resume" class="big">계속하기</button>
+  <button id="toTitle">타이틀로</button>
+</div></div>
+
+<div id="inv" class="screen hide"><div class="box wide">
+  <h2>인벤토리</h2>
+  <div id="invW" class="grid"></div>
+  <div id="invI" class="grid small"></div>
+  <h3>주운 쪽지</h3>
+  <div id="invN" class="notes"></div>
+  <button id="invClose" class="big">닫기 [Tab]</button>
+</div></div>
+
+<div id="note" class="screen hide"><div class="paper">
+  <h3></h3><p></p>
+  <button id="noteClose">닫기 [E]</button>
+</div></div>
+
+<div id="death" class="screen hide"><div class="box">
+  <h2 class="red">당신은 죽었다</h2>
+  <p id="deathWhy"></p>
+  <div id="deathStats" class="stats"></div>
+  <button id="retry" class="big">다시 내려가기</button>
+  <button id="deathTitle">타이틀로</button>
+</div></div>
+
+<div id="victory" class="screen hide"><div class="box">
+  <h2 class="green">지상의 빛</h2>
+  <p>스무 번째 층의 그것이 쓰러졌다. 비상구 너머로 희미한 햇빛이 보인다.<br>하지만 발밑 어딘가에서 또 다른 계단이 내려가고 있다.</p>
+  <div id="winStats" class="stats"></div>
+  <button id="endless" class="big">끝없는 심연으로</button>
+  <button id="winTitle">타이틀로</button>
+</div></div>
+
+<div id="touch" class="hide">
+  <div id="stick"><i></i></div>
+  <div id="tbtns">
+    <button data-k="fire" class="tb fire">발사</button>
+    <button data-k="aim" class="tb">조준</button>
+    <button data-k="reload" class="tb">장전</button>
+    <button data-k="swap" class="tb">무기</button>
+    <button data-k="use" class="tb">E</button>
+    <button data-k="light" class="tb">손전등</button>
+    <button data-k="med" class="tb">구급</button>
+    <button data-k="run" class="tb">달리기</button>
+    <button data-k="inv" class="tb">가방</button>
+    <button data-k="map" class="tb">지도</button>
+    <button data-k="pause" class="tb">Ⅱ</button>
+  </div>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
