@@ -1,0 +1,9 @@
+{
+  "name": "eteria-pixel-rpg",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "에테리아: 별의 조각 — 픽셀 2D 액션 RPG (멀티플레이 채팅, 의존성 없음)",
+  "scripts": { "start": "node server/index.js" },
+  "engines": { "node": ">=18" }
+}

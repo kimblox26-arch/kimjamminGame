@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>에테리아: 별의 조각 — 픽셀 RPG</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="cv"></canvas>
+
+<div id="hud" hidden>
+  <div id="stat">
+    <div class="row"><span id="lvl">Lv.1</span><span id="gold">💰 0G</span></div>
+    <div class="bar" id="hpb"><i></i><span></span></div>
+    <div class="bar" id="mpb"><i></i><span></span></div>
+    <div class="bar" id="xpb"><i></i></div>
+  </div>
+  <div id="where"><div id="area"></div><div id="obj"></div></div>
+  <div id="skills"></div>
+  <div id="boss" hidden><b></b><div class="bar"><i></i></div></div>
+</div>
+
+<div id="banner"></div>
+<div id="toasts"></div>
+
+<div id="dialog" hidden>
+  <canvas id="portrait" width="64" height="64"></canvas>
+  <div class="box"><div class="name"></div><div class="text"></div><div class="choices"></div><div class="next">▼</div></div>
+</div>
+
+<div id="chat" hidden><div id="chatlog"></div><input id="chatin" maxlength="120" placeholder="Enter 로 채팅…" autocomplete="off"></div>
+
+<div id="menu" class="overlay" hidden></div>
+<div id="shop" class="overlay" hidden></div>
+<div id="over" class="overlay" hidden></div>
+
+<div id="touch" hidden>
+  <div class="pad"><div class="knob"></div></div>
+  <div class="btns">
+    <button data-a="atk" class="big">⚔️</button>
+    <button data-a="talk" class="mid">💬</button>
+    <button data-a="dash" class="mid">💨</button>
+  </div>
+  <div class="sks"><button data-a="s1">1</button><button data-a="s2">2</button><button data-a="s3">3</button><button data-a="s4">4</button><button data-a="s5">5</button><button data-a="s6">6</button></div>
+  <div class="top"><button data-a="menu">☰</button><button data-a="chat">⌨</button></div>
+</div>
+
+<div id="title">
+  <div class="stars"></div>
+  <h1>에테리아<small>별 의 조 각</small></h1>
+  <div id="tmenu">
+    <button id="btnNew">새 모험 시작</button>
+    <button id="btnCont" disabled>이어하기</button>
+    <p class="hint">방향키 이동 · Z 공격 · E 대화 · Shift 구르기 · 1~6 스킬 · I 메뉴 · Enter 채팅</p>
+  </div>
+  <div id="create" hidden>
+    <canvas id="preview" width="96" height="96"></canvas>
+    <label>이름 <input id="pname" maxlength="10" placeholder="루카" autocomplete="off"></label>
+    <label>머리색</label><div class="sw" id="hairs"></div>
+    <label>옷 색</label><div class="sw" id="shirts"></div>
+    <button id="btnStart">모험을 떠난다 ▶</button>
+  </div>
+</div>
+
+<div id="fade"></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
