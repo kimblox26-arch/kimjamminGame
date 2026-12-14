@@ -11,8 +11,8 @@ function box(w, h, d, oy = 0) {
 const matCache = new Map();
 function mats(def) {
   if (matCache.has(def.id)) return matCache.get(def.id);
-  const sk = new THREE.MeshLambertMaterial({ map: skin(def.skin, 0.8) });
-  const cl = new THREE.MeshLambertMaterial({ map: cloth(def.cloth) });
+  const sk = new THREE.MeshLambertMaterial({ map: skin(def.skin, 0.8, 16) });
+  const cl = new THREE.MeshLambertMaterial({ map: cloth(def.cloth, 16) });
   const fc = new THREE.MeshLambertMaterial({ map: face(def.skin, def.mouth || 0) });
   const eye = new THREE.MeshBasicMaterial({ color: def.eye, fog: false });
   const m = { sk, cl, head: [sk, sk, sk, sk, fc, sk], eye };

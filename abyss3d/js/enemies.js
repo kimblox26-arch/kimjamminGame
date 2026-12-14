@@ -294,8 +294,12 @@ function updateOne(G, e, dt) {
     const h = e.h;
     h.root.position.set(e.x * U, 0, e.y * U);
     h.root.rotation.y = Math.PI / 2 - e.a;
-    pose(h, { mode: def.mode, walk: e.walk, move: e.move || (e.state === 'idle' && e.wander ? 0.4 : 0), atk: e.moveName === 'scream' ? 0.45 : e.atk, flinch: e.flinch, t: e.t, dead: 0 });
-    if (e.moveName === 'charge') h.torso.rotation.x = 0.6;
+    // 옛날 게임처럼 관절 동작은 초당 12번만 갱신
+    if ((e.animT = (e.animT || 0) + dt) >= 1 / 12) {
+      e.animT = 0;
+      pose(h, { mode: def.mode, walk: e.walk, move: e.move || (e.state === 'idle' && e.wander ? 0.4 : 0), atk: e.moveName === 'scream' ? 0.45 : e.atk, flinch: e.flinch, t: e.t, dead: 0 });
+      if (e.moveName === 'charge') h.torso.rotation.x = 0.6;
+    }
   }
 }
 

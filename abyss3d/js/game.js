@@ -1,38 +1,200 @@
-// 게임 상태와 규칙: 층 생성, 플레이어 이동, 손전등, 아이템, 상호작용, 공포 연출, 우두머리, 저장
+// 게임 규칙: 은신처(창고·장비·상인), 작전(파밍·상자 수색·탈출구·제한 시간), 플레이어, 손전등, 공포 연출, 저장
 import * as THREE from 'three';
 import { TS, TILE, SOLID_P, generateLevel, computeFlow, computeFov, moveBody, nearFloor, lineClear, randomFloorIn } from '../../abyss/js/world.js';
 import { floorInfo, LORE, STORY } from '../../abyss/js/content.js';
-import { buildLevel, U, WALL_H } from './level.js';
+import { buildLevel, U } from './level.js';
 import { play, ambience } from './sound.js';
-import { initFx, resetFx, updateFx, particles, addDecal, burst } from './fx.js';
+import { initFx, resetFx, updateFx, particles, addDecal, burst, setShellSound } from './fx.js';
 import { initEnemies, clearEnemies, spawnEnemy, updateEnemies, hitEnemy, noise, pickType, TYPES, BOSSES } from './enemies.js';
-import { Arsenal, WEAPONS, WEAPON, AMMO, worldModel } from './weapons.js';
+import { Arsenal, WEAPON, worldModel } from './weapons.js';
 import { buildHumanoid, pose } from './humanoid.js';
-import { wood, redBarrel, medkit, paper, rust, glow, toTex, sign } from './textures.js';
+import { ITEMS, CONS, ZONES, CONTAINERS, TRADER, inst, rollLoot, valueOf, sellPrice, iconURL } from './items.js';
+import { wood, redBarrel, medkit, rust, glow, toTex, sign } from './textures.js';
 
 const M = 1 / U, T = TILE;
-export const BIOME_NAME = { crypt: '버려진 지하 묘지', fungal: '곰팡이 핀 하수도', frost: '냉동 저장고', infernal: '소각로', void: '공허' };
+export const BIOME_NAME = Object.fromEntries(ZONES.map(z => [z.id, z.name]));
 const BIOME_MUSIC = { crypt: 41, fungal: 46, frost: 52, infernal: 38, void: 33 };
-const SAVE_KEY = 'abyss3d.v1';
+const SAVE_KEY = 'abyss3d.extract.v1';
+const SLOTS = ['melee', 'secondary', 'primary', 'armor', 'bag'];
+export const SLOT_LABEL = { melee: '근접', secondary: '보조', primary: '주무기', armor: '방탄', bag: '가방' };
+export const STASH_CAP = 120;
 
 export const G = {
-  opt: { sens: 1, quality: 0.6, volume: 0.8, shadows: false, fov: 72 },
-  enemies: [], corpses: [], props: [], pickups: [],
+  opt: { sens: 1, lines: 240, volume: 0.8, shadows: false, fov: 72, wobble: true, dither: true },
+  enemies: [], corpses: [], props: [], pickups: [], exits: [],
   input: { mx: 0, my: 0, dx: 0, dy: 0, fire: false, firePressed: false, aim: false, sprint: false },
-  save: { best: 0, bestScore: 0, story: 0, runs: 0 },
-  ui: {},
+  save: null, ui: {}, inRaid: false,
 };
 
+// ───────── 저장 ─────────
+function emptyKit() { return { slots: { melee: null, secondary: null, primary: null, armor: null, bag: null }, bag: [], cons: Object.fromEntries(CONS.map(c => [c, 0])) }; }
+function newSave() {
+  const kit = emptyKit();
+  kit.slots.melee = inst('sword'); kit.slots.secondary = inst('pistol', { mag: 12 });
+  Object.assign(kit.cons, { '9mm': 48, bandage: 2, battery: 1 });
+  return { money: 15000, kit, stash: [inst('bag1'), inst('can'), inst('tape')], stashCons: Object.fromEntries(CONS.map(c => [c, 0])), stats: { raids: 0, extracts: 0, deaths: 0, kills: 0, earned: 0, bestRaid: 0 }, unlocked: 1, story: 0, zoneWins: {} };
+}
 export function loadSave() {
-  try { Object.assign(G.save, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch { /* 손상된 저장 무시 */ }
+  let s = null;
+  try { s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch { /* 손상된 저장 무시 */ }
+  G.save = s && s.kit ? s : newSave();
+  for (const c of CONS) { G.save.kit.cons[c] ??= 0; G.save.stashCons[c] ??= 0; }
   if (G.save.opt) Object.assign(G.opt, G.save.opt);
 }
 export function writeSave() {
+  writeBackMags();
   G.save.opt = G.opt;
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(G.save)); } catch { /* 저장 불가 */ }
 }
+export function resetSave() { G.save = newSave(); syncArms(); writeSave(); }
 
-// ───────── 초기화 (장면, 손전등) ─────────
+// ───────── 가방·장비 계산 ─────────
+export const kit = () => G.save.kit;
+export const capacity = (k = kit()) => 4 + (k.slots.bag ? ITEMS[k.slots.bag.id].cap : 0);
+export const used = (k = kit()) => k.bag.reduce((a, o) => a + ITEMS[o.id].size, 0);
+export const stashUsed = () => G.save.stash.reduce((a, o) => a + ITEMS[o.id].size, 0);
+export function slotFor(o) {
+  const it = ITEMS[o.id];
+  if (it.cat === 'weapon') return WEAPON[o.id].slot === 1 ? 'melee' : WEAPON[o.id].slot === 2 ? 'secondary' : 'primary';
+  if (it.cat === 'armor') return 'armor';
+  if (it.cat === 'bag') return 'bag';
+  return null;
+}
+// 무기 장전 수는 인스턴스에 보관; 작전 중에는 inv.mags 로 빠르게 접근
+export function syncArms() {
+  const k = kit();
+  k.owned = {}; k.mags = k.mags || {};
+  for (const s of ['melee', 'secondary', 'primary']) { const o = k.slots[s]; if (o) { k.owned[o.id] = true; if (k.mags[o.id] == null) k.mags[o.id] = o.mag || 0; } }
+  for (const id in k.mags) if (!k.owned[id]) delete k.mags[id];
+  G.inv = k;
+  const a = G.arsenal;
+  if (a && (!a.cur || !k.owned[a.cur])) { a.cur = null; const id = k.slots.primary?.id || k.slots.secondary?.id || k.slots.melee?.id; for (const m in a.models) a.models[m].g.visible = false; if (id) a.select(id, true); }
+}
+function writeBackMags() {
+  const k = G.save?.kit;
+  if (!k?.mags) return;
+  for (const s of ['melee', 'secondary', 'primary']) { const o = k.slots[s]; if (o && k.mags[o.id] != null) o.mag = k.mags[o.id]; }
+}
+function unequipMag(o) { const k = kit(); if (k.mags && k.mags[o.id] != null) { o.mag = k.mags[o.id]; delete k.mags[o.id]; } }
+
+// 소모품을 파우치에 넣는다. 남은 수를 돌려준다
+function addCons(id, n) {
+  const k = kit(), cap = ITEMS[id].cap, room = Math.max(0, cap - k.cons[id]), t = Math.min(room, n);
+  k.cons[id] += t;
+  return n - t;
+}
+// 아이템 하나를 가져간다 (장착 슬롯이 비어 있으면 바로 장착)
+export function take(o) {
+  const k = kit(), it = ITEMS[o.id];
+  if (it.cat === 'cons') {
+    const left = addCons(o.id, o.n);
+    if (left === o.n) { G.toast(`${it.name}: 파우치가 가득 찼다`); return false; }
+    G.toast(`${it.name} +${o.n - left}`);
+    o.n = left;
+    return left === 0;
+  }
+  const sl = slotFor(o);
+  if (sl && !k.slots[sl]) { k.slots[sl] = o; o.fir = G.inRaid; syncArms(); G.toast(`${it.name} 장착`); if (it.cat === 'weapon') play('weapon'); return true; }
+  if (used() + it.size > capacity()) { G.toast('가방이 가득 찼다'); play('deny'); return false; }
+  o.fir = G.inRaid;
+  k.bag.push(o);
+  return true;
+}
+// 가방의 아이템을 장착 (원래 장비는 가방으로, 안 들어가면 바닥/창고로)
+export function equip(o, from = kit().bag) {
+  const k = kit(), sl = slotFor(o);
+  if (!sl) return false;
+  const old = k.slots[sl], i = from.indexOf(o);
+  if (i < 0) return false;
+  if (sl === 'bag' && from === k.bag) {
+    const newCap = 4 + ITEMS[o.id].cap;
+    if (used() - ITEMS[o.id].size + (old ? ITEMS[old.id].size : 0) > newCap) { G.toast('새 가방에 다 들어가지 않는다'); play('deny'); return false; }
+  }
+  from.splice(i, 1);
+  if (old && sl !== 'armor' && sl !== 'bag') unequipMag(old);
+  k.slots[sl] = o;
+  if (old) {
+    if (from === k.bag && used() + ITEMS[old.id].size <= capacity()) k.bag.push(old);
+    else if (from === k.bag) dropItem(old);
+    else from.push(old);
+  }
+  syncArms();
+  play(ITEMS[o.id].cat === 'weapon' ? 'weapon' : 'bag');
+  return true;
+}
+// 장착 해제 → 가방 (또는 창고)
+export function unequip(sl, to) {
+  const k = kit(), o = k.slots[sl];
+  if (!o) return false;
+  if (sl === 'bag' && k.bag.length && !to) { G.toast('가방을 먼저 비워야 한다'); play('deny'); return false; }
+  if (sl === 'bag' && to && k.bag.length) {
+    if (stashUsed() + used() + ITEMS[o.id].size > STASH_CAP) { G.toast('창고가 가득 찼다'); return false; }
+    to.push(...k.bag); k.bag.length = 0;
+  }
+  if (!to) {
+    if (used() + ITEMS[o.id].size > capacity()) { G.toast('가방에 자리가 없다'); play('deny'); return false; }
+    to = k.bag;
+  } else if (to === G.save.stash && stashUsed() + ITEMS[o.id].size > STASH_CAP) { G.toast('창고가 가득 찼다'); return false; }
+  if (sl !== 'armor' && sl !== 'bag') unequipMag(o);
+  k.slots[sl] = null; to.push(o);
+  syncArms();
+  play('bag');
+  return true;
+}
+
+// ───────── 은신처: 창고·상인 ─────────
+export function toKit(o) {
+  const s = G.save.stash, i = s.indexOf(o), sl = slotFor(o);
+  if (i < 0) return;
+  if (sl && !kit().slots[sl]) { s.splice(i, 1); kit().slots[sl] = o; syncArms(); play('bag'); return; }
+  if (sl) { equip(o, s); return; }
+  if (used() + ITEMS[o.id].size > capacity()) { G.toast('가방이 가득 찼다'); play('deny'); return; }
+  s.splice(i, 1); kit().bag.push(o); play('bag');
+}
+export function toStash(o) {
+  const k = kit(), i = k.bag.indexOf(o);
+  if (i < 0) return;
+  if (stashUsed() + ITEMS[o.id].size > STASH_CAP) { G.toast('창고가 가득 찼다'); play('deny'); return; }
+  k.bag.splice(i, 1); delete o.fir; G.save.stash.push(o); play('bag');
+}
+export function moveCons(id, dir) {
+  const it = ITEMS[id], k = kit(), sc = G.save.stashCons, n = it.pack;
+  if (dir > 0) { const t = Math.min(n, sc[id], it.cap - k.cons[id]); if (t <= 0) { play('deny'); return; } sc[id] -= t; k.cons[id] += t; }
+  else { const t = Math.min(n, k.cons[id]); if (t <= 0) { play('deny'); return; } k.cons[id] -= t; sc[id] += t; }
+  play('ui');
+}
+export function sell(o, from = G.save.stash) {
+  const i = from.indexOf(o);
+  if (i < 0) return;
+  from.splice(i, 1);
+  G.save.money += sellPrice(o);
+  play('cash'); writeSave();
+}
+export function sellCons(id) {
+  const it = ITEMS[id], sc = G.save.stashCons, n = Math.min(it.pack, sc[id]);
+  if (n <= 0) return;
+  sc[id] -= n; G.save.money += Math.round(it.value * n * 0.85); play('cash'); writeSave();
+}
+export function buy(entry) {
+  const s = G.save, it = ITEMS[entry.id];
+  if (s.money < entry.price) { G.toast('돈이 부족하다'); play('deny'); return; }
+  const o = inst(entry.id);
+  if (it.cat === 'cons') s.stashCons[entry.id] += it.pack;
+  else { if (stashUsed() + it.size > STASH_CAP) { G.toast('창고가 가득 찼다'); play('deny'); return; } if (it.cat === 'weapon' && WEAPON[o.id].mag) o.mag = WEAPON[o.id].mag; s.stash.push(o); }
+  s.money -= entry.price; play('cash'); writeSave();
+}
+export const traderList = () => TRADER.filter(t => t.unlock <= G.save.unlocked);
+export function freeKit() {
+  const k = kit();
+  if (k.slots.melee || k.slots.secondary || k.slots.primary) return false;
+  k.slots.melee = inst('sword'); k.slots.secondary = inst('pistol', { mag: 12 });
+  k.cons['9mm'] = Math.max(k.cons['9mm'], 24); k.cons.bandage = Math.max(k.cons.bandage, 1);
+  syncArms(); play('bag'); writeSave();
+  return true;
+}
+export const kitValue = () => { const k = kit(); return [...SLOTS.map(s => k.slots[s]).filter(Boolean), ...k.bag].reduce((a, o) => a + valueOf(o), 0) + CONS.reduce((a, c) => a + ITEMS[c].value * k.cons[c], 0); };
+
+// ───────── 초기화 ─────────
 export function initGame(scene, cam) {
   G.scene = scene; G.cam = cam;
   G.amb = new THREE.AmbientLight(0x2a2630, 1.2); scene.add(G.amb);
@@ -48,187 +210,223 @@ export function initGame(scene, cam) {
   scene.fog = new THREE.FogExp2(0x050406, 0.075);
   scene.background = new THREE.Color(0x020203);
   initFx(scene);
+  setShellSound((p, red) => play('shell', { dist: Math.hypot(p.x - G.cam.position.x, p.z - G.cam.position.z), vol: red ? 0.5 : 0.7, gap: 25 }));
   initEnemies(scene);
   G.arsenal = new Arsenal(G);
+  syncArms();
 }
 
-export function newRun() {
-  G.p = { x: 0, y: 0, r: 6, a: 0, pitch: 0, vx: 0, vy: 0, hp: 100, maxHp: 100, armor: 0, stamina: 1, sprinting: false, dead: false, bob: 0, stepT: 0, rec: 0, healT: 0, burnT: 0, spikeT: 0, knx: 0, kny: 0 };
-  G.inv = { owned: { sword: true, pistol: true }, mags: { pistol: 12 }, ammo: { '9mm': 48, shell: 0, '762': 0, belt: 0 }, medkits: 1, batteries: 1, notes: [] };
-  for (const w of WEAPONS) if (w.mag && G.inv.mags[w.id] == null) G.inv.mags[w.id] = 0;
-  G.stats = { kills: 0, heads: 0, shots: 0, score: 0, time: 0, floors: 0, bosses: 0 };
-  G.flashOn = true; G.battery = 100;
-  G.won = false;
-  G.save.runs++;
-  G.arsenal.reset(); G.arsenal.cur = null;
-  G.arsenal.select('pistol', true);
-  enterFloor(1);
-}
-
-// ───────── 층 ─────────
-function clearFloor() {
+// ───────── 작전 시작 ─────────
+function clearRaid() {
   if (G.lv) { G.scene.remove(G.lv.root); G.lv.dispose(); G.lv = null; }
   clearEnemies(G);
-  for (const pr of G.props) G.scene.remove(pr.mesh);
+  for (const pr of G.props) if (pr.mesh) G.scene.remove(pr.mesh);
   for (const pk of G.pickups) G.scene.remove(pk.mesh);
   if (G.ghost) { G.scene.remove(G.ghost.h.root); G.ghost = null; }
-  G.props = []; G.pickups = []; G.boss = null; G.bossAwake = false;
+  G.props = []; G.pickups = []; G.exits = []; G.boss = null; G.bossAwake = false; G.looting = null;
   resetFx();
 }
-export function enterFloor(n) {
-  clearFloor();
-  G.floor = n;
-  G.info = floorInfo(n);
+export function startRaid(zi) {
+  clearRaid();
+  const z = ZONES[zi];
+  G.zone = z; G.zi = zi; G.floor = z.floor;
+  G.info = { ...floorInfo(z.floor), boss: false, biome: z.id };
   let L = null;
-  for (let k = 0; k < 50 && !L; k++) L = generateLevel(G.info);
+  for (let k = 0; k < 60 && !L; k++) L = generateLevel(G.info);
   G.L = L;
-  G.lv = buildLevel(L, G.info.biome, { shadows: G.opt.shadows });
+  G.lv = buildLevel(L, z.id, { shadows: G.opt.shadows });
   G.scene.add(G.lv.root);
   const pal = G.lv.tex.pal;
   G.scene.fog.color.setHex(pal.fog);
-  G.scene.fog.density = n > 20 ? 0.085 : 0.07 + G.info.act * 0.003;
+  G.scene.fog.density = 0.068 + z.tier * 0.004;
   G.amb.color.setHex(pal.amb);
+  G.p = { x: L.start.ax * TS + TS / 2, y: L.start.ay * TS + TS / 2, r: 6, a: 0, pitch: 0, vx: 0, vy: 0, hp: 100, maxHp: 100, stamina: 1, sprinting: false, dead: false, bob: 0, stepT: 0, rec: 0, healT: 0, healR: 0, burnT: 0, spikeT: 0, knx: 0, kny: 0 };
   const p = G.p;
-  p.x = L.start.ax * TS + TS / 2; p.y = L.start.ay * TS + TS / 2;
-  p.vx = p.vy = 0; p.pitch = 0;
-  // 시작 방에서 가장 열린 방향을 바라본다
   let best = 0, ba = 0;
   for (let a = 0; a < 6.28; a += 0.4) { let d = 0; while (d < 12 && !SOLID_P[L.at(p.x + Math.cos(a) * d * TS, p.y + Math.sin(a) * d * TS)]) d++; if (d > best) { best = d; ba = a; } }
   p.a = ba;
-  G.flowT = 0; G.fovT = 0;
-  G.exit = null;
-  G.scareT = 20 + Math.random() * 20;
-  G.floorT = 0;
+  G.raid = { t: 0, left: z.time, kills: 0, found: 0, heads: 0, extractT: 0, gen: 0 };
+  G.flowT = 0; G.fovT = 0; G.scareT = 25 + Math.random() * 20;
+  G.flashOn = true; G.battery = 100;
+  G.inRaid = true;
+  G.save.stats.raids++;
+  writeSave();
+  G.arsenal.reset();
+  const a = G.arsenal; a.cur = null; for (const m in a.models) a.models[m].g.visible = false;
+  syncArms();
   // 배치
   for (const s of L.spawns) {
     const x = s.x * TS + TS / 2, y = s.y * TS + TS / 2;
     switch (s.type) {
-      case 'enemy': if (Math.random() < Math.min(0.85, 0.45 + n * 0.03)) spawnEnemy(G, pickType(n), x, y); break;
-      case 'chest': addProp('chest', x, y); break;
-      case 'barrel': addProp(Math.random() < 0.5 ? 'crate' : 'cabinet', x, y); break;
+      case 'enemy': if (Math.random() < 0.5 + z.tier * 0.06) spawnEnemy(G, pickType(z.floor), x, y); break;
+      case 'chest': addProp(z.tier >= 2 && Math.random() < 0.22 ? 'safe' : 'chest', x, y); break;
+      case 'barrel': addProp(Math.random() < 0.45 ? 'cabinet' : 'crate', x, y); break;
       case 'xbarrel': addProp('xbarrel', x, y); break;
-      case 'shrine': addProp('aid', x, y); break;
+      case 'shrine': addProp('medbox', x, y); break;
       case 'shop': addProp('locker', x, y); break;
-      case 'lore': addProp('note', x, y); break;
-      case 'boss': if (G.info.boss && !G.boss) spawnBoss(x, y); break;
+      case 'lore': addProp('body', x, y); break;
     }
   }
-  // 층이 깊어질수록 추가 몬스터
-  const extra = Math.floor(n * 0.8) + 2;
-  const rooms = L.rooms.filter(r => r.type === 'combat');
-  for (let i = 0; i < extra && rooms.length; i++) {
-    const r = rooms[Math.floor(Math.random() * rooms.length)], s = randomFloorIn(L, r);
-    if (s && Math.hypot(s.x - p.x, s.y - p.y) > 12 * M) spawnEnemy(G, pickType(n), s.x, s.y);
+  // 방마다 추가 상자와 흩어진 물건
+  for (const r of L.rooms) {
+    if (r.type === 'start') continue;
+    if (Math.random() < 0.6) { const s = randomFloorIn(L, r); if (s && Math.hypot(s.x - p.x, s.y - p.y) > 3 * M) addProp(Math.random() < 0.5 ? 'crate' : 'cabinet', s.x, s.y); }
+    if (Math.random() < 0.55) { const s = randomFloorIn(L, r); if (s) addLoose(rollLoot('corpse', z.tier)[0] || inst('can'), s.x, s.y); }
   }
-  // 한 층의 몬스터 수 상한
-  const cap = Math.min(70, 24 + n * 2);
-  while (G.enemies.filter(e => !e.def.boss).length > cap) { const i = Math.floor(Math.random() * G.enemies.length), e = G.enemies[i]; if (e.def.boss) continue; e.h.root.parent?.remove(e.h.root); G.enemies.splice(i, 1); }
-  // 시작 방 근처의 적은 치운다 (첫 몇 초는 숨 돌릴 틈)
-  for (const e of [...G.enemies]) if (!e.def.boss && Math.hypot(e.x - p.x, e.y - p.y) < 9 * M) { G.scene.remove(e.h.root); e.h.root.parent?.remove(e.h.root); G.enemies.splice(G.enemies.indexOf(e), 1); }
-  if (G.info.boss && !G.boss && L.bossRoom) spawnBoss(L.bossRoom.ax * TS + TS / 2, L.bossRoom.ay * TS + TS / 2);
-  if (!G.info.boss && L.stairs) { G.lv.addExit(L.stairs.x, L.stairs.y); G.exit = { x: L.stairs.x * TS + TS / 2, y: L.stairs.y * TS + TS / 2 }; }
+  const combat = L.rooms.filter(r => r.type === 'combat');
+  for (let i = 0; i < 3 + z.tier * 2 && combat.length; i++) {
+    const r = combat[Math.floor(Math.random() * combat.length)], s = randomFloorIn(L, r);
+    if (s && Math.hypot(s.x - p.x, s.y - p.y) > 14 * M) spawnEnemy(G, pickType(z.floor), s.x, s.y);
+  }
+  const cap = 16 + z.tier * 9;
+  while (G.enemies.length > cap) { const i = Math.floor(Math.random() * G.enemies.length); G.enemies[i].h.root.parent?.remove(G.enemies[i].h.root); G.enemies.splice(i, 1); }
+  for (const e of [...G.enemies]) if (Math.hypot(e.x - p.x, e.y - p.y) < 10 * M) { e.h.root.parent?.remove(e.h.root); G.enemies.splice(G.enemies.indexOf(e), 1); }
+  // 탈출구: 비상 사다리(열림) + 화물 엘리베이터(발전기 필요)
+  const far = (r, f) => Math.hypot(r.ax - f.x, r.ay - f.y);
+  const st = { x: L.start.ax, y: L.start.ay };
+  if (L.stairs) G.exits.push({ name: '비상 사다리', tx: L.stairs.x, ty: L.stairs.y, open: true, h: G.lv.addExit(L.stairs.x, L.stairs.y, '▲ 탈출', true) });
+  const rest = L.rooms.filter(r => r.type !== 'start' && (!L.stairs || far(r, L.stairs) > 18)).sort((a, b) => far(b, st) - far(a, st));
+  const er = rest.find(r => far(r, st) > 16);
+  if (er) {
+    const ex = { name: '화물 엘리베이터', tx: er.ax, ty: er.ay, open: false, power: true, h: G.lv.addExit(er.ax, er.ay, '▲ 엘리베이터', false) };
+    G.exits.push(ex);
+    const gr = L.rooms.filter(r => r !== er && r.type !== 'start' && far(r, { x: er.ax, y: er.ay }) > 12 && far(r, st) > 8);
+    const g = gr[Math.floor(Math.random() * gr.length)], s = g && randomFloorIn(L, g);
+    if (s) addProp('generator', s.x, s.y); else { ex.open = true; ex.h.set(true); }
+  }
+  // 우두머리
+  if (Math.random() < z.boss) {
+    const br = combat.filter(r => far(r, st) > 14).sort(() => Math.random() - 0.5)[0];
+    if (br) G.boss = spawnEnemy(G, null, br.ax * TS + TS / 2, br.ay * TS + TS / 2, { def: BOSSES[z.id] });
+  }
   computeFlow(L, Math.floor(p.x / TS), Math.floor(p.y / TS), 40);
-  ambience(BIOME_MUSIC[G.info.biome], true);
-  G.stats.floors = Math.max(G.stats.floors, n);
-  if (n > G.save.best) { G.save.best = n; writeSave(); }
-  G.ui.banner?.(`지하 ${n}층`, BIOME_NAME[G.info.biome] + (G.info.boss ? ' — 무언가 거대한 것이 있다' : ''), 3.5);
-  G.ui.floorChanged?.();
+  ambience(BIOME_MUSIC[z.id], true);
+  G.ui.banner?.(z.name, `탈출구 ${G.exits.length}곳 · 제한 시간 ${Math.round(z.time / 60)}분${G.boss ? ' · 거대한 무언가가 있다' : ''}`, 4);
 }
 
-function spawnBoss(x, y) {
-  const def = BOSSES[G.info.biome];
-  const e = spawnEnemy(G, null, x, y, { def });
-  if (G.floor > 20) { e.hp *= 1.3; e.maxHp *= 1.3; }
-  G.boss = e;
-}
-
-// ───────── 소품 ─────────
+// ───────── 소품 (상자, 드럼통, 발전기 등) ─────────
 const PROPMAT = {};
 function propMat(k) {
-  if (PROPMAT[k]) return PROPMAT[k];
+  if (PROPMAT.crate) return PROPMAT[k];
   const L = (o) => new THREE.MeshLambertMaterial(o);
-  const m = {
-    crate: L({ map: toTex(wood(32), false) }),
-    chest: L({ color: 0x4a5a3a }),
-    chestLid: L({ color: 0x3a4a2e }),
-    xbarrel: L({ map: toTex(redBarrel(32), false) }),
-    metal: L({ map: toTex(rust(), false) }),
-    aid: L({ map: toTex(medkit(32), false) }),
-    note: L({ map: toTex(paper('', 32), false), side: THREE.DoubleSide }),
-    locker: L({ color: 0x3a4652 }),
-    ammo9mm: L({ color: 0x5a6a3a }), ammoshell: L({ color: 0x8a2a1a }), ammo762: L({ color: 0x6a4a2a }), ammobelt: L({ color: 0x2a3a2a }),
-    battery: L({ color: 0xd8b020 }), armor: L({ color: 0x2a3448 }),
+  Object.assign(PROPMAT, {
+    crate: L({ map: toTex(wood(16), false) }),
+    chest: L({ color: 0x4a5a3a }), chestLid: L({ color: 0x3a4a2e }),
+    xbarrel: L({ map: toTex(redBarrel(16), false) }),
+    metal: L({ map: toTex(rust(16), false) }),
+    white: L({ color: 0xb8b8b0 }), aid: L({ map: toTex(medkit(16), false) }),
+    locker: L({ color: 0x3a4652 }), safe: L({ color: 0x2a2c30 }), dial: L({ color: 0xa8a8a0 }),
+    yellow: L({ color: 0xc8a020 }), sack: L({ color: 0x4a3e2e }),
     glowY: new THREE.SpriteMaterial({ map: glow(255, 220, 120), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }),
     glowG: new THREE.SpriteMaterial({ map: glow(90, 255, 120), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }),
-  };
-  Object.assign(PROPMAT, m);
+  });
   return PROPMAT[k];
 }
-const BOXG = new THREE.BoxGeometry(1, 1, 1), CYLG = new THREE.CylinderGeometry(0.5, 0.5, 1, 12);
+const BOXG = new THREE.BoxGeometry(1, 1, 1), CYLG = new THREE.CylinderGeometry(0.5, 0.5, 1, 7);
+const BODYDEF = { id: 'body', skin: '#8a7a6a', cloth: '#4a4a3a', eye: 0x000000, scale: 1 };
 function addProp(kind, x, y) {
   const g = new THREE.Group(), P = propMat;
-  const pr = { kind, x, y, r: 9, h: 1, hp: 30, mesh: g, used: false, dead: false, solid: true };
-  const mesh = (geo, m, sx, sy, sz, px = 0, py = 0, pz = 0) => { const o = new THREE.Mesh(geo, m); o.scale.set(sx, sy, sz); o.position.set(px, py, pz); o.castShadow = G.opt.shadows; g.add(o); return o; };
+  const pr = { kind, x, y, r: 9, h: 1, hp: 1e9, mesh: g, used: false, dead: false, solid: true, loot: null, shown: 0, searchT: 0 };
+  const mesh = (geo, m, sx, sy, sz, px = 0, py = 0, pz = 0) => { const o = new THREE.Mesh(geo, m); o.scale.set(sx, sy, sz); o.position.set(px, py, pz); g.add(o); return o; };
+  const C = CONTAINERS[kind];
+  if (C) { pr.use = C.name + ' 뒤지기'; pr.container = true; }
   switch (kind) {
-    case 'crate': mesh(BOXG, P('crate'), 0.9, 0.9, 0.9, 0, 0.45); pr.hp = 20; pr.h = 0.9; g.rotation.y = Math.random() * 6; break;
-    case 'cabinet': mesh(BOXG, P('metal'), 0.8, 1.4, 0.6, 0, 0.7); pr.hp = 45; pr.h = 1.4; g.rotation.y = Math.random() * 6; break;
+    case 'crate': mesh(BOXG, P('crate'), 0.9, 0.9, 0.9, 0, 0.45); pr.h = 0.9; g.rotation.y = Math.random() * 6; break;
+    case 'cabinet': mesh(BOXG, P('metal'), 0.8, 1.4, 0.6, 0, 0.7); mesh(BOXG, P('dial'), 0.04, 0.2, 0.04, 0.3, 0.8, 0.31); pr.h = 1.4; g.rotation.y = Math.random() * 6; break;
     case 'chest':
       mesh(BOXG, P('chest'), 1.1, 0.55, 0.7, 0, 0.28); pr.lid = mesh(BOXG, P('chestLid'), 1.12, 0.12, 0.72, 0, 0.6);
-      mesh(BOXG, P('metal'), 0.12, 0.1, 0.05, 0, 0.45, 0.36);
-      pr.hp = 1e9; pr.h = 0.7; pr.use = '보급 상자 열기'; g.rotation.y = Math.random() < 0.5 ? 0 : Math.PI / 2;
+      mesh(BOXG, P('metal'), 0.12, 0.1, 0.05, 0, 0.45, 0.36); pr.h = 0.7; g.rotation.y = Math.random() < 0.5 ? 0 : Math.PI / 2;
       { const s = new THREE.Sprite(P('glowY')); s.scale.set(1.2, 0.6, 1); s.position.y = 0.4; g.add(s); pr.glow = s; }
       break;
+    case 'safe': mesh(BOXG, P('safe'), 0.9, 1.0, 0.8, 0, 0.5); mesh(CYLG, P('dial'), 0.22, 0.05, 0.22, 0, 0.6, 0.42).rotation.x = Math.PI / 2; pr.h = 1; pr.locked = true; pr.use = '금고 열기 (열쇠 필요)'; break;
     case 'xbarrel': mesh(CYLG, P('xbarrel'), 0.75, 1.1, 0.75, 0, 0.55); pr.hp = 15; pr.h = 1.1; pr.r = 7; break;
-    case 'aid':
-      mesh(BOXG, P('locker'), 0.9, 1.6, 0.5, 0, 0.8); mesh(BOXG, P('aid'), 0.6, 0.6, 0.06, 0, 1.1, 0.26);
-      pr.hp = 1e9; pr.h = 1.6; pr.use = '구급함 사용 (체력 완전 회복)';
-      { const s = new THREE.Sprite(P('glowG')); s.scale.set(1.4, 1.4, 1); s.position.set(0, 1.1, 0.3); g.add(s); pr.glow = s; }
+    case 'medbox':
+      mesh(BOXG, P('white'), 0.9, 1.6, 0.5, 0, 0.8); mesh(BOXG, P('aid'), 0.6, 0.6, 0.06, 0, 1.1, 0.26); pr.h = 1.6;
+      { const s = new THREE.Sprite(P('glowG')); s.scale.set(1.2, 1.2, 1); s.position.set(0, 1.1, 0.3); g.add(s); pr.glow = s; }
       break;
     case 'locker':
       mesh(BOXG, P('locker'), 1.2, 2.0, 0.6, 0, 1.0); mesh(BOXG, P('metal'), 1.1, 0.3, 0.05, 0, 1.6, 0.31);
       for (let i = -1; i <= 1; i += 2) mesh(BOXG, P('metal'), 0.03, 1.6, 0.05, i * 0.3, 1.0, 0.31);
-      pr.hp = 1e9; pr.h = 2; pr.use = '무기 보관함 열기';
-      { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: toTex(sign('ARMORY', '#ffb030'), false), fog: true })); s.scale.set(1, 0.38, 1); s.position.set(0, 2.25, 0); g.add(s); }
+      pr.h = 2;
+      { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: toTex(sign('ARMORY', '#ffb030'), false) })); s.scale.set(1, 0.38, 1); s.position.set(0, 2.25, 0); g.add(s); }
       break;
-    case 'note':
-      { const o = mesh(new THREE.PlaneGeometry(0.4, 0.5), P('note'), 1, 1, 1, 0, 0.02, 0); o.rotation.set(-Math.PI / 2, 0, Math.random() * 6); }
-      { const s = new THREE.Sprite(P('glowY')); s.scale.set(0.8, 0.8, 1); s.position.y = 0.15; g.add(s); pr.glow = s; }
-      pr.hp = 1e9; pr.h = 0.1; pr.solid = false; pr.use = '쪽지 읽기';
+    case 'generator':
+      mesh(BOXG, P('yellow'), 1.3, 0.9, 0.8, 0, 0.45); mesh(BOXG, P('metal'), 1.1, 0.4, 0.6, 0, 1.05); mesh(CYLG, P('metal'), 0.12, 0.6, 0.12, 0.4, 1.4);
+      { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: toTex(sign('POWER', '#ff4020'), false) })); s.scale.set(0.9, 0.34, 1); s.position.set(0, 1.7, 0); g.add(s); }
+      pr.h = 1.3; pr.use = '발전기 가동 (엘리베이터 전원)'; g.rotation.y = Math.random() * 6;
       break;
+    case 'body': {
+      const h = buildHumanoid(BODYDEF); h.root.rotation.order = 'YXZ';
+      pose(h, { mode: 'zombie', walk: 0, move: 0, atk: -1, t: 0, dead: 1, fallDir: 1 });
+      h.root.rotation.y = Math.random() * 6; g.add(h.root);
+      pr.solid = false; pr.h = 0.3;
+      { const s = new THREE.Sprite(P('glowY')); s.scale.set(0.9, 0.9, 1); s.position.y = 0.2; g.add(s); pr.glow = s; }
+      break;
+    }
+    case 'pile': mesh(BOXG, P('sack'), 0.5, 0.25, 0.4, 0, 0.12); pr.solid = false; pr.h = 0.3; break;
   }
-  // 상자형 소품은 벽 쪽을 등지게
-  if (kind === 'aid' || kind === 'locker') {
+  if (kind === 'medbox' || kind === 'locker' || kind === 'safe') {
     const tx = Math.floor(x / TS), ty = Math.floor(y / TS);
-    let best = 0;
-    for (const [dx, dy, ry] of [[0, 1, Math.PI], [0, -1, 0], [1, 0, -Math.PI / 2], [-1, 0, Math.PI / 2]]) if (G.L.get(tx + dx, ty + dy) === T.WALL) { best = ry; break; }
-    g.rotation.y = best;
+    for (const [dx, dy, ry] of [[0, 1, Math.PI], [0, -1, 0], [1, 0, -Math.PI / 2], [-1, 0, Math.PI / 2]]) if (G.L.get(tx + dx, ty + dy) === T.WALL) { g.rotation.y = ry; break; }
   }
   g.position.set(x * U, 0, y * U);
   G.scene.add(g);
   G.props.push(pr);
   return pr;
 }
+function addCorpseLoot(e) {
+  const loot = rollLoot(e.def.boss ? 'boss' : 'corpse', G.zone.tier);
+  if (e.def.boss) loot.unshift(inst(['ak', 'sniper', 'minigun'][Math.min(2, Math.floor(G.zone.tier / 2))]));
+  if (!loot.length) return;
+  const pr = { kind: e.def.boss ? 'boss' : 'corpse', x: e.x, y: e.y, r: 9, h: 0.3, hp: 1e9, mesh: null, used: false, dead: false, solid: false, loot, shown: 0, searchT: 0, container: true, use: e.def.boss ? `${e.def.name}의 시체 뒤지기` : '시체 뒤지기' };
+  if (e.def.boss) { const g = new THREE.Group(), s = new THREE.Sprite(propMat('glowY')); s.scale.set(1.6, 1.6, 1); s.position.y = 0.3; g.add(s); g.position.set(e.x * U, 0, e.y * U); G.scene.add(g); pr.mesh = g; pr.glow = s; }
+  G.props.push(pr);
+}
+// 바닥에 내려놓기: 가까운 무더기에 합친다
+export function dropItem(o) {
+  const p = G.p;
+  let pile = G.props.find(pr => pr.kind === 'pile' && !pr.dead && Math.hypot(pr.x - p.x, pr.y - p.y) < 1.2 * M);
+  if (!pile) { pile = addProp('pile', p.x + Math.cos(p.a) * 12, p.y + Math.sin(p.a) * 12); pile.loot = []; pile.use = '바닥의 물건 줍기'; pile.container = true; }
+  pile.loot.push(o); pile.shown = pile.loot.length; pile.used = false;
+  play('bag');
+}
+export function dropFromBag(o) {
+  const b = kit().bag, i = b.indexOf(o);
+  if (i < 0) return;
+  b.splice(i, 1);
+  if (G.looting) { G.looting.loot.push(o); G.looting.shown = G.looting.loot.length; G.looting.used = false; play('bag'); } else dropItem(o);
+}
 
-// 소품 피해 (상자 부수기, 드럼통 폭발)
+// 흩어진 물건: 아이콘을 그린 스프라이트 (옛날 게임처럼)
+const iconTex = {};
+function addLoose(o, x, y) {
+  let mesh;
+  if (ITEMS[o.id].cat === 'weapon') { mesh = new THREE.Group(); const m = worldModel(G.arsenal.models, o.id); m.scale.setScalar(2.2); m.rotation.y = Math.PI / 2; mesh.add(m); }
+  else {
+    if (!iconTex[o.id]) { const img = new Image(), t = new THREE.Texture(img); img.onload = () => { t.needsUpdate = true; }; img.src = iconURL(o.id); t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.colorSpace = THREE.SRGBColorSpace; iconTex[o.id] = t; }
+    mesh = new THREE.Sprite(new THREE.SpriteMaterial({ map: iconTex[o.id], transparent: true, alphaTest: 0.5 }));
+    mesh.scale.set(0.45, 0.45, 1);
+  }
+  const s = new THREE.Sprite(propMat('glowY')); s.scale.set(0.7, 0.7, 1); s.position.y = -0.15;
+  const g = new THREE.Group(); g.add(mesh); g.add(s);
+  g.position.set(x * U, 0.35, y * U);
+  G.scene.add(g);
+  G.pickups.push({ item: o, x, y, mesh: g, t: Math.random() * 6 });
+}
+
+// 소품 피해 (드럼통 폭발)
 G.hitProp = (pr, dmg) => {
   if (pr.dead || pr.hp > 1e8) return;
   pr.hp -= dmg;
-  particles(pr.x * U, pr.h * 0.6, pr.y * U, 6, pr.kind === 'crate' ? 0x8a6a40 : 0x888888, 2.5, 2, 0.5);
-  play(pr.kind === 'xbarrel' || pr.kind === 'cabinet' ? 'ric' : 'crate', { dist: dist(pr) * U, gap: 60, vol: 0.6 });
+  particles(pr.x * U, pr.h * 0.6, pr.y * U, 6, 0x888888, 2.5, 2, 0.5);
   if (pr.hp > 0) return;
   pr.dead = true;
   G.scene.remove(pr.mesh);
   if (pr.kind === 'xbarrel') setTimeout(() => explode(pr.x, pr.y, 4.2, 110), 60);
-  else {
-    play('crate', { dist: dist(pr) * U, vol: 1.2 });
-    particles(pr.x * U, 0.5, pr.y * U, 24, pr.kind === 'crate' ? 0x7a5a30 : 0x666666, 4, 3, 0.8);
-    if (Math.random() < 0.55) dropLoot(pr.x, pr.y, 'small');
-  }
 };
 const dist = o => Math.hypot(o.x - G.p.x, o.y - G.p.y);
-
 function explode(x, y, radius, dmg) {
-  if (!G.L) return;
+  if (!G.L || !G.inRaid) return;
   const r = radius * M;
   burst(x * U, 1, y * U, radius * 1.6, 0.35);
   particles(x * U, 0.6, y * U, 60, 0xff8020, 9, 6, 0.7);
@@ -241,176 +439,142 @@ function explode(x, y, radius, dmg) {
   noise(G, x, y, 30);
   for (const e of [...G.enemies]) {
     const de = Math.hypot(e.x - x, e.y - y);
-    if (de < r + e.r && lineClear(G.L, x, y, e.x, e.y)) {
-      const res = hitEnemy(G, e, dmg * (1 - de / (r + e.r) * 0.6) * (e.def.boss ? 0.5 : 1), { dir: [e.x - x, e.y - y], knock: [(e.x - x) / (de + 1), (e.y - y) / (de + 1)], k: 30 });
-      G.onHit(res, true);
-    }
+    if (de < r + e.r && lineClear(G.L, x, y, e.x, e.y)) G.onHit(hitEnemy(G, e, dmg * (1 - de / (r + e.r) * 0.6) * (e.def.boss ? 0.5 : 1), { dir: [e.x - x, e.y - y], knock: [(e.x - x) / (de + 1), (e.y - y) / (de + 1)], k: 30 }), true);
   }
   if (d < r && lineClear(G.L, x, y, G.p.x, G.p.y)) { G.hurt(dmg * 0.45 * (1 - d / r * 0.6), x, y, 'blast'); G.knock((G.p.x - x) / (d + 1) * 120, (G.p.y - y) / (d + 1) * 120); }
-  for (const pr of G.props) if (!pr.dead && pr !== null && Math.hypot(pr.x - x, pr.y - y) < r) G.hitProp(pr, dmg * 0.6);
-}
-
-// ───────── 떨어진 아이템 ─────────
-function pickupMesh(kind) {
-  const g = new THREE.Group(), P = propMat;
-  const add = (geo, m, sx, sy, sz, py = 0) => { const o = new THREE.Mesh(geo, m); o.scale.set(sx, sy, sz); o.position.y = py; g.add(o); return o; };
-  if (kind.startsWith('ammo:')) { const a = kind.slice(5); add(BOXG, P('ammo' + a), 0.32, 0.2, 0.22); add(BOXG, P('metal'), 0.1, 0.04, 0.05, 0.12); }
-  else if (kind === 'medkit') add(BOXG, P('aid'), 0.36, 0.22, 0.26);
-  else if (kind === 'battery') { add(CYLG, P('battery'), 0.1, 0.24, 0.1); add(CYLG, P('metal'), 0.05, 0.03, 0.05, 0.13); }
-  else if (kind === 'armor') { add(BOXG, P('armor'), 0.45, 0.5, 0.15); add(BOXG, P('armor'), 0.12, 0.1, 0.16, 0.28); }
-  else if (kind.startsWith('weapon:')) { const m = worldModel(G.arsenal.models, kind.slice(7)); m.scale.setScalar(2.2); m.rotation.y = Math.PI / 2; g.add(m); }
-  const s = new THREE.Sprite(P('glowY')); s.scale.set(0.8, 0.8, 1); g.add(s);
-  return g;
-}
-function addPickup(kind, x, y) {
-  const s = nearFloor(G.L, x, y, 0.8 * M, SOLID_P) || { x, y };
-  const mesh = pickupMesh(kind);
-  mesh.position.set(s.x * U, 0.35, s.y * U);
-  G.scene.add(mesh);
-  G.pickups.push({ kind, x: s.x, y: s.y, mesh, t: Math.random() * 6 });
-}
-function nextWeapon() {
-  const order = ['shotgun', 'ak', 'sniper', 'minigun'], minF = { shotgun: 1, ak: 2, sniper: 4, minigun: 6 };
-  return order.find(id => !G.inv.owned[id] && G.floor >= minF[id] && !G.pickups.some(p => p.kind === 'weapon:' + id));
-}
-function ammoKind() {
-  const owned = WEAPONS.filter(w => G.inv.owned[w.id] && w.ammo);
-  // 가장 부족한 탄을 우선
-  owned.sort((a, b) => G.inv.ammo[a.ammo] / AMMO[a.ammo].max - G.inv.ammo[b.ammo] / AMMO[b.ammo].max);
-  return owned.length ? (Math.random() < 0.7 ? owned[0].ammo : owned[Math.floor(Math.random() * owned.length)].ammo) : '9mm';
-}
-function dropLoot(x, y, tier) {
-  const r = Math.random();
-  if (tier === 'small') {
-    if (r < 0.55) addPickup('ammo:' + ammoKind(), x, y);
-    else if (r < 0.75) addPickup('battery', x, y);
-    else if (r < 0.92) addPickup('medkit', x, y);
-    else addPickup('armor', x, y);
-  } else if (tier === 'chest') {
-    const w = nextWeapon();
-    if (w && Math.random() < 0.4) addPickup('weapon:' + w, x, y);
-    addPickup('ammo:' + ammoKind(), x, y); addPickup('ammo:' + ammoKind(), x, y);
-    addPickup(Math.random() < 0.5 ? 'medkit' : 'battery', x, y);
-    if (Math.random() < 0.3) addPickup('armor', x, y);
-  } else if (tier === 'boss') {
-    const w = nextWeapon(); if (w) addPickup('weapon:' + w, x, y);
-    for (let i = 0; i < 3; i++) addPickup('ammo:' + ammoKind(), x, y);
-    addPickup('medkit', x, y); addPickup('medkit', x, y); addPickup('armor', x, y); addPickup('battery', x, y);
-  }
-}
-function collect(pk) {
-  const inv = G.inv, k = pk.kind;
-  if (k.startsWith('ammo:')) {
-    const a = k.slice(5);
-    if (inv.ammo[a] >= AMMO[a].max) return false;
-    const n = Math.round(AMMO[a].pick * (0.8 + Math.random() * 0.5));
-    inv.ammo[a] = Math.min(AMMO[a].max, inv.ammo[a] + n);
-    G.toast(`${AMMO[a].name} 탄약 +${n}`); play('pickup');
-  } else if (k === 'medkit') {
-    if (inv.medkits >= 5) return false;
-    inv.medkits++; G.toast('구급상자 +1  [Q] 사용'); play('pickup');
-  } else if (k === 'battery') {
-    if (inv.batteries >= 5) return false;
-    inv.batteries++; G.toast('건전지 +1'); play('pickup');
-    if (G.battery < 30) useBattery();
-  } else if (k === 'armor') {
-    if (G.p.armor >= 100) return false;
-    G.p.armor = Math.min(100, G.p.armor + 50); G.toast('방탄조끼 +50'); play('pickup');
-  } else if (k.startsWith('weapon:')) {
-    const id = k.slice(7), w = WEAPON[id];
-    inv.owned[id] = true;
-    if (w.mag) inv.mags[id] = w.mag;
-    inv.ammo[w.ammo] = Math.min(AMMO[w.ammo].max, inv.ammo[w.ammo] + AMMO[w.ammo].pick * 2);
-    G.ui.banner?.(`${w.name} 획득`, `[${w.slot}] ${w.desc}`, 3);
-    play('weapon');
-    G.arsenal.select(id);
-  }
-  return true;
-}
-function useBattery() {
-  if (G.inv.batteries <= 0 || G.battery >= 95) return;
-  G.inv.batteries--; G.battery = 100; play('light'); G.toast('손전등 건전지 교체');
-}
-export function useMedkit() {
-  const p = G.p;
-  if (G.inv.medkits <= 0 || p.hp >= p.maxHp || p.healT > 0 || p.dead) return;
-  G.inv.medkits--; p.healT = 0.8; play('heal');
+  for (const pr of G.props) if (!pr.dead && Math.hypot(pr.x - x, pr.y - y) < r) G.hitProp(pr, dmg * 0.6);
 }
 
 // ───────── 상호작용 ─────────
 function interactable() {
   const p = G.p;
+  for (const ex of G.exits) if (Math.hypot(ex.tx * TS + TS / 2 - p.x, ex.ty * TS + TS / 2 - p.y) < 1.6 * M) return { exit: ex, use: ex.open ? `${ex.name}: 그대로 서 있으면 탈출` : `${ex.name}: 전원이 없다 — 발전기를 찾아라` };
   let best = null, bd = 2.2 * M;
+  for (const pk of G.pickups) { const d = dist(pk); if (d < 1.4 * M && d < bd) { best = { pick: pk, use: `줍기: ${ITEMS[pk.item.id].name}${pk.item.n > 1 ? ' ×' + pk.item.n : ''}` }; bd = d; } }
+  if (best) return best;
+  bd = 2.2 * M;
   for (const pr of G.props) {
     if (pr.dead || !pr.use || pr.used) continue;
     const d = dist(pr);
     if (d > bd) continue;
     let da = Math.atan2(pr.y - p.y, pr.x - p.x) - p.a; da = Math.atan2(Math.sin(da), Math.cos(da));
-    if (Math.abs(da) < 1.0 || d < 0.9 * M) { best = pr; bd = d; }
+    if (Math.abs(da) < 1.0 || d < 1.0 * M) { best = pr; bd = d; }
   }
-  if (G.exit && dist(G.exit) < 1.6 * M) return { exit: true, use: G.floor === 20 && !G.won ? '지상으로 나가기' : '비상구로 내려가기' };
   return best;
 }
 export function interact() {
   const it = interactable();
   if (!it || G.p.dead) return;
-  if (it.exit) { descend(); return; }
+  if (it.exit) { if (!it.exit.open) play('deny'); return; }
+  if (it.pick) {
+    const pk = it.pick;
+    if (take(pk.item)) { G.scene.remove(pk.mesh); G.pickups.splice(G.pickups.indexOf(pk), 1); G.raid.found += valueOf(pk.item); play('pickup'); }
+    return;
+  }
   const pr = it;
-  switch (pr.kind) {
-    case 'chest':
-      pr.used = true; play('crate', { vol: 1 }); play('pickup');
-      pr.lid.position.set(0, 0.75, -0.3); pr.lid.rotation.x = -1.2;
-      if (pr.glow) pr.glow.visible = false;
-      dropLoot(pr.x, pr.y, 'chest');
-      maybeScare('chest');
-      break;
-    case 'aid':
-      if (G.p.hp >= G.p.maxHp) { G.toast('이미 체력이 가득하다'); return; }
-      pr.used = true; G.p.hp = G.p.maxHp; play('heal'); G.ui.flash?.('#2aff6a', 0.3);
-      if (pr.glow) pr.glow.visible = false;
-      G.toast('체력 완전 회복');
-      break;
-    case 'locker': {
-      pr.used = true; play('door'); play('pickup');
-      const w = nextWeapon() || ['shotgun', 'ak', 'sniper', 'minigun'].find(id => !G.inv.owned[id]);
-      if (w) addPickup('weapon:' + w, pr.x, pr.y);
-      for (const ww of WEAPONS) if (G.inv.owned[ww.id] && ww.ammo) G.inv.ammo[ww.ammo] = Math.min(AMMO[ww.ammo].max, G.inv.ammo[ww.ammo] + AMMO[ww.ammo].pick * 2);
-      G.toast('보관함: 탄약 보급');
-      break;
-    }
-    case 'note': {
-      pr.used = true; G.scene.remove(pr.mesh); pr.dead = true;
-      let note;
-      if (G.save.story < STORY.length && Math.random() < 0.7) note = STORY[G.save.story++];
-      else note = LORE[Math.floor(Math.random() * LORE.length)];
-      G.inv.notes.push(note); writeSave();
-      play('note');
-      G.ui.note?.(note);
-      maybeScare('note');
-      break;
-    }
+  if (pr.kind === 'generator') {
+    pr.used = true; G.raid.gen = 20; play('gen', { vol: 1.2 }); noise(G, pr.x, pr.y, 40);
+    G.ui.banner?.('발전기 가동', '엘리베이터에 전원이 들어오기까지 20초. 소리가 놈들을 부른다.', 3);
+    return;
+  }
+  if (pr.locked) {
+    const k = kit(), key = k.bag.find(o => o.id === 'key');
+    if (!key) { G.toast('금고 열쇠가 필요하다'); play('lock'); return; }
+    k.bag.splice(k.bag.indexOf(key), 1); pr.locked = false; pr.use = '금고 뒤지기'; play('lock'); G.toast('열쇠로 금고를 열었다');
+  }
+  if (pr.container) openContainer(pr);
+}
+function openContainer(pr) {
+  if (!pr.loot) {
+    pr.loot = rollLoot(pr.kind, G.zone.tier);
+    pr.loot.forEach(o => { if (o.id === 'note') o.lore = pickLore(); });
+    pr.shown = 0;
+  }
+  if (pr.lid) { pr.lid.position.set(0, 0.75, -0.3); pr.lid.rotation.x = -1.2; }
+  if (pr.glow) pr.glow.visible = false;
+  play(pr.kind === 'body' || pr.kind === 'corpse' || pr.kind === 'boss' ? 'search' : 'crate');
+  G.looting = pr;
+  G.ui.openLoot?.(pr);
+  if (pr.kind === 'chest' || pr.kind === 'locker') maybeScare();
+}
+function pickLore() {
+  if (G.save.story < STORY.length && Math.random() < 0.6) return LORE.indexOf(STORY[G.save.story]);
+  return Math.floor(Math.random() * LORE.length);
+}
+export function readNote(o) {
+  const n = LORE[o.lore ?? 0];
+  if (n.story && n.story > G.save.story) G.save.story = n.story;
+  play('note');
+  G.ui.note?.(n);
+}
+// 수색 창에서 하나 가져오기
+export function lootTake(o) {
+  const pr = G.looting;
+  if (!pr) return;
+  const v = valueOf(o), whole = take(o);
+  if (whole) { pr.loot.splice(pr.loot.indexOf(o), 1); G.raid.found += v; }
+  if (whole || ITEMS[o.id].cat === 'cons') play('bag');
+  pr.shown = Math.min(pr.shown, pr.loot.length);
+  if (!pr.loot.length) { pr.used = true; if (pr.kind === 'pile') { pr.dead = true; G.scene.remove(pr.mesh); } }
+}
+export function lootTakeAll() {
+  const pr = G.looting;
+  if (!pr) return;
+  for (const o of pr.loot.slice(0, pr.shown).sort((a, b) => valueOf(b) / Math.max(1, ITEMS[b.id].size) - valueOf(a) / Math.max(1, ITEMS[a.id].size))) {
+    const sl = slotFor(o);
+    if (ITEMS[o.id].cat !== 'cons' && used() + ITEMS[o.id].size > capacity() && !(sl && !kit().slots[sl])) continue;
+    lootTake(o);
   }
 }
-function descend() {
-  play('exit');
-  G.stats.score += 100 * G.floor;
-  if (G.floor === 20 && !G.won) { G.won = true; G.save.wins = (G.save.wins || 0) + 1; writeSave(); G.ui.victory?.(); return; }
-  enterFloor(G.floor + 1);
+export function closeLoot() { G.looting = null; }
+
+// ───────── 탈출 / 사망 ─────────
+function extract(ex) {
+  const k = kit();
+  writeBackMags();
+  const found = [...SLOTS.map(s => k.slots[s]).filter(Boolean), ...k.bag].filter(o => o.fir);
+  const v = found.reduce((a, o) => a + valueOf(o), 0);
+  for (const o of found) delete o.fir;
+  const s = G.save.stats;
+  s.extracts++; s.earned += v; s.bestRaid = Math.max(s.bestRaid, v); s.kills += G.raid.kills;
+  G.save.zoneWins[G.zone.id] = (G.save.zoneWins[G.zone.id] || 0) + 1;
+  G.save.unlocked = Math.max(G.save.unlocked, Math.min(ZONES.length, G.zi + 2));
+  G.inRaid = false; G.looting = null;
+  writeSave();
+  play('extract');
+  ambience(0, false);
+  G.ui.raidEnd?.({ ok: true, exit: ex.name, items: found, value: v, kills: G.raid.kills, time: G.raid.t });
 }
-export function continueEndless() { enterFloor(21); }
+function die(kind) {
+  const p = G.p;
+  if (p.dead) return;
+  p.dead = true; p.hp = 0;
+  play('death');
+  G.arsenal.reset();
+  const k = kit();
+  const lost = [...SLOTS.map(s => k.slots[s]).filter(Boolean), ...k.bag];
+  const v = kitValue();
+  G.save.kit = emptyKit();
+  G.save.stats.deaths++; G.save.stats.kills += G.raid.kills;
+  G.inRaid = false; G.looting = null;
+  G.ui.closeLoot?.();
+  syncArms();
+  writeSave();
+  G.deathT = 0;
+  setTimeout(() => { ambience(0, false); G.ui.raidEnd?.({ ok: false, kind, items: lost, value: v, kills: G.raid.kills, time: G.raid.t }); }, 1800);
+}
 
 // ───────── 공포 연출 ─────────
-function maybeScare(why) {
-  if (Math.random() > (why === 'note' ? 0.3 : 0.18) || G.floor < 2) return;
+function maybeScare() {
+  if (Math.random() > 0.18) return;
   const p = G.p, a = p.a + Math.PI;
   const s = nearFloor(G.L, p.x + Math.cos(a) * 4 * M, p.y + Math.sin(a) * 4 * M, 2 * M);
   if (!s) return;
   setTimeout(() => {
-    if (!G.L || G.p.dead) return;
+    if (!G.inRaid || G.p.dead) return;
     play('stinger', { vol: 1.2 });
-    const n = 1 + (G.floor > 6 ? 1 : 0);
-    for (let i = 0; i < n; i++) spawnEnemy(G, G.floor > 3 && Math.random() < 0.5 ? 'runner' : 'crawler', s.x, s.y, { alert: true });
-  }, 700);
+    spawnEnemy(G, G.zone.tier > 1 && Math.random() < 0.5 ? 'runner' : 'crawler', s.x, s.y, { alert: true });
+  }, 900);
 }
 function scareEvent(dt) {
   if ((G.scareT -= dt) > 0) return;
@@ -419,10 +583,9 @@ function scareEvent(dt) {
   if (r < 0.2) { G.flicker = 1.6; play('static', { vol: 0.8 }); }
   else if (r < 0.38) play('whisper', { pan: Math.random() < 0.5 ? -0.9 : 0.9, vol: 0.9 });
   else if (r < 0.52) play('scream', { dist: 25, vol: 1.2 });
-  else if (r < 0.66) { let k = 0; const step = () => { if (k++ < 4 && G.L) { play('step', { dist: 3, pan: 0 }); setTimeout(step, 420); } }; step(); }
+  else if (r < 0.66) { let k = 0; const step = () => { if (k++ < 4 && G.inRaid) { play('step', { dist: 3 }); setTimeout(step, 420); } }; step(); }
   else if (r < 0.78) play('door', { dist: 12, vol: 1 });
-  else if (G.floor >= 2) {
-    // 복도 끝에 서 있는 형체
+  else {
     for (let k = 0; k < 20; k++) {
       const a = p.a + (Math.random() - 0.5) * 0.6, d = (11 + Math.random() * 7) * M;
       const x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d;
@@ -440,21 +603,23 @@ function scareEvent(dt) {
   }
 }
 
-// ───────── 플레이어 콜백 ─────────
+// ───────── 콜백 ─────────
 G.hurt = (dmg, sx, sy, kind) => {
   const p = G.p;
-  if (p.dead) return;
+  if (p.dead || !G.inRaid) return;
   let d = dmg;
-  if (p.armor > 0) { const ab = Math.min(p.armor, d * 0.6); p.armor -= ab; d -= ab; }
+  const ar = kit().slots.armor;
+  if (ar && ar.dur > 0) { const ab = Math.min(ar.dur, d * ITEMS[ar.id].absorb); ar.dur -= ab; d -= ab; if (ar.dur <= 0) G.toast('방탄조끼가 부서졌다'); }
   p.hp -= d;
   play('hurt', { gap: 120 });
   G.ui.hurt?.(Math.atan2(sy - p.y, sx - p.x) - p.a, Math.min(1, d / 30), kind);
   G.shake(Math.min(0.5, d / 40));
+  if (G.looting && d > 3) G.ui.closeLoot?.();
   if (p.hp <= 0) die(kind);
 };
 G.knock = (kx, ky) => { G.p.knx += kx; G.p.kny += ky; };
 G.shake = v => { G.shakeV = Math.max(G.shakeV || 0, v); };
-G.toast = (t) => G.ui.toast?.(t);
+G.toast = t => G.ui.toast?.(t);
 G.banner = (t, s) => G.ui.banner?.(t, '', s);
 G.recoil = (up, side) => { G.p.pitch += up; G.p.a += side; G.p.rec += up; };
 G.muzzle = t => { G.muzzleT = t; };
@@ -462,99 +627,101 @@ G.eye = () => G.cam.getWorldPosition(new THREE.Vector3());
 G.lookDir = () => G.cam.getWorldDirection(new THREE.Vector3());
 G.onHit = (r, quiet) => {
   if (!r || r.dmg == null) return;
+  if (r.head) G.raid.heads++;
   G.ui.hitmark?.(r.killed, r.head);
-  if (r.head && !quiet) play('head', { gap: 40 });
-  else if (!quiet) play('flesh', { gap: 40, vol: 0.7 });
+  if (!quiet) play(r.head ? 'head' : 'flesh', { gap: 40, vol: r.head ? 1 : 0.7 });
 };
 G.onKill = e => {
-  G.stats.kills++; G.stats.score += e.def.score * (1 + G.floor * 0.1);
-  if (Math.random() < (e.def.boss ? 0 : e.def.heavy ? 0.6 : 0.18)) dropLoot(e.x, e.y, 'small');
-  if (e.def.boss) {
-    G.stats.bosses++;
-    G.ui.banner?.(`${e.def.name} 처치`, '비상구가 열렸다', 4);
-    dropLoot(e.x, e.y, 'boss');
-    const L = G.L, tx = Math.floor(e.x / TS), ty = Math.floor(e.y / TS);
-    const s = nearFloor(L, e.x, e.y, 3 * M, SOLID_P) || { x: e.x, y: e.y };
-    G.lv.addExit(Math.floor(s.x / TS), Math.floor(s.y / TS));
-    G.exit = { x: Math.floor(s.x / TS) * TS + TS / 2, y: Math.floor(s.y / TS) * TS + TS / 2 };
-    void tx; void ty;
-    for (const m of [...G.enemies]) hitEnemy(G, m, 9999, {});
-    ambience(BIOME_MUSIC[G.info.biome], true);
-  }
+  if (!G.inRaid) return;
+  G.raid.kills++;
+  addCorpseLoot(e);
+  if (e.def.boss) { G.ui.banner?.(`${e.def.name} 처치`, '시체에서 귀한 것이 빛난다', 4); ambience(BIOME_MUSIC[G.zone.id], true); }
 };
-function die(kind) {
-  const p = G.p;
-  p.dead = true; p.hp = 0;
-  play('death');
-  G.arsenal.reset();
-  G.stats.score = Math.round(G.stats.score);
-  if (G.stats.score > G.save.bestScore) G.save.bestScore = G.stats.score;
-  writeSave();
-  G.deathT = 0;
-  G.ui.death?.(kind);
+export function useMed(id) {
+  const p = G.p, k = kit();
+  if (!G.inRaid || p.dead || k.cons[id] <= 0 || p.healT > 0) return;
+  if (p.hp >= p.maxHp) { G.toast('체력이 가득하다'); return; }
+  k.cons[id]--; p.healT = id === 'medkit' ? 2 : 1.2; p.healR = (id === 'medkit' ? 60 : 25) / p.healT; play('heal');
+}
+export function useBattery() {
+  const k = kit();
+  if (k.cons.battery <= 0 || G.battery >= 95) return;
+  k.cons.battery--; G.battery = 100; play('light'); G.toast('손전등 건전지 교체');
 }
 
 // ───────── 매 프레임 ─────────
 export function update(dt) {
-  const p = G.p, L = G.L, inp = G.input;
-  G.stats.time += dt; G.floorT += dt;
+  const p = G.p, L = G.L, inp = G.input, R = G.raid;
+  if (!p.dead) { R.t += dt; R.left -= dt; }
   if (!p.dead) updatePlayer(dt);
   else { G.deathT += dt; p.pitch += (-0.2 - p.pitch) * dt; }
-  G.arsenal.update(dt, p.dead ? { ...inp, fire: false, aim: false } : inp);
+  G.arsenal.update(dt, p.dead || G.looting ? { ...inp, fire: false, aim: false, firePressed: false } : inp);
   inp.firePressed = false;
-  // 추적 흐름장과 지도 시야
   if ((G.flowT -= dt) <= 0) { G.flowT = 0.25; computeFlow(L, Math.floor(p.x / TS), Math.floor(p.y / TS), 40); }
   if ((G.fovT -= dt) <= 0) { G.fovT = 0.2; computeFov(L, Math.floor(p.x / TS), Math.floor(p.y / TS), 9); }
   updateEnemies(G, dt);
-  // 우두머리 깨어남
-  if (G.boss && !G.bossAwake) {
-    const b = G.boss, inRoom = L.bossRoom && L.room[Math.floor(p.y / TS) * L.w + Math.floor(p.x / TS)] === L.bossRoom.idx;
-    if (inRoom || b.state !== 'idle' || dist(b) < 12 * M) {
-      G.bossAwake = true; b.state = 'chase';
-      play('roar', { vol: 1.6 }); G.shake(0.6);
-      ambience(BIOME_MUSIC[G.info.biome] - 12, true);
-      G.ui.banner?.(b.def.name, '', 3);
-    }
+  if (G.boss && !G.bossAwake && (G.boss.state !== 'idle' || dist(G.boss) < 12 * M)) {
+    G.bossAwake = true; G.boss.state = 'chase';
+    play('roar', { vol: 1.6 }); G.shake(0.6);
+    ambience(BIOME_MUSIC[G.zone.id] - 12, true);
+    G.ui.banner?.(G.boss.def.name, '', 3);
   }
-  // 아이템 줍기
+  // 수색 중: 하나씩 드러난다
+  const lt = G.looting;
+  if (lt) {
+    if (dist(lt) > 2.6 * M || p.dead) G.ui.closeLoot?.();
+    else if (lt.shown < lt.loot.length && (lt.searchT += dt) >= 0.55) { lt.searchT = 0; lt.shown++; play('tick'); G.ui.refreshLoot?.(); }
+  }
+  // 흩어진 물건: 소모품은 밟으면 줍는다
   for (const pk of G.pickups) {
     pk.t += dt;
-    pk.mesh.position.y = 0.35 + Math.sin(pk.t * 2.5) * 0.06;
-    pk.mesh.rotation.y += dt * 1.2;
-    if (!p.dead && dist(pk) < 1.1 * M && collect(pk)) { pk.got = true; G.scene.remove(pk.mesh); }
+    pk.mesh.position.y = 0.35 + Math.sin(pk.t * 2.5) * 0.05;
+    if (pk.mesh.children[0].isGroup) pk.mesh.children[0].rotation.y += dt;
+    if (!p.dead && ITEMS[pk.item.id].cat === 'cons' && dist(pk) < 0.9 * M && take(pk.item)) { pk.got = true; G.scene.remove(pk.mesh); play('pickup'); }
   }
   G.pickups = G.pickups.filter(pk => !pk.got);
-  for (const pr of G.props) if (pr.glow && pr.glow.visible) pr.glow.material.opacity = 0.5 + Math.sin(G.stats.time * 3 + pr.x) * 0.3;
-  // 유령 형체: 다가가거나 시간이 지나면 사라진다
+  for (const pr of G.props) if (pr.glow && pr.glow.visible) pr.glow.material.opacity = 0.5 + Math.sin(R.t * 3 + pr.x) * 0.3;
   if (G.ghost) {
     const gh = G.ghost;
     gh.t -= dt;
     if (gh.t <= 0 || dist(gh) < 7 * M) { G.scene.remove(gh.h.root); G.ghost = null; play('static', { vol: 0.4 }); G.flicker = Math.max(G.flicker || 0, 0.3); }
   }
-  if (!p.dead) scareEvent(dt);
+  // 발전기
+  if (R.gen > 0) {
+    R.gen -= dt;
+    if ((G.genSnd = (G.genSnd || 0) - dt) <= 0) { G.genSnd = 2.3; const g = G.props.find(q => q.kind === 'generator'); play('gen', { dist: g ? dist(g) * U : 0, vol: 0.8 }); if (g) noise(G, g.x, g.y, 25, true); }
+    if (R.gen <= 0) { for (const ex of G.exits) if (ex.power && !ex.open) { ex.open = true; ex.h.set(true); } G.ui.banner?.('전원 공급 완료', '화물 엘리베이터가 움직인다', 3); play('door'); }
+  }
+  // 탈출
+  if (!p.dead) {
+    const ex = G.exits.find(e => e.open && Math.hypot(e.tx * TS + TS / 2 - p.x, e.ty * TS + TS / 2 - p.y) < 1.5 * M);
+    if (ex) { if (R.extractT === 0) play('alarm', { vol: 0.5 }); R.extractT += dt; if (R.extractT >= 6) { R.extractT = 0; extract(ex); return; } }
+    else R.extractT = 0;
+    if (R.left <= 60 && R.left + dt > 60) { play('alarm'); G.ui.banner?.('1분 남았다', '탈출구로 가라', 2.5); }
+    if (R.left <= 0) die('time');
+    scareEvent(dt);
+  }
   updateFx(dt);
   G.lv.update(dt, G.cam.position);
   updateCamera(dt);
-  // 프롬프트
-  const it = !p.dead && interactable();
+  const it = !p.dead && !G.looting && interactable();
   G.ui.prompt?.(it ? `[E] ${it.use}` : '');
 }
 
 function updatePlayer(dt) {
   const p = G.p, L = G.L, inp = G.input, ars = G.arsenal;
-  // 시점
   const sens = 0.0022 * G.opt.sens * (ars.ads > 0.5 ? (ars.cur === 'sniper' ? 0.25 : 0.6) : 1);
   p.a += inp.dx * sens; p.pitch -= inp.dy * sens;
-  // 반동 일부 회복
   const rr = p.rec * Math.min(1, dt * 5); p.rec -= rr; p.pitch -= rr * 0.55;
   p.pitch = Math.max(-1.45, Math.min(1.45, p.pitch));
   inp.dx = inp.dy = 0;
-  // 이동
   const tile = L.at(p.x, p.y);
-  const fwd = inp.my, side = inp.mx, len = Math.hypot(fwd, side) || 1;
+  const fwd = G.looting ? 0 : inp.my, side = G.looting ? 0 : inp.mx, len = Math.hypot(fwd, side) || 1;
   const wantSprint = inp.sprint && fwd > 0.3 && p.stamina > 0.05 && !(ars.ads > 0.5);
   p.sprinting = wantSprint && (p.sprinting || p.stamina > 0.2);
-  let speed = (p.sprinting ? 5.6 : 3.4) * M * ars.slowFactor();
+  // 가방이 무거우면 느려진다
+  const load = used() / Math.max(1, capacity());
+  let speed = (p.sprinting ? 5.6 : 3.4) * M * ars.slowFactor() * (1 - load * 0.15);
   if (tile === T.WATER) speed *= 0.6;
   const ca = Math.cos(p.a), sa = Math.sin(p.a);
   const tvx = (ca * fwd - sa * side) / Math.max(1, len) * speed, tvy = (sa * fwd + ca * side) / Math.max(1, len) * speed;
@@ -565,27 +732,19 @@ function updatePlayer(dt) {
   moveBody(L, p, p.vx * dt + kx, p.vy * dt + ky, SOLID_P);
   for (const pr of G.props) {
     if (pr.dead || !pr.solid) continue;
-    const dx = p.x - pr.x, dy = p.y - pr.y, d = Math.hypot(dx, dy), rr2 = p.r + pr.r;
-    if (d < rr2 && d > 0.01) { p.x = pr.x + dx / d * rr2; p.y = pr.y + dy / d * rr2; }
+    const dx = p.x - pr.x, dy = p.y - pr.y, d = Math.hypot(dx, dy), r2 = p.r + pr.r;
+    if (d < r2 && d > 0.01) { p.x = pr.x + dx / d * r2; p.y = pr.y + dy / d * r2; }
   }
-  // 발소리
   const sp = Math.hypot(p.vx, p.vy) * U;
   if (sp > 0.5) {
     p.bob += dt * (p.sprinting ? 13 : 9);
     if ((p.stepT -= dt * sp) <= 0) { p.stepT = 1.35; play(tile === T.WATER ? 'water' : 'step', { vol: p.sprinting ? 0.6 : 0.35, gap: 100 }); if (p.sprinting) noise(G, p.x, p.y, 7, true); }
   }
-  // 바닥 위험
-  if (tile === T.LAVA) { if ((p.burnT -= dt) <= 0) { p.burnT = 0.35; G.hurt(7, p.x, p.y, 'lava'); } }
-  if (tile === T.SPIKES && (G.lv && (G.stats.time % 2.4) < 0.9)) { if ((p.spikeT -= dt) <= 0) { p.spikeT = 0.8; G.hurt(12, p.x, p.y, 'spike'); } }
-  // 치료
-  if (p.healT > 0) { const k = Math.min(p.healT, dt); p.healT -= k; p.hp = Math.min(p.maxHp, p.hp + 50 * k / 0.8); }
-  // 손전등
-  if (G.flashOn) {
-    G.battery = Math.max(0, G.battery - dt * 0.38);
-    if (G.battery <= 0 && G.inv.batteries > 0) useBattery();
-  }
+  if (tile === T.LAVA && (p.burnT -= dt) <= 0) { p.burnT = 0.35; G.hurt(7, p.x, p.y, 'lava'); }
+  if (tile === T.SPIKES && (G.raid.t % 2.4) < 0.9 && (p.spikeT -= dt) <= 0) { p.spikeT = 0.8; G.hurt(12, p.x, p.y, 'spike'); }
+  if (p.healT > 0) { const k = Math.min(p.healT, dt); p.healT -= k; p.hp = Math.min(p.maxHp, p.hp + p.healR * k); }
+  if (G.flashOn) { G.battery = Math.max(0, G.battery - dt * 0.3); if (G.battery <= 0) useBattery(); }
   if (G.flicker > 0) G.flicker -= dt;
-  // 체력이 낮으면 심장 소리
   if (p.hp < 30 && (G.heartT = (G.heartT || 0) - dt) <= 0) { G.heartT = 0.4 + p.hp / 60; play('heart', { vol: 0.9 }); }
 }
 
@@ -598,11 +757,10 @@ function updateCamera(dt) {
   G.shakeV = Math.max(0, (G.shakeV || 0) - dt * 2);
   const sh = G.shakeV * G.shakeV * 0.08;
   cam.rotation.set(p.pitch + (Math.random() - 0.5) * sh, -p.a - Math.PI / 2 + (Math.random() - 0.5) * sh, p.dead ? Math.min(1.2, G.deathT * 2) : Math.sin(p.bob) * 0.006 * bobK, 'YXZ');
-  // 시야각 (조준)
   const w = ars.w, zoom = w?.zoom && ars.ads > 0.9 ? w.zoom : 1 + ars.ads * 0.25;
-  const fov = G.opt.fov / zoom * (p.sprinting ? 1.06 : 1);
-  if (Math.abs(cam.fov - fov) > 0.05) { cam.fov += (fov - cam.fov) * Math.min(1, dt * 14); cam.updateProjectionMatrix(); }
-  // 손전등 밝기: 건전지, 깜빡임
+  G.fovKick = Math.max(0, (G.fovKick || 0) - dt * 30);
+  const fov = G.opt.fov / zoom * (p.sprinting ? 1.06 : 1) - G.fovKick;
+  if (Math.abs(cam.fov - fov) > 0.05) { cam.fov += (fov - cam.fov) * Math.min(1, dt * 18); cam.updateProjectionMatrix(); }
   let k = G.flashOn ? 1 : 0;
   if (G.flashOn && G.battery < 20) k *= 0.35 + G.battery / 20 * 0.65 - (Math.random() < 0.04 ? 0.4 : 0);
   if (G.flashOn && G.battery <= 0) k = 0.08;
@@ -610,9 +768,8 @@ function updateCamera(dt) {
   G.torch.intensity = 45 * Math.max(0, k);
   ars.amb.intensity = 0.35 + 0.6 * Math.max(0, k);
   ars.sun.intensity = 0.6 + 1.8 * Math.max(0, k);
-  // 총구·폭발 불빛
   G.muzzleT = Math.max(0, (G.muzzleT || 0) - dt);
-  G.muzzleLight.intensity = G.muzzleT > 0 ? 14 : 0;
+  G.muzzleLight.intensity = G.muzzleT > 0 ? 18 : 0;
   if (G.muzzleT > 0) G.muzzleLight.position.copy(cam.position).addScaledVector(G.lookDir(), 0.8);
   G.blastT = Math.max(0, (G.blastT || 0) - dt);
   G.blastLight.intensity = G.blastT * 300;

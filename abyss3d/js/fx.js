@@ -3,9 +3,9 @@ import * as THREE from 'three';
 import { decal, flash, glow } from './textures.js';
 
 let scene, pts, pPos, pCol, pVel, pLife, pN = 1400, pi = 0;
-let decals = {}, tracers = [], flashes = [];
+let decals = {}, tracers = [], flashes = [], puffs = [], shells = null, shellData = [];
 const DM = new THREE.Matrix4(), DQ = new THREE.Quaternion(), DP = new THREE.Vector3(), DS = new THREE.Vector3(), DE = new THREE.Euler();
-const FLASH = flash(), BOOM = glow(255, 160, 60);
+const FLASH = flash(), BOOM = glow(255, 160, 60), SOFT = glow(255, 255, 255);
 
 export function initFx(sc) {
   scene = sc;
@@ -23,6 +23,30 @@ export function initFx(sc) {
     scene.add(im);
     decals[k] = { im, n, i: 0, used: 0 };
   }
+  // 탄피: 작은 황동 상자, 바닥에 튕긴다
+  shells = new THREE.InstancedMesh(new THREE.BoxGeometry(0.018, 0.018, 0.05), new THREE.MeshLambertMaterial({ color: 0xc8a040, emissive: 0x2a2008 }), 48);
+  shells.count = 0; shells.frustumCulled = false; scene.add(shells);
+  for (let i = 0; i < 48; i++) shellData.push({ p: new THREE.Vector3(0, -9, 0), v: new THREE.Vector3(), r: new THREE.Euler(), life: 0, bounced: false, red: false });
+}
+let shellI = 0, onShellHit = null;
+export function setShellSound(fn) { onShellHit = fn; }
+export function casing(pos, vel, red = false) {
+  const s = shellData[shellI = (shellI + 1) % shellData.length];
+  s.p.copy(pos); s.v.copy(vel); s.r.set(Math.random() * 6, Math.random() * 6, 0); s.life = 4; s.bounced = false; s.red = red;
+  shells.count = Math.max(shells.count, shellI + 1);
+  if (red) shells.setColorAt(shellI, new THREE.Color(0xb02010)); else shells.setColorAt(shellI, new THREE.Color(0xffffff));
+  if (shells.instanceColor) shells.instanceColor.needsUpdate = true;
+}
+// 연기·먼지·피 안개: 커지며 옅어지는 스프라이트
+export function puff(x, y, z, size = 0.3, life = 0.8, color = 0x888888, rise = 0.4, opacity = 0.5) {
+  let p = puffs.find(q => q.life <= 0);
+  if (!p) {
+    if (puffs.length >= 60) return;
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: SOFT, transparent: true, depthWrite: false }));
+    scene.add(s); p = { s }; puffs.push(p);
+  }
+  p.s.visible = true; p.s.position.set(x, y, z); p.s.material.color.setHex(color);
+  Object.assign(p, { life, max: life, size, rise, op: opacity, vx: (Math.random() - 0.5) * 0.3, vz: (Math.random() - 0.5) * 0.3 });
 }
 export function resetFx() {
   pLife.fill(0); pPos.fill(-999);
@@ -30,6 +54,9 @@ export function resetFx() {
   for (const t of tracers) scene.remove(t.line);
   for (const f of flashes) scene.remove(f.s);
   tracers = []; flashes = [];
+  for (const p of puffs) { p.life = 0; p.s.visible = false; }
+  for (const d of shellData) d.life = 0;
+  if (shells) shells.count = 0;
 }
 export function particles(x, y, z, n, color, spd = 3, up = 1.5, life = 0.6) {
   const c = new THREE.Color(color);
@@ -98,4 +125,32 @@ export function updateFx(dt) {
     if (f.life <= 0) { scene.remove(f.s); f.s.material.dispose(); }
   }
   flashes = flashes.filter(f => f.life > 0);
+  for (const p of puffs) {
+    if (p.life <= 0) continue;
+    p.life -= dt;
+    const k = Math.max(0, p.life / p.max);
+    p.s.position.y += p.rise * dt; p.s.position.x += p.vx * dt; p.s.position.z += p.vz * dt;
+    p.s.scale.setScalar(p.size * (1 + (1 - k) * 2));
+    p.s.material.opacity = k * p.op;
+    if (p.life <= 0) p.s.visible = false;
+  }
+  if (shells && shells.count) {
+    for (let i = 0; i < shells.count; i++) {
+      const s = shellData[i];
+      if (s.life > 0) {
+        s.life -= dt;
+        s.v.y -= 9.8 * dt;
+        s.p.addScaledVector(s.v, dt);
+        s.r.x += dt * 14; s.r.y += dt * 9;
+        if (s.p.y < 0.01) {
+          s.p.y = 0.01;
+          if (Math.abs(s.v.y) > 0.6 && onShellHit) onShellHit(s.p, s.red);
+          s.v.y *= -0.35; s.v.x *= 0.5; s.v.z *= 0.5; s.r.x *= 0.5;
+        }
+      }
+      DM.compose(s.life > 0 || s.p.y < 0.05 ? s.p : DP.set(0, -9, 0), DQ.setFromEuler(s.r), DS.set(1, 1, 1));
+      shells.setMatrixAt(i, DM);
+    }
+    shells.instanceMatrix.needsUpdate = true;
+  }
 }

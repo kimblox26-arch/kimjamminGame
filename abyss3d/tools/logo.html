@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<!-- 게임 로고·아이콘 생성기: 브라우저에서 열면 PNG를 그려 window.__out 에 담는다 -->
+<html><head><meta charset="utf-8">
+<style>
+@font-face { font-family: G; src: url(../fonts/Galmuri11-Bold.woff2); }
+@font-face { font-family: GR; src: url(../fonts/Galmuri11.woff2); }
+@font-face { font-family: GB; src: url(../fonts/Galmuri14.woff2); }
+body { background: #222; margin: 0; } canvas { display: block; margin: 8px; image-rendering: pixelated; }
+</style></head><body>
+<script>
+// 12x20 픽셀 등불 (. 투명)
+const LANTERN = [
+  '....kkkk....',
+  '...k....k...',
+  '...k....k...',
+  '..kkkkkkkk..',
+  '.kmmmmmmmmk.',
+  '..kkkkkkkk..',
+  '..k.yyyy.k..',
+  '..kyywwyyk..',
+  '..kywwwwyk..',
+  '..kyowwoyk..',
+  '..kyoowoyk..',
+  '..kyyooyyk..',
+  '..k.yyyy.k..',
+  '..kkkkkkkk..',
+  '.kmmmmmmmmk.',
+  '..kkkkkkkk..',
+  '....rr......',
+  '.....rr.....',
+  '....r.......',
+  '.....r......',
+];
+const PAL = { k: '#1a120c', m: '#6a5238', y: '#f0a830', w: '#fff4c8', o: '#ff6a18', r: '#8a0e0a' };
+function lantern(x, ox, oy, s) {
+  for (let y = 0; y < LANTERN.length; y++) for (let i = 0; i < 12; i++) {
+    const c = LANTERN[y][i]; if (c === '.') continue;
+    x.fillStyle = PAL[c]; x.fillRect(ox + i * s, oy + y * s, s, s);
+  }
+}
+function glow(x, cx, cy, r, a = 0.55) {
+  const g = x.createRadialGradient(cx, cy, 0, cx, cy, r);
+  g.addColorStop(0, `rgba(255,170,60,${a})`); g.addColorStop(0.4, `rgba(200,80,20,${a * 0.35})`); g.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = g; x.fillRect(cx - r, cy - r, r * 2, r * 2);
+}
+// 작은 캔버스에 글자를 그린 뒤 그라데이션·외곽선 입혀 정수배 확대
+function pixelText(text, font, px, colors, outline = '#140a06') {
+  const m = document.createElement('canvas').getContext('2d');
+  m.font = `${px}px ${font}`;
+  const w = Math.ceil(m.measureText(text).width) + 4, h = px + 6;
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d'); x.font = `${px}px ${font}`; x.textBaseline = 'top';
+  x.fillStyle = '#fff'; x.fillText(text, 2, 2);
+  // 알파 이진화
+  const d = x.getImageData(0, 0, w, h);
+  for (let i = 3; i < d.data.length; i += 4) d.data[i] = d.data[i] > 110 ? 255 : 0;
+  x.putImageData(d, 0, 0);
+  // 세로 그라데이션 (단계 색)
+  const gc = document.createElement('canvas'); gc.width = w; gc.height = h;
+  const gx = gc.getContext('2d');
+  for (let yy = 0; yy < h; yy++) { gx.fillStyle = colors[Math.min(colors.length - 1, Math.floor(yy / h * colors.length))]; gx.fillRect(0, yy, w, 1); }
+  x.globalCompositeOperation = 'source-in'; x.drawImage(gc, 0, 0);
+  // 외곽선
+  const o = document.createElement('canvas'); o.width = w + 2; o.height = h + 2;
+  const ox = o.getContext('2d');
+  for (const [dx, dy] of [[0, 1], [2, 1], [1, 0], [1, 2], [0, 0], [2, 2], [0, 2], [2, 0]]) ox.drawImage(c, dx, dy);
+  ox.globalCompositeOperation = 'source-in'; ox.fillStyle = outline; ox.fillRect(0, 0, w + 2, h + 2);
+  ox.globalCompositeOperation = 'source-over';
+  ox.fillStyle = '#000'; ox.globalAlpha = 1;
+  // 그림자(아래쪽 한 칸 더)
+  const s = document.createElement('canvas'); s.width = w + 2; s.height = h + 3;
+  const sx = s.getContext('2d'); sx.drawImage(o, 0, 1); sx.globalCompositeOperation = 'source-in'; sx.fillStyle = '#000'; sx.fillRect(0, 0, w + 2, h + 3);
+  sx.globalCompositeOperation = 'source-over'; sx.drawImage(o, 0, 0); sx.drawImage(c, 1, 1);
+  return s;
+}
+function logo() {
+  const S = 4, W = 300, H = 92;
+  const c = document.createElement('canvas'); c.width = W * S; c.height = H * S;
+  const x = c.getContext('2d'); x.imageSmoothingEnabled = false;
+  // 등불 후광
+  glow(x, 40 * S, 40 * S, 46 * S, 0.5);
+  lantern(x, 22 * S, 10 * S, 3 * S);
+  const t = pixelText('심연의 등불', 'GB', 28, ['#fff0b0', '#ffd060', '#f0a030', '#e06a18', '#b8301a', '#7a1010']);
+  x.drawImage(t, 66 * S, 12 * S, t.width * S, t.height * S);
+  const sub = pixelText('ABYSS LANTERN : EXTRACTION', 'G', 11, ['#d8c8a8', '#a89070'], '#120a06');
+  x.drawImage(sub, 68 * S, 50 * S, sub.width * S, sub.height * S);
+  // 핏자국 줄
+  x.fillStyle = '#7a1010';
+  for (let i = 0; i < 150; i++) { const xx = 68 + i * 1.5, yy = 66 + Math.round(Math.sin(i * 0.7) * 0.6); x.fillRect(xx * S, yy * S, 2 * S, S); if (i % 23 === 7) x.fillRect(xx * S, (yy + 1) * S, S, (3 + i % 4) * S); }
+  const tag = pixelText('탈출하지 못하면, 전부 잃는다', 'GR', 12, ['#c03020', '#802018'], '#100404');
+  x.drawImage(tag, 72 * S, 71 * S, tag.width * S, tag.height * S);
+  return c;
+}
+function icon(size) {
+  const B = 32, c0 = document.createElement('canvas'); c0.width = c0.height = B;
+  const x = c0.getContext('2d');
+  // 바탕: 녹슨 철판 + 테두리
+  x.fillStyle = '#100a07'; x.fillRect(0, 0, B, B);
+  const g = x.createRadialGradient(16, 14, 0, 16, 14, 18);
+  g.addColorStop(0, '#6a3410'); g.addColorStop(0.5, '#2a160a'); g.addColorStop(1, '#100a07');
+  x.fillStyle = g; x.fillRect(1, 1, B - 2, B - 2);
+  x.fillStyle = '#4a3a28'; x.fillRect(0, 0, B, 1); x.fillRect(0, B - 1, B, 1); x.fillRect(0, 0, 1, B); x.fillRect(B - 1, 0, 1, B);
+  x.fillStyle = '#8a7050'; for (const [a, b] of [[2, 2], [29, 2], [2, 29], [29, 29]]) x.fillRect(a, b, 1, 1);
+  lantern(x, 10, 5, 1);
+  // 확대
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const y = c.getContext('2d'); y.imageSmoothingEnabled = false;
+  y.drawImage(c0, 0, 0, size, size);
+  return c;
+}
+(async () => {
+  await document.fonts.load('28px GB', '심연의 등불'); await document.fonts.load('11px G', 'ABYSS 탈출'); await document.fonts.load('12px GR', '탈출하지 못하면, 전부 잃는다');
+  const L = logo(); document.body.append(L);
+  const out = { logo: L.toDataURL() };
+  for (const s of [48, 72, 96, 144, 192, 512]) { const c = icon(s); out['icon' + s] = c.toDataURL(); if (s === 192) document.body.append(c); }
+  window.__out = out;
+})();
+</script></body></html>

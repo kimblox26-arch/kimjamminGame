@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { TILE, OPAQUE, lineClear } from '../../abyss/js/world.js';
 import { U, WALL_H } from './level.js';
 import { play, spin } from './sound.js';
-import { particles, addDecal, tracer, muzzleSprite } from './fx.js';
+import { particles, addDecal, tracer, muzzleSprite, casing, puff } from './fx.js';
 import { hitEnemy, targets, noise } from './enemies.js';
 import { wood, cloth, toTex } from './textures.js';
 
@@ -11,12 +11,13 @@ export const WEAPONS = [
   { id: 'sword', slot: 1, name: '검', desc: '조용하다. 휘둘러도 놈들이 깨어나지 않는다.', melee: true, dmg: 55, rate: 0.48, range: 2.6 },
   { id: 'pistol', slot: 2, name: '권총', desc: '믿을 만한 9mm 반자동.', dmg: 28, rate: 0.13, mag: 12, ammo: '9mm', reload: 1.3, spread: 0.012, recoil: 0.03, kick: 0.07, snd: 'pistol', noise: 22 },
   { id: 'shotgun', slot: 3, name: '산탄총', desc: '가까이 오면 끝이다. 한 발씩 장전.', dmg: 13, pellets: 9, rate: 0.85, mag: 6, ammo: 'shell', shell: 0.45, spread: 0.075, recoil: 0.09, kick: 0.16, snd: 'shotgun', noise: 30, pump: true },
-  { id: 'ak', slot: 4, name: 'AK-47', desc: '연사. 7.62mm 탄을 먹는다.', dmg: 30, rate: 0.1, mag: 30, ammo: '762', reload: 2.3, spread: 0.022, recoil: 0.022, kick: 0.05, auto: true, snd: 'ak', noise: 30 },
-  { id: 'sniper', slot: 5, name: '저격소총', desc: '우클릭 조준경. 여러 놈을 꿰뚫는다.', dmg: 170, rate: 1.2, mag: 5, ammo: '762', reload: 2.8, spread: 0.0008, hip: 0.05, recoil: 0.1, kick: 0.2, pierce: 4, zoom: 4.5, snd: 'sniper', noise: 40 },
-  { id: 'minigun', slot: 6, name: '미니건', desc: '돌아가기까지 시간이 걸린다. 무겁다.', dmg: 17, rate: 0.045, ammo: 'belt', belt: true, spread: 0.04, recoil: 0.006, kick: 0.012, auto: true, spinUp: 0.7, snd: 'minigun', noise: 35, slow: 0.55 },
+  { id: 'ak', slot: 3, name: 'AK-47', desc: '연사. 7.62mm 탄을 먹는다.', dmg: 30, rate: 0.1, mag: 30, ammo: '762', reload: 2.3, spread: 0.022, recoil: 0.022, kick: 0.05, auto: true, snd: 'ak', noise: 30 },
+  { id: 'sniper', slot: 3, name: '저격소총', desc: '우클릭 조준경. 여러 놈을 꿰뚫는다.', dmg: 170, rate: 1.2, mag: 5, ammo: '762', reload: 2.8, spread: 0.0008, hip: 0.05, recoil: 0.1, kick: 0.2, pierce: 4, zoom: 4.5, snd: 'sniper', noise: 40 },
+  { id: 'minigun', slot: 3, name: '미니건', desc: '돌아가기까지 시간이 걸린다. 무겁다.', dmg: 17, rate: 0.045, ammo: 'belt', belt: true, spread: 0.04, recoil: 0.006, kick: 0.012, auto: true, spinUp: 0.7, snd: 'minigun', noise: 35, slow: 0.55 },
 ];
 export const WEAPON = Object.fromEntries(WEAPONS.map(w => [w.id, w]));
-export const AMMO = { '9mm': { name: '9mm', max: 180, pick: 24 }, shell: { name: '산탄', max: 48, pick: 8 }, '762': { name: '7.62mm', max: 240, pick: 30 }, belt: { name: '탄띠', max: 600, pick: 120 } };
+export const AMMO = { '9mm': { name: '9mm' }, shell: { name: '산탄' }, '762': { name: '7.62mm' }, belt: { name: '탄띠' } };
+export const SLOT_NAME = { 1: '근접', 2: '보조', 3: '주무기' };
 
 // ───────── 벽·바닥·천장 광선 판정 (DDA, 타일 = 2m) ─────────
 export function castWall(L, ox, oy, oz, dx, dy, dz, maxD = 90) {
@@ -115,6 +116,8 @@ function buildModels() {
   part(blade, 0.06, 0.07, 0.06, MAT.glove, 0, -0.06, 0).userData.arm = true;
   const sl = part(blade, 0.08, 0.08, 0.3, MAT.sleeve, 0.03, -0.12, 0.17); sl.rotation.x = -0.7; sl.userData.arm = true;
   blade.rotation.set(-0.55, 0, -0.35);
+  m.tip = new THREE.Object3D(); m.tip.position.set(0, 0.74, 0); blade.add(m.tip);
+  m.base = new THREE.Object3D(); m.base.position.set(0, 0.12, 0); blade.add(m.base);
   // 권총
   m = mk('pistol', [0.15, -0.15, -0.4], [0, -0.052, -0.3], [0, 0.005, -0.13]);
   m.slide = part(m.g, 0.034, 0.034, 0.2, MAT.metal, 0, 0, 0);
@@ -198,6 +201,16 @@ export class Arsenal {
     for (const k in this.models) this.scene.add(this.models[k].g);
     this.flash = muzzleSprite(); this.flash.visible = false; this.scene.add(this.flash);
     this.cur = null; this.next = null;
+    // 검 궤적
+    this.trailN = 12; this.trailH = [];
+    const tg = new THREE.BufferGeometry();
+    tg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.trailN * 6), 3));
+    tg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(this.trailN * 6), 3));
+    const idx = []; for (let i = 0; i < this.trailN - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    tg.setIndex(idx);
+    this.trail = new THREE.Mesh(tg, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false }));
+    this.trail.frustumCulled = false; this.trail.visible = false; this.trail.renderOrder = 5;
+    this.scene.add(this.trail);
     this.reset();
   }
   reset() {
@@ -226,7 +239,7 @@ export class Arsenal {
   }
   canReload() {
     const w = this.w, inv = this.G.inv;
-    return w.mag && !this.reloading && inv.mags[w.id] < w.mag && inv.ammo[w.ammo] > 0 && !this.switchT;
+    return w.mag && !this.reloading && inv.mags[w.id] < w.mag && inv.cons[w.ammo] > 0 && !this.switchT;
   }
   reload() {
     if (!this.canReload()) return;
@@ -261,18 +274,18 @@ export class Arsenal {
       if (w.shell) {
         if (this.reloadT >= this.reloadLen) {
           this.reloadT = 0;
-          inv.mags[w.id]++; inv.ammo[w.ammo]--; play('reloadEnd', { vol: 0.6 });
-          if (inv.mags[w.id] >= w.mag || inv.ammo[w.ammo] <= 0 || input.fire) { this.reloading = false; this.pumpT = 0.4; play('pump'); }
+          inv.mags[w.id]++; inv.cons[w.ammo]--; play('reloadEnd', { vol: 0.6 });
+          if (inv.mags[w.id] >= w.mag || inv.cons[w.ammo] <= 0 || input.fire) { this.reloading = false; this.pumpT = 0.4; play('pump'); }
         }
       } else if (this.reloadT >= this.reloadLen) {
-        const need = w.mag - inv.mags[w.id], take = Math.min(need, inv.ammo[w.ammo]);
-        inv.mags[w.id] += take; inv.ammo[w.ammo] -= take;
+        const need = w.mag - inv.mags[w.id], take = Math.min(need, inv.cons[w.ammo]);
+        inv.mags[w.id] += take; inv.cons[w.ammo] -= take;
         this.reloading = false; play('reloadEnd');
       }
     }
     // 미니건 회전
     if (w.belt) {
-      const want = (input.fire || input.aim) && inv.ammo.belt > 0 && !this.switchT;
+      const want = (input.fire || input.aim) && inv.cons.belt > 0 && !this.switchT;
       this.spinV = Math.max(0, Math.min(1, this.spinV + (want ? dt / w.spinUp : -dt / 1.2)));
       spin(this.spinV);
     }
@@ -283,14 +296,14 @@ export class Arsenal {
         if (input.fire && this.swing <= 0) this.startSwing();
       } else if (w.belt) {
         if (input.fire && this.spinV >= 1) {
-          if (inv.ammo.belt > 0) { inv.ammo.belt--; this.shoot(w); }
+          if (inv.cons.belt > 0) { inv.cons.belt--; this.shoot(w); }
           else { play('empty', { gap: 300 }); this.cd = 0.3; }
         }
       } else if (input.fire && (w.auto || input.firePressed)) {
         if (this.reloading && w.shell && inv.mags[w.id] > 0) this.reloading = false;
         if (!this.reloading) {
           if (inv.mags[w.id] > 0) { inv.mags[w.id]--; this.shoot(w); if (w.pump) this.pumpT = 0.55; if (w.id === 'sniper') this.boltT = 0.9; }
-          else if (inv.ammo[w.ammo] > 0) this.reload();
+          else if (inv.cons[w.ammo] > 0) this.reload();
           else { play('empty', { gap: 250 }); this.cd = 0.25; G.toast(`${AMMO[w.ammo].name} 탄약이 없다`); }
         }
       }
@@ -308,6 +321,31 @@ export class Arsenal {
     if (prev > 0.55 && this.swing <= 0.55 && !this.swingHit) { this.swingHit = true; this.meleeHit(); }
     if (this.swing < 0) this.swing = 0;
   }
+  updateTrail() {
+    const m = this.models.sword, on = this.cur === 'sword' && this.swing > 0.05 && this.swing < 0.75;
+    if (!on) { this.trailH.length = 0; this.trail.visible = false; return; }
+    const a = new THREE.Vector3(), b = new THREE.Vector3();
+    m.base.getWorldPosition(a); m.tip.getWorldPosition(b);
+    this.trailH.unshift([a, b]);
+    if (this.trailH.length > this.trailN) this.trailH.length = this.trailN;
+    const P = this.trail.geometry.attributes.position, C = this.trail.geometry.attributes.color;
+    for (let i = 0; i < this.trailN; i++) {
+      const h = this.trailH[Math.min(i, this.trailH.length - 1)], k = Math.max(0, 1 - i / Math.max(2, this.trailH.length)) * 0.85;
+      P.setXYZ(i * 2, h[0].x, h[0].y, h[0].z); P.setXYZ(i * 2 + 1, h[1].x, h[1].y, h[1].z);
+      C.setXYZ(i * 2, k * 0.3, k * 0.25, k * 0.25); C.setXYZ(i * 2 + 1, k, k * 0.92, k * 0.85);
+    }
+    P.needsUpdate = C.needsUpdate = true;
+    this.trail.visible = this.trailH.length > 1;
+  }
+  // 탄피 배출 (월드 좌표)
+  eject(red = false, down = false) {
+    const G = this.G, o = G.eye(), f = G.lookDir(), cam = G.cam;
+    const r = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0), u = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1);
+    const pos = o.clone().addScaledVector(f, 0.35).addScaledVector(r, this.ads > 0.5 ? 0.06 : 0.16).addScaledVector(u, -0.1);
+    const v = r.clone().multiplyScalar(1.4 + Math.random() * 0.9).addScaledVector(u, down ? -0.5 : 1.4 + Math.random() * 0.8).addScaledVector(f, -0.2 + Math.random() * 0.3);
+    v.x += G.p.vx * U; v.z += G.p.vy * U;
+    casing(pos, v, red);
+  }
   meleeHit() {
     const G = this.G, p = G.p, w = this.w, M = 1 / U;
     let n = 0;
@@ -321,6 +359,10 @@ export class Arsenal {
       const r = hitEnemy(G, e, w.dmg * (G.p.sprinting ? 1.3 : 1), { head, dir: [dx, dy], knock: [dx / (d + 1), dy / (d + 1)], k: 8, y: head ? e.ht - 0.2 : e.ht * 0.6 });
       G.onHit(r);
       play('slash', { gap: 20 });
+      puff(e.x * U, e.ht * 0.65, e.y * U, 0.3, 0.4, 0x6a0606, 0.05, 0.85);
+      particles(e.x * U, e.ht * 0.6, e.y * U, 18, 0x9a0a0a, 4, 2.5, 0.6);
+      G.hitStop = Math.max(G.hitStop || 0, r.killed ? 0.11 : 0.06);
+      if (d < 1.6 * M) G.ui.blood?.(r.killed ? 2 : 1);
       if (++n >= 3) break;
     }
     for (const pr of G.props) {
@@ -331,7 +373,7 @@ export class Arsenal {
     if (!n) {
       const o = G.eye(), d = G.lookDir();
       const hit = castWall(G.L, o.x, o.y, o.z, d.x, d.y, d.z, 1.9);
-      if (hit.n) { particles(hit.x, hit.y, hit.z, 8, 0xffd070, 3, 1.5, 0.3); play('ric', { vol: 0.6 }); G.shake(0.1); }
+      if (hit.n) { particles(hit.x, hit.y, hit.z, 14, 0xffd070, 4, 2, 0.35); puff(hit.x, hit.y, hit.z, 0.15, 0.4, 0x8a8070, 0.1, 0.5); play('ric', { vol: 0.6 }); G.shake(0.1); G.hitStop = 0.04; }
     } else G.shake(0.15);
   }
   shoot(w) {
@@ -357,6 +399,7 @@ export class Arsenal {
           const falloff = w.pellets ? Math.max(0.35, 1 - h.t / 22) : 1;
           const r = hitEnemy(G, h.c.ref, dmg * falloff, { head: h.y > h.c.head, x: px, y: h.y, z: pz, dir: [d.x, d.z], knock: [d.x, d.z], k: w.pellets ? 2 : 1 });
           G.onHit(r); hitAny = true;
+          puff(px, h.y, pz, 0.22, 0.35, 0x5a0606, 0.05, 0.8);
           dmg *= 0.75;
         } else { G.hitProp(h.c.ref, dmg * (w.pellets ? 1.5 : 1)); hitAny = true; }
         if (--pierce <= 0) { endT = h.t; break; }
@@ -366,18 +409,26 @@ export class Arsenal {
         addDecal('hole', wall.x, wall.y, wall.z, wall.n, wall.s, w.pellets ? 0.09 : 0.12);
         particles(wall.x, wall.y, wall.z, w.pellets ? 2 : 5, 0xffd890, 2.5, 1.5, 0.3);
         particles(wall.x, wall.y, wall.z, 3, 0x777068, 1.5, 1, 0.5);
+        if (k < 2) puff(wall.x + (wall.n === 'x' ? wall.s * 0.1 : 0), wall.y + (wall.n === 'y' ? wall.s * 0.1 : 0), wall.z + (wall.n === 'z' ? wall.s * 0.1 : 0), w.pellets ? 0.12 : 0.18, 0.6, 0x8a8070, 0.15, 0.55);
         if (Math.random() < 0.15) play('ric', { dist: wall.t, gap: 120, vol: 0.5 });
       }
       if (k < 3 && (w.id !== 'minigun' || Math.random() < 0.5)) tracer(muzzle, end, w.id === 'minigun' ? 0xffc060 : 0xffe8a0);
     }
     play(w.snd, { gap: 0 });
     noise(G, p.x, p.y, w.noise);
+    // 총구 연기, 탄피, 화면 반동
+    this.shotN = (this.shotN || 0) + 1;
+    if (w.id !== 'minigun' || this.shotN % 3 === 0) puff(muzzle.x, muzzle.y, muzzle.z, w.pellets ? 0.35 : 0.18, w.pellets ? 1.1 : 0.7, 0x9a9a9a, 0.35, w.pellets ? 0.45 : 0.3);
+    if (w.id === 'pistol' || w.id === 'ak') this.eject();
+    else if (w.id === 'minigun') this.eject(false, true);
+    G.fovKick = Math.min(6, (G.fovKick || 0) + w.kick * (w.pellets ? 14 : 9));
+    G.shotFlash = w.id === 'pistol' ? 0.08 : w.pellets || w.id === 'sniper' ? 0.18 : 0.1;
     this.cd = w.rate;
     this.kick = Math.min(1.2, this.kick + w.kick * 4);
     this.heat = Math.min(1, (this.heat || 0) + (w.auto ? 0.08 : 0.25));
     const rc = w.recoil * (this.ads > 0.8 ? 0.6 : 1);
     G.recoil(rc * (0.8 + Math.random() * 0.4), (Math.random() - 0.5) * rc * 0.6);
-    this.flashT = 0.05; this.flash.material.rotation = Math.random() * 6.28;
+    this.flashT = w.id === 'minigun' ? 0.035 : 0.06; this.flash.material.rotation = Math.random() * 6.28;
     G.muzzle(0.06);
     if (!hitAny && w.id === 'shotgun') G.shake(0.12);
     if (w.id === 'sniper' || w.id === 'shotgun') G.shake(0.2);
@@ -418,10 +469,10 @@ export class Arsenal {
       const k = this.pumpT > 0 && this.pumpT < 0.4 ? Math.sin((this.pumpT / 0.4) * Math.PI) : 0;
       m.pump.position.z = -0.26 + k * 0.08;
       if (m.leftArm && !this.reloading) m.leftArm.position.z = k * 0.08;
-      if (this.pumpT > 0.38 && this.pumpT - dt <= 0.38) play('pump', { vol: 0.8 });
+      if (this.pumpT > 0.38 && this.pumpT - dt <= 0.38) { play('pump', { vol: 0.8 }); if (!this.reloading) this.eject(true); }
     }
     if (m.slide) m.slide.position.z = this.cd > 0 && this.cd > w.rate - 0.06 ? 0.03 : (this.G.inv.mags.pistol === 0 ? 0.03 : 0);
-    if (m.bolt) { this.boltT = Math.max(0, (this.boltT || 0) - dt); m.bolt.position.z = 0.06 + (this.boltT > 0.1 && this.boltT < 0.7 ? 0.06 : 0); if (this.boltT > 0.5 && this.boltT - dt <= 0.5) play('pump', { vol: 0.6 }); }
+    if (m.bolt) { this.boltT = Math.max(0, (this.boltT || 0) - dt); m.bolt.position.z = 0.06 + (this.boltT > 0.1 && this.boltT < 0.7 ? 0.06 : 0); if (this.boltT > 0.5 && this.boltT - dt <= 0.5) { play('pump', { vol: 0.6 }); this.eject(); } }
     if (m.spin) m.spin.rotation.z += this.spinV * dt * 40;
     // 검 휘두르기
     if (m.blade) {
@@ -442,9 +493,10 @@ export class Arsenal {
     this.flash.visible = this.flashT > 0 && !w.melee;
     if (this.flash.visible) {
       m.muzzle.getWorldPosition(this.flash.position);
-      this.flash.scale.setScalar(w.id === 'shotgun' ? 0.35 : w.id === 'pistol' ? 0.18 : 0.26);
+      this.flash.scale.setScalar((w.id === 'shotgun' ? 0.5 : w.id === 'pistol' ? 0.26 : w.id === 'sniper' ? 0.55 : 0.36) * (0.8 + Math.random() * 0.4));
     }
-    this.fl.intensity = this.flash.visible ? 3 : 0;
+    this.fl.intensity = this.flash.visible ? 6 : 0;
+    this.updateTrail();
     // 저격 조준경을 볼 때는 총을 숨긴다
     g.visible = !(this.cur === 'sniper' && this.ads > 0.9);
   }

@@ -110,6 +110,17 @@ export function play(name, o = {}) {
     case 'death': tone(d, 220, 2.5, 'sawtooth', 0.15, 40); noise(d, 2.5, 0.4, 'lowpass', 600, 1, 0, 80); break;
     case 'exit': [262, 196, 131].forEach((f, i) => tone(d, f, 0.8, 'triangle', 0.2, 0, i * 0.25)); break;
     case 'click': tone(d, 900, 0.03, 'square', 0.08); break;
+    case 'shell': tone(d, 3200 + r * 1200, 0.06, 'triangle', 0.08, 2600); tone(d, 4200 + r * 800, 0.04, 'triangle', 0.05, 0, 0.07); break;
+    case 'tick': tone(d, 1400 + r * 200, 0.03, 'square', 0.06); break;
+    case 'search': noise(d, 0.35, 0.25, 'bandpass', 1500 + r * 800, 3); break;
+    case 'bag': noise(d, 0.18, 0.4, 'bandpass', 2500, 1.5, 0, 900); tone(d, 300, 0.05, 'triangle', 0.1, 0, 0.12); break;
+    case 'cash': [880, 1320].forEach((f, i) => tone(d, f, 0.12, 'square', 0.1, 0, i * 0.08)); noise(d, 0.15, 0.2, 'highpass', 4000, 1, 0.05); break;
+    case 'deny': tone(d, 160, 0.18, 'square', 0.15, 120); break;
+    case 'ui': tone(d, 660, 0.03, 'square', 0.07); break;
+    case 'alarm': [0, 0.45].forEach(t => tone(d, 880, 0.3, 'square', 0.12, 660, t)); break;
+    case 'gen': noise(d, 2.5, 0.6, 'lowpass', 220, 2, 0, 120, 0.8); tone(d, 50, 2.5, 'sawtooth', 0.12, 60); break;
+    case 'extract': [392, 523, 659, 784].forEach((f, i) => tone(d, f, 0.5, 'triangle', 0.2, 0, i * 0.15)); break;
+    case 'lock': noise(d, 0.08, 0.5, 'bandpass', 1800, 4); noise(d, 0.12, 0.5, 'bandpass', 900, 4, 0.12); break;
   }
 }
 

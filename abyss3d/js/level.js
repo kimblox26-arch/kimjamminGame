@@ -129,19 +129,25 @@ export function buildLevel(L, biome, opts = {}) {
   let assignT = 0, assigned = [];
 
   const exitParts = [];
-  function addExit(tx, ty) {
+  function addExit(tx, ty, label = '▼ 비상구', on = true) {
     const x = tx * 2 + 1, z = ty * 2 + 1;
-    const hatch = new THREE.Mesh(planeG, mat(new THREE.MeshBasicMaterial({ map: toTex(sign('▼ 비상구'), false) })));
+    const hatch = new THREE.Mesh(planeG, mat(new THREE.MeshBasicMaterial({ map: toTex(sign(label), false) })));
     hatch.position.set(x, 0.02, z); hatch.quaternion.copy(Q_UP); hatch.scale.set(0.8, 0.8, 1);
     const frame = new THREE.Mesh(geo(new THREE.BoxGeometry(1.9, 0.12, 1.9)), lam(null, { color: 0x3a4a3a }));
     frame.position.set(x, 0.0, z);
-    const beam = new THREE.Mesh(geo(new THREE.CylinderGeometry(0.5, 0.8, WALL_H, 12, 1, true)), mat(new THREE.MeshBasicMaterial({ color: 0x3aff6a, transparent: true, opacity: 0.08, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })));
+    const beamM = mat(new THREE.MeshBasicMaterial({ color: 0x3aff6a, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    const beam = new THREE.Mesh(geo(new THREE.CylinderGeometry(0.5, 0.8, WALL_H, 8, 1, true)), beamM);
     beam.position.set(x, WALL_H / 2, z);
-    const s = new THREE.Sprite(mat(new THREE.SpriteMaterial({ map: GLOW_EXIT, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })));
+    const sm = mat(new THREE.SpriteMaterial({ map: GLOW_EXIT, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+    const s = new THREE.Sprite(sm);
     s.position.set(x, 0.4, z); s.scale.set(2.2, 1.2, 1);
     for (const o of [hatch, frame, beam, s]) { root.add(o); exitParts.push(o); }
-    lamps.push({ x, y: 1.2, z, color: 0x3aff6a, power: 8, range: 12, kind: 'steady', ph: 0 });
+    const lamp = { x, y: 1.2, z, color: 0x3aff6a, power: 8, range: 12, kind: 'steady', ph: 0 };
+    lamps.push(lamp);
     assignT = 0;
+    const set = v => { const c = v ? 0x3aff6a : 0xff3020; beamM.color.setHex(c); sm.color.setHex(v ? 0xffffff : 0xff4020); lamp.color = c; lamp.power = v ? 8 : 4; };
+    set(on);
+    return { set };
   }
 
   let t = 0;
