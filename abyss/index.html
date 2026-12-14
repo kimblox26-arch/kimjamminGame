@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b0a10">
+<title>심연의 등불 — Abyss Lantern</title>
+<meta name="description" content="등불 하나에 의지해 심연으로 내려가는 액션 로그라이트">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="title">
+<canvas id="game"></canvas>
+<div id="hurt"></div>
+
+<div id="hud">
+  <div id="topleft">
+    <div class="bar hp"><div id="hpFill"></div><div id="shieldFill"></div><span id="hpText"></span></div>
+    <div class="row"><b id="lvl"></b><span>💰 <b id="gold"></b></span><span>🧪 <b id="pots"></b></span><span>💀 <b id="kills"></b></span></div>
+    <div id="floorLbl"></div>
+    <div id="cds">
+      <div class="cd"><span>스킬</span><div class="cdb"><div id="cdSkill"></div></div></div>
+      <div class="cd"><span>대시</span><div class="cdb"><div id="cdDash"></div></div></div>
+    </div>
+  </div>
+  <canvas id="mini" width="150" height="150"></canvas>
+  <div id="bossbar"><div id="bossName"></div><div class="bar"><div id="bossFill"></div></div></div>
+  <div class="bar xp"><div id="xpFill"></div></div>
+</div>
+<div id="toasts"></div>
+<div id="banner"></div>
+
+<div id="touch">
+  <div id="stick"><div id="knob"></div></div>
+  <button id="tAtk">⚔</button>
+  <button id="tSkill">✦</button>
+  <button id="tDash">»</button>
+  <button id="tPot">🧪</button>
+  <button id="tInv">🎒</button>
+  <button id="tPause">⏸</button>
+</div>
+
+<div id="modal" class="show"><div class="panel"><div class="logo"><span class="lamp">🏮</span><h1>심연의 등불</h1><div class="sub">불러오는 중…</div></div></div></div>
+<noscript>이 게임은 JavaScript가 필요합니다.</noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
