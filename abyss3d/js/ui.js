@@ -131,7 +131,7 @@ export function renderHideout() {
     const st = s.stats;
     R.innerHTML = `<div class="sec">들고 가는 것</div>
       <div class="equip">${SLOTS.map(sl => `<div>${tile(k.slots[sl], 'slot', sl, SLOT_LABEL[sl])}<div class="lbl">${SLOT_LABEL[sl]}</div></div>`).join('')}</div>
-      <p style="margin:8px 0;color:#b8ae98">가방 ${used()}/${capacity()}칸 · 탄약 ${['9mm', 'shell', '762', 'belt'].filter(c => k.cons[c]).map(c => `${ITEMS[c].name} ${k.cons[c]}`).join(', ') || '없음'} · 붕대 ${k.cons.bandage} · 구급 ${k.cons.medkit}</p>
+      <p style="margin:8px 0;color:#b8ae98">가방 ${used()}/${capacity()}칸 · 탄약 ${['9mm', 'shell', '762', 'belt', '357', 'bolt', '40mm', 'gas'].filter(c => k.cons[c]).map(c => `${ITEMS[c].name} ${k.cons[c]}`).join(', ') || '없음'} · 붕대 ${k.cons.bandage} · 구급 ${k.cons.medkit}</p>
       <p style="color:#ff8060;margin-bottom:8px">${hasW ? '' : '무기가 없다! '}죽으면 위험 부담 ${won(kitValue())} 만큼을 잃는다.</p>
       <p style="margin-bottom:8px">직업: <b style="color:${cls().col}">${cls().name}</b> · 기술 [Z] ${cls().skill.name}</p>
       <div class="center">${net.client ? `<p style="color:#9ad0ff">방장이 출격하면 함께 들어간다. 장비를 챙기고 기다려라.</p>` : net.host && matesInRaid() ? `<button class="btn big" disabled>동료가 아직 작전 중</button>` : `<button id="deployGo" class="btn big go">▶ ${net.host && net.members.length > 1 ? `함께 출격 (${net.members.filter(m => m.where === 'hideout' || m.id === G.myId).length}명)` : '출격'}: ${ZONES[zoneSel].name}</button>`}${hasW ? '' : '<br><button id="freeKit" class="btn">기본 지급품 받기 (검·권총)</button>'}</div>
@@ -237,7 +237,7 @@ $('#loot').addEventListener('click', e => {
 });
 
 // ───────── 결과 화면 ─────────
-const WHY = { bleed: '쓰러진 채 피를 너무 많이 흘렸다.', melee: '놈들의 손톱이 당신을 찢었다.', charge: '거대한 몸뚱이에 짓밟혔다.', slam: '내려찍는 일격에 뼈가 부서졌다.', acid: '산성 토사물이 살을 녹였다.', fire: '불길에 휩싸였다.', dark: '어둠 덩어리가 당신을 삼켰다.', lava: '용암에 발을 들였다.', spike: '바닥의 가시에 꿰뚫렸다.', blast: '폭발에 휘말렸다.', time: '시간이 다 됐다. 출구는 영영 닫혔다.', quit: '작전을 포기했다.' };
+const WHY = { bleed: '쓰러진 채 피를 너무 많이 흘렸다.', melee: '놈들의 손톱이 당신을 찢었다.', charge: '거대한 몸뚱이에 짓밟혔다.', slam: '내려찍는 일격에 뼈가 부서졌다.', acid: '산성 토사물이 살을 녹였다.', fire: '불길에 휩싸였다.', dark: '어둠 덩어리가 당신을 삼켰다.', bone: '날아온 뼛조각에 꿰뚫렸다.', ice: '얼음 덩어리에 머리가 깨졌다.', leap: '하늘에서 떨어진 거구에 깔렸다.', lava: '용암에 발을 들였다.', spike: '바닥의 가시에 꿰뚫렸다.', blast: '폭발에 휘말렸다.', time: '시간이 다 됐다. 출구는 영영 닫혔다.', quit: '작전을 포기했다.' };
 export function showResult(r) {
   const t = Math.floor(r.time);
   $('#resTitle').textContent = r.ok ? '탈출 성공' : r.kind === 'time' ? '실종 (MIA)' : '작전 실패 (KIA)';

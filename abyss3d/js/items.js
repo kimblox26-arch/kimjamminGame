@@ -41,6 +41,12 @@ export const ITEMS = Object.fromEntries([
   I('shotgun', '산탄총', 'weapon', 4, 32000, 1, 'shotgun', '#6a4a2a', ['weapon'], '가까이 오면 끝이다. 한 발씩 장전.'),
   I('ak', 'AK-47', 'weapon', 4, 70000, 2, 'rifle', '#7a5a30', ['weapon'], '연사. 7.62mm 탄을 먹는다.'),
   I('sniper', '저격소총', 'weapon', 5, 110000, 3, 'sniper', '#5a4a30', ['weapon'], '조준경 4.5배. 여러 놈을 꿰뚫는다.'),
+  I('axe', '소방 도끼', 'weapon', 4, 14000, 1, 'axe', '#a02018', ['weapon'], '무겁고 느리지만 한 번에 쪼갠다.'),
+  I('revolver', '리볼버', 'weapon', 2, 26000, 1, 'revolver', '#6a6a72', ['weapon'], '.357 매그넘 6연발. 두 놈을 꿰뚫는다.'),
+  I('smg', '기관단총', 'weapon', 3, 42000, 2, 'smg', '#3a3a40', ['weapon'], '9mm를 빠르게 뿌린다.'),
+  I('crossbow', '석궁', 'weapon', 4, 58000, 2, 'crossbow', '#7a5a30', ['weapon'], '거의 소리가 없다. 화살이 세 놈을 꿰뚫는다.'),
+  I('launcher', '유탄발사기', 'weapon', 5, 150000, 3, 'launcher', '#4a5a32', ['weapon'], '40mm 유탄. 가까이 쏘면 나도 다친다.'),
+  I('flamer', '화염방사기', 'weapon', 6, 180000, 4, 'flamer', '#a02018', ['weapon'], '앞의 모든 것을 태운다. 연료를 많이 먹는다.'),
   I('minigun', '미니건', 'weapon', 6, 220000, 4, 'minigun', '#5a5a60', ['weapon'], '돌아가기까지 시간이 걸린다. 무겁다.'),
   // 방탄·가방
   I('vest1', '경찰 방탄조끼', 'armor', 4, 18000, 1, 'vest', '#2a3448', ['gear'], '피해 50% 흡수, 내구도 60.', { dur: 60, absorb: 0.5 }),
@@ -53,12 +59,17 @@ export const ITEMS = Object.fromEntries([
   I('shell', '산탄', 'cons', 0, 260, 0, 'shell', '#c03020', ['ammo'], '12게이지 산탄.', { pack: 8, cap: 40 }),
   I('762', '7.62mm 탄', 'cons', 0, 160, 1, 'ammo', '#a87830', ['ammo'], 'AK-47·저격소총 탄.', { pack: 30, cap: 150 }),
   I('belt', '탄띠', 'cons', 0, 70, 2, 'belt', '#8a7030', ['ammo'], '미니건 탄띠.', { pack: 100, cap: 400 }),
+  I('357', '.357 탄', 'cons', 0, 300, 1, 'ammo', '#d0b060', ['ammo'], '리볼버 탄.', { pack: 12, cap: 60 }),
+  I('bolt', '석궁 화살', 'cons', 0, 500, 1, 'bolt', '#a08050', ['ammo'], '다시 쓸 수는 없다.', { pack: 6, cap: 30 }),
+  I('40mm', '40mm 유탄', 'cons', 0, 4000, 3, 'grenade', '#4a5a32', ['ammo'], '유탄발사기 탄.', { pack: 2, cap: 10 }),
+  I('gas', '화염 연료', 'cons', 0, 40, 3, 'gascan', '#c03020', ['ammo'], '화염방사기 연료.', { pack: 60, cap: 300 }),
   I('bandage', '붕대', 'cons', 0, 1500, 0, 'bandage', '#e8e0d0', ['med'], '[Q] 체력 +25.', { pack: 1, cap: 6 }),
   I('medkit', '구급상자', 'cons', 0, 6000, 1, 'medkit', '#e8e8e0', ['med'], '[H] 체력 +60.', { pack: 1, cap: 3 }),
   I('battery', '건전지', 'cons', 0, 1200, 0, 'battery', '#d8b020', ['cons'], '[B] 손전등 100%.', { pack: 1, cap: 4 }),
 ].map(i => [i.id, i]));
-export const CONS = ['9mm', 'shell', '762', 'belt', 'bandage', 'medkit', 'battery'];
-export const AMMO_OF = { pistol: '9mm', shotgun: 'shell', ak: '762', sniper: '762', minigun: 'belt' };
+export const CONS = ['9mm', 'shell', '762', 'belt', '357', 'bolt', '40mm', 'gas', 'bandage', 'medkit', 'battery'];
+export const AMMO_OF = { pistol: '9mm', shotgun: 'shell', ak: '762', sniper: '762', minigun: 'belt', revolver: '357', smg: '9mm', crossbow: 'bolt', launcher: '40mm', flamer: 'gas' };
+const MAG = { pistol: 12, shotgun: 6, ak: 30, sniper: 5, revolver: 6, smg: 32, crossbow: 1, launcher: 1 };
 
 // ───────── 아이콘 (12×12 픽셀) ─────────
 // k 외곽선 a 본색 b 어두운 본색 c 밝은 본색 w 흰색 g 회색 d 진회색 y 금색 r 빨강 n 갈색 e 초록 u 파랑 s 강철
@@ -105,6 +116,15 @@ const ICON = {
   shotgun: ['............', '...........k', '..........kd', '.........kdk', '........kdk.', '.......kndk.', '......knnk..', '.....kdkk...', '....kdk.....', '...nnk......', '..nnk.......', '.nnk........'],
   rifle: ['...........k', '..........kd', '.........kdk', '........kdk.', '.......ndk..', '......nnk...', '.....kddk...', '....kdkddk..', '...knk.kdk..', '..nnk...kk..', '.nnk........', 'nnk.........'],
   sniper: ['...........k', '..........kd', '.........kdk', '......kkkdk.', '.....kdddk..', '......kkk...', '.....kddk...', '....kdk.....', '...nnk......', '..nnk.......', '.nnk........', 'nnk.........'],
+  axe: ['....kkkk....', '...kaaaak...', '..kaccaawk..', '..kaaaaawk..', '...kkknkk...', '.....kn.....', '.....kn.....', '.....kn.....', '.....kn.....', '.....kn.....', '.....kn.....', '.....kk.....'],
+  revolver: ['............', '............', '.kkkkkkkkkk.', 'ksssssggggk.', '.kkkkkgggk..', '.....kgdgk..', '.....kkkkk..', '......knnk..', '.....knnk...', '....knnk....', '....kkk.....', '............'],
+  smg: ['............', '............', '.kkkkkkkkkkk', 'kddddddddddk', '.kkkddkdkkk.', '...kdk.kdk..', '...kdk.kk...', '...kdk......', '...kdk......', '...kkk......', '............', '............'],
+  crossbow: ['............', 'kk.......kk.', '.kk.....kk..', '..kk...kk...', '...kkwkk....', 'knnnnnnnnnnk', '.kkkkwkkkkk.', '....kk......', '...knk......', '..knk.......', '..kk........', '............'],
+  launcher: ['............', '............', '.kkkkkkkk...', 'kaaaaaaaakk.', 'kddddddaakdk', 'kaaaaaaaakdk', '.kkkkkkkkkk.', '.....knk.knk', '.....kk..knk', '.........kk.', '............', '............'],
+  flamer: ['............', '..kkk.......', '.krrrk......', '.krrrkkkkkkk', '.krrrkddddds', '.krrrkkkkkkk', '.krrrk.kdk..', '.krrrk.kdk..', '..kkk..kkk..', '............', '............', '............'],
+  bolt: ['............', '..........ks', '.........ks.', '........kn..', '.......kn...', '......kn....', '.....kn.....', '....kn......', '..rkn.......', '.rrk........', '..r.........', '............'],
+  grenade: ['............', '....kkkk....', '...kyyyyk...', '...kyyyyk...', '..kaaaaaak..', '..kaccaaak..', '..kaccaaak..', '..kaaaaaak..', '..kbbbbbbk..', '...kkkkkk...', '............', '............'],
+  gascan: ['............', '......kkk...', '.....kgk....', '..kkkkkkkk..', '..kaaaaaak..', '..kaccaaak..', '..kawwwwak..', '..kaaaaaak..', '..kaaaaaak..', '..kbbbbbbk..', '..kkkkkkkk..', '............'],
   minigun: ['............', '.kkkkkkkk...', 'kddddddddkk.', 'kgggggggkddk', 'kddddddddkdk', 'kgggggggkddk', 'kddddddddkk.', '.kkkkkkkkdk.', '........kdk.', '.......knnk.', '........kk..', '............'],
 };
 const shade = (hex, k) => { const n = parseInt(hex.slice(1), 16); const c = [n >> 16, (n >> 8) & 255, n & 255].map(v => Math.max(0, Math.min(255, Math.round(v * k)))); return `rgb(${c})`; };
@@ -189,7 +209,7 @@ export function rollLoot(kind, tier) {
     const it = cand[Math.floor(Math.random() * cand.length)];
     const o = inst(it.id);
     if (it.cat === 'cons') o.n = Math.max(1, Math.round(it.pack * (0.5 + Math.random() * 0.8)));
-    if (it.cat === 'weapon' && it.id !== 'sword') o.mag = Math.floor(Math.random() * 6);
+    if (it.cat === 'weapon') o.mag = Math.min(MAG[it.id] || 0, Math.floor(Math.random() * 6));
     if (it.cat === 'armor') o.dur = Math.round(it.dur * (0.4 + Math.random() * 0.6));
     out.push(o);
   }
@@ -200,7 +220,8 @@ export function rollLoot(kind, tier) {
 // ───────── 상인 ─────────
 export const TRADER = [
   ['9mm', 1], ['shell', 1], ['762', 1], ['belt', 1], ['bandage', 1], ['medkit', 1], ['battery', 1],
-  ['sword', 1], ['pistol', 1], ['shotgun', 1], ['ak', 2], ['sniper', 3], ['minigun', 4],
+  ['357', 2], ['bolt', 2], ['40mm', 4], ['gas', 4],
+  ['sword', 1], ['axe', 1], ['pistol', 1], ['revolver', 2], ['smg', 2], ['shotgun', 1], ['crossbow', 2], ['ak', 2], ['sniper', 3], ['launcher', 4], ['minigun', 4], ['flamer', 5],
   ['vest1', 1], ['vest2', 3], ['bag1', 1], ['bag2', 1], ['bag3', 2], ['key', 2],
 ].map(([id, unlock]) => ({ id, unlock, price: Math.round(valueOf(inst(id)) * 1.6 / 100) * 100 }));
 export const sellPrice = o => Math.round(valueOf(o) * 0.85);

@@ -19,11 +19,17 @@ export const TYPES = {
   stalker: { id: 'stalker', name: '그림자', hp: 110, dmg: 24, spd: 5.5, r: 7, h: 2.1, reach: 1.6, atkT: 0.5, cd: 1.2, mode: 'run', skin: '#141418', cloth: '#0a0a0c', eye: 0xffffff, scale: 1.13, longArms: 1.3, score: 40, voice: 'whisper', stalker: true },
 };
 export const BOSSES = {
-  crypt: { id: 'b_crypt', name: '묘지기 도살자', hp: 2200, dmg: 32, spd: 2.0, r: 14, h: 3.2, reach: 2.6, atkT: 1.1, cd: 1.2, mode: 'zombie', skin: '#8a6a5a', cloth: '#1e1a18', eye: 0xff2000, scale: 1.75, wide: 1.4, score: 500, voice: 'roar', boss: true, heavy: true, charge: true, moves: ['slam', 'charge', 'summon'], minion: 'walker' },
-  fungal: { id: 'b_fungal', name: '숙주', hp: 2500, dmg: 26, spd: 1.7, r: 14, h: 3.1, reach: 2.4, atkT: 1.0, cd: 1.2, mode: 'zombie', skin: '#6a8a3a', cloth: '#3a4a1a', eye: 0xc0ff40, scale: 1.7, wide: 1.5, mouth: 1, score: 600, voice: 'roar', boss: true, heavy: true, moves: ['slam', 'volley', 'summon'], minion: 'spitter' },
-  frost: { id: 'b_frost', name: '얼어붙은 자', hp: 2700, dmg: 30, spd: 3.2, r: 12, h: 3.0, reach: 2.4, atkT: 0.8, cd: 1.0, mode: 'run', skin: '#b8c8d8', cloth: '#506070', eye: 0x60c0ff, scale: 1.6, longArms: 1.3, score: 700, voice: 'roar', boss: true, heavy: true, charge: true, moves: ['charge', 'slam', 'throw'], minion: 'runner' },
-  infernal: { id: 'b_infernal', name: '소각로 관리인', hp: 3200, dmg: 34, spd: 2.0, r: 14, h: 3.3, reach: 2.6, atkT: 1.0, cd: 1.1, mode: 'zombie', skin: '#5a3a2a', cloth: '#2a1a12', eye: 0xff8000, scale: 1.8, wide: 1.5, score: 800, voice: 'roar', boss: true, heavy: true, moves: ['volley', 'slam', 'charge', 'summon'], minion: 'brute', fire: true },
-  void: { id: 'b_void', name: '그것', hp: 3800, dmg: 38, spd: 4.0, r: 12, h: 3.4, reach: 2.6, atkT: 0.7, cd: 0.9, mode: 'run', skin: '#0c0a14', cloth: '#06040a', eye: 0xff00ff, scale: 1.7, longArms: 1.5, score: 1000, voice: 'roar', boss: true, heavy: true, moves: ['blink', 'slam', 'summon', 'volley'], minion: 'stalker', stalker: false },
+  crypt: { zone: 'crypt', id: 'b_crypt', name: '묘지기 도살자', hp: 2200, dmg: 32, spd: 2.0, r: 14, h: 3.2, reach: 2.6, atkT: 1.1, cd: 1.2, mode: 'zombie', skin: '#8a6a5a', cloth: '#1e1a18', eye: 0xff2000, scale: 1.75, wide: 1.4, score: 500, voice: 'roar', boss: true, heavy: true, charge: true, moves: ['slam', 'charge', 'summon'], minion: 'walker' },
+  fungal: { zone: 'fungal', id: 'b_fungal', name: '숙주', hp: 2500, dmg: 26, spd: 1.7, r: 14, h: 3.1, reach: 2.4, atkT: 1.0, cd: 1.2, mode: 'zombie', skin: '#6a8a3a', cloth: '#3a4a1a', eye: 0xc0ff40, scale: 1.7, wide: 1.5, mouth: 1, score: 600, voice: 'roar', boss: true, heavy: true, moves: ['slam', 'volley', 'summon'], minion: 'spitter' },
+  frost: { zone: 'frost', id: 'b_frost', name: '얼어붙은 자', hp: 2700, dmg: 30, spd: 3.2, r: 12, h: 3.0, reach: 2.4, atkT: 0.8, cd: 1.0, mode: 'run', skin: '#b8c8d8', cloth: '#506070', eye: 0x60c0ff, scale: 1.6, longArms: 1.3, score: 700, voice: 'roar', boss: true, heavy: true, charge: true, moves: ['charge', 'slam', 'throw'], minion: 'runner' },
+  infernal: { zone: 'infernal', id: 'b_infernal', name: '소각로 관리인', hp: 3200, dmg: 34, spd: 2.0, r: 14, h: 3.3, reach: 2.6, atkT: 1.0, cd: 1.1, mode: 'zombie', skin: '#5a3a2a', cloth: '#2a1a12', eye: 0xff8000, scale: 1.8, wide: 1.5, score: 800, voice: 'roar', boss: true, heavy: true, moves: ['volley', 'slam', 'charge', 'summon'], minion: 'brute', fire: true },
+  void: { zone: 'void', id: 'b_void', name: '그것', hp: 3800, dmg: 38, spd: 4.0, r: 12, h: 3.4, reach: 2.6, atkT: 0.7, cd: 0.9, mode: 'run', skin: '#0c0a14', cloth: '#06040a', eye: 0xff00ff, scale: 1.7, longArms: 1.5, score: 1000, voice: 'roar', boss: true, heavy: true, moves: ['blink', 'slam', 'summon', 'volley'], minion: 'stalker', stalker: false },
+  // 구역마다 두 번째 보스 (둘 중 하나가 나온다)
+  bone: { zone: 'crypt', id: 'b_bone', name: '해골 거인', hp: 2000, dmg: 30, spd: 2.6, r: 13, h: 3.3, reach: 2.6, atkT: 0.9, cd: 1.1, mode: 'run', skin: '#d8d0b8', cloth: '#2a2420', eye: 0x40c0ff, scale: 1.8, score: 550, voice: 'roar', boss: true, heavy: true, crown: 1, moves: ['leap', 'slam', 'ring', 'summon'], minion: 'walker', proj: 'bone', drop: 'axe' },
+  brood: { zone: 'fungal', id: 'b_brood', name: '거미 어미', hp: 2300, dmg: 24, spd: 3.4, r: 15, h: 1.5, reach: 2.2, atkT: 0.7, cd: 0.9, mode: 'crawl', skin: '#4a4a32', cloth: '#1a1a10', eye: 0xff3020, scale: 2.3, longArms: 1.6, score: 650, voice: 'roar', boss: true, heavy: true, low: true, mouth: 1, moves: ['summon', 'volley', 'charge', 'summon'], minion: 'crawler', drop: 'smg' },
+  yeti: { zone: 'frost', id: 'b_yeti', name: '설인', hp: 3000, dmg: 34, spd: 2.8, r: 15, h: 3.2, reach: 2.8, atkT: 1.0, cd: 1.1, mode: 'zombie', skin: '#e0e4ea', cloth: '#c8ccd4', eye: 0x2080ff, scale: 1.85, wide: 1.6, longArms: 1.25, score: 750, voice: 'roar', boss: true, heavy: true, moves: ['leap', 'throw', 'slam', 'leap'], minion: 'runner', proj: 'ice', drop: 'crossbow' },
+  pyre: { zone: 'infernal', id: 'b_pyre', name: '불꽃 사제', hp: 2900, dmg: 30, spd: 2.4, r: 12, h: 3.2, reach: 2.4, atkT: 0.9, cd: 1.0, mode: 'zombie', skin: '#3a2018', cloth: '#7a1a0a', eye: 0xffc020, scale: 1.65, crown: 1, score: 850, voice: 'roar', boss: true, heavy: true, moves: ['ring', 'volley', 'blink', 'summon'], minion: 'spitter', fire: true, drop: 'flamer' },
+  choir: { zone: 'void', id: 'b_choir', name: '울부짖는 성가대장', hp: 3600, dmg: 36, spd: 3.4, r: 12, h: 3.6, reach: 2.6, atkT: 0.75, cd: 0.9, mode: 'run', skin: '#d8d0d8', cloth: '#1a0a22', eye: 0xffffff, scale: 1.8, longArms: 1.4, mouth: 1, score: 1100, voice: 'roar', boss: true, heavy: true, moves: ['ring', 'summon', 'blink', 'leap'], minion: 'screamer', proj: 'dark', drop: 'launcher' },
 };
 const POOL = [
   ['walker', 1, 10], ['crawler', 1, 4], ['runner', 2, 5], ['spitter', 3, 4], ['brute', 5, 2], ['screamer', 6, 2], ['stalker', 9, 1.2],
@@ -36,7 +42,8 @@ export function pickType(floor) {
 }
 
 let scene, root, projs = [];
-const ACID = glow(150, 255, 60), FIRE = glow(255, 130, 40), DARK = glow(200, 60, 255), ALLY = glow(90, 255, 160);
+const ACID = glow(150, 255, 60), FIRE = glow(255, 130, 40), DARK = glow(200, 60, 255), ALLY = glow(90, 255, 160), BONE = glow(255, 245, 210), ICE = glow(150, 220, 255);
+const PTEX = { acid: ACID, fire: FIRE, dark: DARK, bone: BONE, ice: ICE };
 export function initEnemies(sc) { scene = sc; root = new THREE.Group(); scene.add(root); }
 export function clearEnemies(G) {
   for (const e of [...G.enemies, ...G.corpses]) root.remove(e.h.root);
@@ -186,7 +193,7 @@ export function kill(G, e, dir) {
 
 // 투사체: 맞는지는 각자 자기 플레이어만 판정한다
 export function spawnProj(G, kind, sx, sy, sz, vx, vy, vz, dmg) {
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: kind === 'acid' ? ACID : kind === 'fire' ? FIRE : DARK, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: PTEX[kind] || DARK, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
   s.scale.setScalar(kind === 'acid' ? 0.5 : 0.8);
   s.position.set(sx, sy, sz);
   scene.add(s);
@@ -336,6 +343,19 @@ function updateOne(G, e, dt) {
         }
         if (moveBody(L, e, mvx * dt, mvy * dt, SOLID_E)) { e.moveT = 0; play('slam', { dist: dl * U }); e.flinch = 1; }
         mvx = mvy = 0;
+      } else if (e.moveName === 'leap') {
+        // 포물선으로 뛰어올라 내려찍는다
+        const k = 1 - Math.max(0, e.moveT) / e.leapLen;
+        const nx = e.lx0 + (e.lx1 - e.lx0) * k, ny = e.ly0 + (e.ly1 - e.ly0) * k;
+        moveBody(L, e, nx - e.x, ny - e.y, SOLID_E);
+        mvx = mvy = 0;
+        if (e.moveT <= 0) {
+          G.shake(Math.max(0, 1 - dl / (14 * M)));
+          play('slam', { dist: dl * U, vol: 1.6 });
+          particles(e.x * U, 0.1, e.y * U, 50, def.proj === 'ice' ? 0xc8e0ff : 0x7a7068, 8, 4, 0.8);
+          addDecal('scorch', e.x * U, 0, e.y * U, 'y', 1, 3.5);
+          for (const t of [...G.plist, ...G.enemies.filter(o => o.ally)]) { const td = Math.hypot(t.x - e.x, t.y - e.y); if (td < 4 * M) hurtT(G, e, t, e.dmg * 1.4 * (1 - td / (4 * M) * 0.5), 'leap', (t.x - e.x) / (td + 1) * 110, (t.y - e.y) / (td + 1) * 110); }
+        }
       } else if (e.moveName === 'blink' && e.moveT <= 0 && isPl) {
         const a = p.a + Math.PI + (Math.random() - 0.5) * 1.5, s = nearFloor(L, p.x + Math.cos(a) * 5 * M, p.y + Math.sin(a) * 5 * M, 2 * M);
         if (s) { burst(e.x * U, 1.5, e.y * U, 3, 0.4, DARK); e.x = s.x; e.y = s.y; burst(e.x * U, 1.5, e.y * U, 3, 0.4, DARK); play('static', { dist: dl * U, vol: 1 }); }
@@ -362,13 +382,18 @@ function updateOne(G, e, dt) {
         } else if (e.atkKind === 'acid') {
           projectile(G, e, 'acid', p.x + (p.vx || 0) * 0.3, p.y + (p.vy || 0) * 0.3, 11);
         } else if (e.atkKind === 'volley') {
-          const kind = def.fire ? 'fire' : def.id === 'b_void' ? 'dark' : 'acid';
+          const kind = def.proj || (def.fire ? 'fire' : def.id === 'b_void' ? 'dark' : 'acid');
           for (let i = -2; i <= 2; i++) {
             const a = Math.atan2(dy, dx) + i * 0.22;
             projectile(G, e, kind, e.x + Math.cos(a) * d, e.y + Math.sin(a) * d, 12, e.dmg * 0.6);
           }
+        } else if (e.atkKind === 'ring') {
+          // 사방으로 퍼지는 고리
+          const kind = def.proj || (def.fire ? 'fire' : 'dark'), n = e.phase === 2 ? 16 : 12, a0 = Math.random();
+          for (let i = 0; i < n; i++) { const a = a0 + i / n * Math.PI * 2; projectile(G, e, kind, e.x + Math.cos(a) * 9 * M, e.y + Math.sin(a) * 9 * M, 10, e.dmg * 0.55); }
+          play('roar', { dist: dl * U, vol: 1 });
         } else if (e.atkKind === 'throw') {
-          for (let i = 0; i < 3; i++) projectile(G, e, 'dark', p.x + (Math.random() - 0.5) * 3 * M, p.y + (Math.random() - 0.5) * 3 * M, 9 + i * 2, e.dmg * 0.7);
+          for (let i = 0; i < 3; i++) projectile(G, e, def.proj || 'dark', p.x + (Math.random() - 0.5) * 3 * M, p.y + (Math.random() - 0.5) * 3 * M, 9 + i * 2, e.dmg * 0.7);
         }
       }
       if (e.atk >= 1) { e.atk = -1; e.cd = def.cd * (e.phase === 2 ? 0.7 : 1) * (0.8 + Math.random() * 0.4); }
@@ -425,7 +450,11 @@ function drawEnemy(e, dt) {
     e.animT = 0;
     pose(h, { mode: e.def.mode, walk: e.walk, move: e.move || (e.state === 'idle' && e.wander ? 0.4 : 0), atk: e.moveName === 'scream' ? 0.45 : e.atk, flinch: e.flinch, t: e.t, dead: 0 });
     if (e.moveName === 'charge') h.torso.rotation.x = 0.6;
+    if (e.moveName === 'leap') { h.torso.rotation.x = -0.3; h.armL.rotation.x = h.armR.rotation.x = -2.6; }
   }
+  // 점프: 위치는 매 프레임 (꼭두각시도 스스로 계산)
+  e.leapK = e.moveName === 'leap' ? Math.min(1, (e.leapK || 0) + dt / 1.1) : 0;
+  h.root.position.y = Math.sin(e.leapK * Math.PI) * 3.5;
 }
 
 function bossMove(G, e, d) {
@@ -439,6 +468,14 @@ function bossMove(G, e, d) {
     e.moveName = 'scream'; e.moveT = 1.1;
     return true;
   }
+  if (mv === 'leap' && d > 3 * M && d < 18 * M && G.L) {
+    const t = e.tg || G.p, s = nearFloor(G.L, t.x + (Math.random() - 0.5) * M, t.y + (Math.random() - 0.5) * M, 2 * M);
+    if (!s) return false;
+    e.moveName = 'leap'; e.leapLen = e.moveT = 1.1; e.lx0 = e.x; e.ly0 = e.y; e.lx1 = s.x; e.ly1 = s.y;
+    play('roar', { vol: 1.3 });
+    return true;
+  }
+  if (mv === 'ring') { e.atk = 0; e.atkKind = 'ring'; return true; }
   if (mv === 'blink') { e.moveName = 'blink'; e.moveT = 0.5; burst(e.x * U, 1.5, e.y * U, 3, 0.5, DARK); return true; }
   if (mv === 'volley' || mv === 'throw') { e.atk = 0; e.atkKind = mv; return true; }
   if (mv === 'slam' && d < 7 * M) { e.atk = 0; e.atkKind = 'slam'; return true; }
@@ -451,13 +488,13 @@ export function targets(G) {
   for (const e of G.enemies) {
     if (e.ally) continue;
     const s = e.def.scale, low = e.def.low;
-    out.push({ kind: 'enemy', ref: e, x: e.x * U, z: e.y * U, r: (low ? 0.5 : 0.33 * (e.def.wide || 1)) * s, h: e.ht, head: low ? 0.42 : e.ht - 0.33 * s });
+    out.push({ kind: 'enemy', ref: e, x: e.x * U, z: e.y * U, r: (low ? 0.5 : 0.33 * (e.def.wide || 1)) * s, h: e.ht, head: low ? 0.42 * s : e.ht - 0.33 * s });
   }
   return out;
 }
 
 // ───────── 네트워크: 방장이 보내는 몬스터 상태 / 손님 쪽 꼭두각시 ─────────
-const MOVES = ['', 'charge', 'scream', 'blink'];
+const MOVES = ['', 'charge', 'scream', 'blink', 'leap'];
 export function snapEnemies(G, full, near) {
   const out = [];
   for (const e of G.enemies) {

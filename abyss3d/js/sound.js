@@ -65,6 +65,11 @@ export function play(name, o = {}) {
     case 'ak': noise(d, 0.2, 0.8, 'lowpass', 2600, 0.8, 0, 500); tone(d, 120, 0.12, 'square', 0.25, 50); break;
     case 'sniper': noise(d, 0.9, 1.1, 'lowpass', 4000, 0.6, 0, 150); tone(d, 70, 0.6, 'sine', 1, 30); noise(d, 1.6, 0.2, 'bandpass', 300, 1, 0.2); break;
     case 'minigun': noise(d, 0.09, 0.55, 'lowpass', 2800, 0.8, 0, 800); tone(d, 100, 0.07, 'square', 0.18, 60); break;
+    case 'revolver': noise(d, 0.45, 1.1, 'lowpass', 2600, 0.7, 0, 250); tone(d, 110, 0.3, 'sine', 0.9, 40); noise(d, 0.08, 0.3, 'highpass', 4000, 1, 0.02); break;
+    case 'smg': noise(d, 0.12, 0.6, 'lowpass', 3200, 0.8, 0, 700); tone(d, 150, 0.06, 'square', 0.15, 70); break;
+    case 'xbow': noise(d, 0.12, 0.45, 'bandpass', 1400, 2, 0, 300); tone(d, 220, 0.1, 'triangle', 0.25, 90); break;
+    case 'launcher': noise(d, 0.35, 0.8, 'lowpass', 900, 0.7, 0, 150); tone(d, 75, 0.25, 'sine', 0.8, 40); break;
+    case 'flame': noise(d, 0.35, 0.45, 'lowpass', 700 + r * 300, 0.6); noise(d, 0.25, 0.15, 'bandpass', 2400, 1, 0.05); break;
     case 'swing': noise(d, 0.22, 0.35, 'bandpass', 900, 1.5, 0, 3500); break;
     case 'slash': noise(d, 0.15, 0.6, 'bandpass', 1800, 1, 0, 600); noise(d, 0.2, 0.5, 'lowpass', 400); break;
     case 'flesh': noise(d, 0.12, 0.5, 'lowpass', 700 + r * 300); tone(d, 120, 0.08, 'sine', 0.3, 60); break;

@@ -239,6 +239,7 @@ export function startRaid(zi, o = {}) {
   clearRaid();
   G.teamN = o.team || 1;
   G.cls = cls();
+  G.arsenal?.setSkin(G.cls.look?.skin || '#b08a72');
   const R0 = Math.random;
   Math.random = seeded(o.seed ?? Math.floor(R0() * 2 ** 31));
   try { buildRaid(zi); } finally { Math.random = R0; }
@@ -328,7 +329,7 @@ function buildRaid(zi) {
   // 우두머리
   if (Math.random() < z.boss) {
     const br = combat.filter(r => far(r, st) > 14).sort(() => Math.random() - 0.5)[0];
-    if (br) G.boss = spawnEnemy(G, null, br.ax * TS + TS / 2, br.ay * TS + TS / 2, { def: BOSSES[z.id] });
+    if (br) G.boss = spawnEnemy(G, null, br.ax * TS + TS / 2, br.ay * TS + TS / 2, { def: (bl => bl[Math.floor(Math.random() * bl.length)])(Object.values(BOSSES).filter(b => b.zone === z.id)) });
   }
 }
 
@@ -404,7 +405,7 @@ function addProp(kind, x, y) {
 }
 function addCorpseLoot(e) {
   const loot = rollLoot(e.def.boss ? 'boss' : 'corpse', G.zone.tier);
-  if (e.def.boss) loot.unshift(inst(['ak', 'sniper', 'minigun'][Math.min(2, Math.floor(G.zone.tier / 2))]));
+  if (e.def.boss) loot.unshift(inst(e.def.drop || ['ak', 'sniper', 'minigun'][Math.min(2, Math.floor(G.zone.tier / 2))]));
   if (!loot.length) return;
   const pr = { kind: e.def.boss ? 'boss' : 'corpse', x: e.x, y: e.y, r: 9, h: 0.3, hp: 1e9, mesh: null, used: false, dead: false, solid: false, loot, shown: 0, searchT: 0, container: true, use: e.def.boss ? `${e.def.name}의 시체 뒤지기` : '시체 뒤지기' };
   if (e.def.boss) { const g = new THREE.Group(), s = new THREE.Sprite(propMat('glowY')); s.scale.set(1.6, 1.6, 1); s.position.y = 0.3; g.add(s); g.position.set(e.x * U, 0, e.y * U); G.scene.add(g); pr.mesh = g; pr.glow = s; }
@@ -453,6 +454,7 @@ G.hitProp = (pr, dmg) => {
   if (pr.kind === 'xbarrel') setTimeout(() => explode(pr.x, pr.y, 4.2, 110), 60);
 };
 const dist = o => Math.hypot(o.x - G.p.x, o.y - G.p.y);
+G.explode = (x, y, r, d) => explode(x, y, r, d);
 function explode(x, y, radius, dmg) {
   if (!G.L || !G.inRaid) return;
   const r = radius * M;

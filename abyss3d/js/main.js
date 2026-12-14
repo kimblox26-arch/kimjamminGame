@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { TS, TILE } from '../../abyss/js/world.js';
 import { G, initGame, startRaid, update, bgTick, useSkill, cls, interact, useMed, useBattery, loadSave, writeSave, resetSave, kit, used, capacity, closeLoot, syncArms } from './game.js';
-import { WEAPONS, WEAPON, SLOT_NAME } from './weapons.js';
+import { WEAPONS, WEAPON, SLOT_NAME, AMMO } from './weapons.js';
 import { ITEMS, iconURL } from './items.js';
 import { initSound, setVolume, play, ambience } from './sound.js';
 import { Retro, patchVertexSnap } from './retro.js';
@@ -252,9 +252,9 @@ function updateHud(dt) {
   if (w) {
     setText('wn', hud.wname, w.name);
     if (w.melee) { setText('mag', hud.mag, '∞'); setText('res', hud.res, ''); }
-    else if (w.belt) { setText('mag', hud.mag, String(k.cons.belt)); setText('res', hud.res, ars.spinV < 1 && ars.spinV > 0 ? '회전 중' : '탄띠'); }
+    else if (w.belt) { setText('mag', hud.mag, String(k.cons[w.ammo] || 0)); setText('res', hud.res, w.id === 'minigun' && ars.spinV < 1 && ars.spinV > 0 ? '회전 중' : AMMO[w.ammo].name); }
     else { setText('mag', hud.mag, String(k.mags[w.id] ?? 0)); setText('res', hud.res, (ars.reloading ? '장전 ' : '') + '/ ' + k.cons[w.ammo]); }
-    hud.mag.classList.toggle('low', !w.melee && (w.belt ? k.cons.belt < 60 : (k.mags[w.id] ?? 0) <= Math.ceil(w.mag / 4)));
+    hud.mag.classList.toggle('low', !w.melee && (w.belt ? (k.cons[w.ammo] || 0) < 60 : (k.mags[w.id] ?? 0) <= Math.ceil(w.mag / 4)));
   } else { setText('wn', hud.wname, '맨손'); setText('mag', hud.mag, '-'); setText('res', hud.res, ''); }
   const sl = ['melee', 'secondary', 'primary'].map((s, i) => { const o = k.slots[s]; return `<span class="${o ? 'own' : ''} ${o && o.id === ars.cur ? 'cur' : ''}">${i + 1} ${o ? WEAPON[o.id].name : SLOT_NAME[i + 1]}</span>`; }).join('');
   setHTML('sl', hud.slots, sl);
