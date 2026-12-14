@@ -7,7 +7,7 @@
 <link rel="icon" href="assets/icon-192.png">
 <link rel="stylesheet" href="style.css">
 <script type="importmap">
-{ "imports": { "three": "../vendor/three/three.module.min.js", "three/addons/": "../vendor/three/addons/" } }
+{ "imports": { "three": "../vendor/three/three.module.min.js", "three/addons/": "../vendor/three/addons/", "peerjs": "../vendor/peerjs/peerjs.esm.js" } }
 </script>
 </head>
 <body>
@@ -26,8 +26,9 @@
   <div id="dirs"></div>
   <div id="raidTop" class="plate"><b id="zoneName"></b><span id="timer">15:00</span></div>
   <div id="exitList" class="plate small"></div>
+  <div id="team"></div>
   <div id="prompt"></div>
-  <div id="extractBar" class="plate"><span>탈출 중</span><div class="meter"><i></i></div></div>
+  <div id="extractBar" class="plate"><span id="xLabel">탈출 중</span><div class="meter"><i></i></div></div>
   <div id="toasts"></div>
   <div id="banner"><b></b><span></span></div>
   <div id="bossbar"><span></span><div class="meter red"><i></i></div></div>
@@ -37,6 +38,7 @@
     <div class="mini"><span>기력</span><div class="meter yellow"><i id="stI"></i></div></div>
     <div id="pouch"></div>
   </div>
+  <div id="skillBox" class="plate"><img id="skIcon" alt=""><div><b id="skName"></b><div class="meter"><i id="skI"></i></div><span id="skKey">[Z]</span></div></div>
   <div id="weap" class="plate">
     <div id="slots"></div>
     <div id="wname"></div>
@@ -103,7 +105,7 @@
 <div id="hideout" class="screen hide"><div class="hq">
   <div class="hqTop plate">
     <b class="hqTitle">은신처</b>
-    <div class="tabs"><button class="tab on" data-tab="gear">장비</button><button class="tab" data-tab="trader">상인</button><button class="tab" data-tab="deploy">출격</button></div>
+    <div class="tabs"><button class="tab on" data-tab="gear">장비</button><button class="tab" data-tab="trader">상인</button><button class="tab" data-tab="class">직업</button><button class="tab" data-tab="team">함께하기</button><button class="tab" data-tab="deploy">출격</button></div>
     <span id="money" class="money"></span>
     <button id="hqMenu" class="btn small">메뉴</button>
   </div>
@@ -169,6 +171,7 @@
     <button data-k="reload" class="tb">장전</button>
     <button data-k="swap" class="tb">무기</button>
     <button data-k="use" class="tb use">E</button>
+    <button data-k="skill" class="tb skill">기술</button>
     <button data-k="light" class="tb">손전등</button>
     <button data-k="med" class="tb">치료</button>
     <button data-k="run" class="tb">달리기</button>

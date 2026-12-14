@@ -208,6 +208,48 @@ body.touch #vitals { bottom: auto; top: 48px; transform: scale(0.85); transform-
 body.touch #weap { bottom: auto; top: 48px; transform: scale(0.85); transform-origin: top right; }
 body.touch #exitList { display: none; }
 body.touch #prompt { top: 52%; }
+
+/* ───── 직업 ───── */
+.classes { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.cls { cursor: pointer; display: flex; gap: 10px; align-items: center; padding: 8px; border: 2px solid #000; background: #120f0c; box-shadow: inset 0 0 0 1px var(--edge2); }
+.cls:hover { box-shadow: inset 0 0 0 1px var(--amber); }
+.cls.sel { box-shadow: inset 0 0 0 2px var(--amber); background: #22180e; }
+.cls img, .clsBig img, #skIcon, .mem img { image-rendering: pixelated; border: 2px solid #000; background: #000; }
+.cls img { width: 48px; height: 48px; flex: none; }
+.cls b { display: block; font-size: 14px; } .cls small { color: var(--dim); }
+.cls .now { color: var(--ok); font-size: 11px; }
+.clsBig { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 10px; }
+.clsBig img { width: 96px; height: 96px; flex: none; }
+.clsBig h3 { font-family: 'GalmuriBig', 'Galmuri', sans-serif; font-size: 22px; margin: 0 0 4px; text-shadow: 2px 2px 0 #000; }
+.clsBig p { color: #b8ae98; line-height: 1.5; margin: 0; }
+.perks { list-style: none; padding: 0; margin: 6px 0 10px; } .perks li { padding: 3px 0 3px 16px; position: relative; } .perks li::before { content: '▸'; position: absolute; left: 2px; color: var(--amber); }
+.skillCard { border: 2px solid #000; background: #0e0c0a; box-shadow: inset 0 0 0 1px var(--edge2); padding: 8px 10px; margin-bottom: 10px; }
+.skillCard b { color: var(--amber); } .skillCard small { color: var(--dim); float: right; }
+.bars { display: grid; grid-template-columns: 64px 1fr 36px; gap: 4px 8px; align-items: center; margin: 6px 0 4px; }
+.bars .meter { height: 8px; }
+/* ───── 함께하기 ───── */
+.mp label { display: block; color: var(--dim); margin: 10px 0 4px; }
+.mp input { font: inherit; color: var(--ink); background: #0a0908; border: 2px solid #000; box-shadow: inset 0 0 0 1px var(--edge2); padding: 7px 9px; width: 100%; box-sizing: border-box; }
+.mp input.code { font-size: 22px; letter-spacing: 8px; text-transform: uppercase; text-align: center; width: 150px; }
+.mp .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.mp .status { color: #ff8060; margin: 8px 0; min-height: 1.2em; }
+.roomCode { font-family: 'GalmuriBig', 'Galmuri', sans-serif; font-size: 40px; letter-spacing: 12px; color: var(--amber); text-shadow: 3px 3px 0 #000; text-align: center; margin: 6px 0; }
+.mem { display: flex; gap: 10px; align-items: center; padding: 6px 8px; border-bottom: 1px solid #2a221a; }
+.mem img { width: 32px; height: 32px; }
+.mem b { flex: 1; } .mem .w { color: var(--dim); font-size: 12px; } .mem .w.raid { color: #ff8060; } .mem .host { color: var(--amber); font-size: 11px; }
+.mp details { margin-top: 14px; color: var(--dim); } .mp summary { cursor: pointer; }
+/* ───── HUD: 기술 / 동료 ───── */
+#skillBox { position: absolute; left: 254px; bottom: 10px; display: flex; gap: 8px; align-items: center; padding: 6px 10px 6px 8px; min-width: 150px; }
+#skIcon { width: 32px; height: 32px; }
+#skillBox b { font-size: 12px; display: block; } #skillBox .meter { height: 6px; margin: 3px 0 2px; width: 104px; }
+#skKey { font-size: 11px; color: var(--dim); } #skillBox.ready #skKey { color: var(--ok); } #skillBox.ready { box-shadow: 0 0 10px rgba(240, 176, 64, 0.35); }
+#team { position: absolute; left: 10px; top: 96px; display: flex; flex-direction: column; gap: 4px; }
+#team .tm { display: flex; gap: 6px; align-items: center; padding: 3px 8px 3px 4px; background: rgba(10, 8, 6, 0.75); border: 2px solid #000; font-size: 11px; min-width: 150px; }
+#team .tm img { width: 20px; height: 20px; image-rendering: pixelated; }
+#team .tm .meter { height: 5px; width: 60px; } #team .tm em { font-style: normal; color: #ff6040; } #team .tm.out { opacity: 0.5; }
+.tb.skill { color: #9ad0ff; }
+body.touch #skillBox { left: auto; right: 268px; bottom: 8px; transform: scale(0.85); transform-origin: bottom right; }
+body.touch #team { top: 150px; transform: scale(0.85); transform-origin: top left; }
 @media (max-width: 760px), (max-height: 520px) {
   html, body { font-size: 12px; }
   .hq { height: 100%; }

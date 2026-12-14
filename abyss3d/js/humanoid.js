@@ -31,6 +31,12 @@ export function buildHumanoid(def, shadows = false) {
   for (const sx of [-1, 1]) {
     const e = new THREE.Mesh(box(0.055, 0.03, 0.01), m.eye); e.position.set(0.06 * sx, 0.19, 0.133); neck.add(e);
   }
+  // 왕관 (직업 '왕' 들)
+  if (def.crown) {
+    const cm = m.crown || (m.crown = new THREE.MeshLambertMaterial({ color: def.crown, emissive: def.crown, emissiveIntensity: 0.25 }));
+    const band = new THREE.Mesh(box(0.3, 0.06, 0.3, 0.33), cm); neck.add(band);
+    for (const [px, pz] of [[-0.12, 0.12], [0, 0.13], [0.12, 0.12], [-0.12, -0.12], [0.12, -0.12]]) { const t = new THREE.Mesh(box(0.05, 0.08, 0.05, 0.4), cm); t.position.set(px, 0, pz); neck.add(t); }
+  }
   const arm = sx => {
     const g = new THREE.Group(); g.position.set(0.31 * sx * (def.wide || 1), 0.57, 0); torso.add(g);
     const a = new THREE.Mesh(box(0.13, 0.66 * (def.longArms || 1), 0.13, -0.31 * (def.longArms || 1)), m.sk); g.add(a);

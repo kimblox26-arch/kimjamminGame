@@ -11,7 +11,7 @@ cp -r "$A/res/." "$B/res/"
 
 # 1) 웹 파일: 하나의 JS 로 묶는다
 npx --yes esbuild@0.24 "$ROOT/abyss3d/js/main.js" --bundle --format=esm --minify --target=es2020 \
-  --alias:three="$ROOT/vendor/three/three.module.min.js" --outfile="$B/assets/www/js/game.js" --log-level=warning
+  --alias:three="$ROOT/vendor/three/three.module.min.js" --alias:peerjs="$ROOT/vendor/peerjs/peerjs.esm.js" --outfile="$B/assets/www/js/game.js" --log-level=warning
 cp -r "$ROOT/abyss3d/style.css" "$ROOT/abyss3d/fonts" "$ROOT/abyss3d/assets" "$B/assets/www/"
 sed -e '/<script type="importmap">/,/<\/script>/d' -e 's#<script type="module" src="js/main.js"></script>#<script type="module" src="js/game.js"></script>#' \
   "$ROOT/abyss3d/index.html" > "$B/assets/www/index.html"

@@ -1,12 +1,14 @@
 // 시작점: 렌더러(옛날 화면), 입력(마우스·키보드·터치), HUD, 화면 전환, 지도, 주 루프
 import * as THREE from 'three';
 import { TS, TILE } from '../../abyss/js/world.js';
-import { G, initGame, startRaid, update, interact, useMed, useBattery, loadSave, writeSave, resetSave, kit, used, capacity, closeLoot, syncArms } from './game.js';
+import { G, initGame, startRaid, update, bgTick, useSkill, cls, interact, useMed, useBattery, loadSave, writeSave, resetSave, kit, used, capacity, closeLoot, syncArms } from './game.js';
 import { WEAPONS, WEAPON, SLOT_NAME } from './weapons.js';
 import { ITEMS, iconURL } from './items.js';
 import { initSound, setVolume, play, ambience } from './sound.js';
 import { Retro, patchVertexSnap } from './retro.js';
-import { setHooks, openHideout, renderHideout, openLoot, renderLoot, showResult } from './ui.js';
+import { setHooks, openHideout, renderHideout, openLoot, renderLoot, showResult, netChanged } from './ui.js';
+import { net, netUpdate, teamStart, beginRaid, setWhere, inRoom, hostRoom, joinRoom, leaveRoom } from './net.js';
+import { CLASS, portrait } from './classes.js';
 
 const $ = s => document.querySelector(s);
 loadSave();
@@ -68,6 +70,7 @@ function setState(s) {
   if (s === 'play') lock();
   else if (document.pointerLockElement) document.exitPointerLock();
   if (s !== 'play' && showMap) { showMap = false; $('#map').classList.add('hide'); }
+  if (s === 'hideout' || s === 'result') setWhere(s);
 }
 window.__back = () => {
   if (state === 'play') setState('pause');
@@ -97,12 +100,25 @@ document.addEventListener('pointerlockchange', () => { if (!document.pointerLock
 const TIPS = ['총소리는 멀리까지 들린다. 검은 들리지 않는다.', '가방이 가득 차면 느려진다. 무엇을 버릴지 골라라.', '금고 열쇠는 상자나 시체에서 나온다.', '그림자는 바라보는 동안 움직이지 않는다.', '죽으면 들고 간 것을 모두 잃는다. 비싼 장비는 신중하게.', '발전기를 돌리면 엘리베이터가 열린다. 그리고 놈들이 몰려온다.'];
 setHooks({
   deploy(zi) {
-    $('#loadTip').textContent = TIPS[Math.floor(Math.random() * TIPS.length)];
-    setState('loading');
-    setTimeout(() => { startRaid(zi); setState('play'); }, 60);
+    if (net.client) return;
+    launch(zi, net.host && net.members.length > 1 ? teamStart(zi) : null);
   },
   closeLoot: () => closeLootWin(),
 });
+// 출격: 혼자 또는 함께 (o = 방장이 정한 씨앗·인원)
+function launch(zi, o) {
+  $('#loadTip').textContent = TIPS[Math.floor(Math.random() * TIPS.length)];
+  setState('loading');
+  setTimeout(() => {
+    startRaid(zi, o ? { seed: o.seed, team: o.team, idx: o.idx, client: !!o.client } : {});
+    if (inRoom()) beginRaid(o || { rid: Math.random().toString(36).slice(2, 8) });
+    setState('play');
+  }, 60);
+}
+net.onStart = m => {
+  if (state === 'hideout' || state === 'title' || state === 'options' || state === 'help') { play('join'); launch(m.zi, { ...m, client: true }); }
+};
+net.onChange = () => netChanged();
 function openLootWin(pr) { openLoot(pr); setState(pr ? 'loot' : 'inv'); }
 function closeLootWin() { closeLoot(); setState('play'); }
 
@@ -132,6 +148,7 @@ addEventListener('keydown', e => {
     case 'KeyQ': useMed('bandage'); break;
     case 'KeyH': useMed('medkit'); break;
     case 'KeyB': useBattery(); break;
+    case 'KeyZ': useSkill(); break;
     case 'Tab': case 'KeyI': openLootWin(null); break;
     case 'KeyM': showMap = !showMap; $('#map').classList.toggle('hide', !showMap); mapT = 0; break;
   }
@@ -184,6 +201,7 @@ if (touch) {
       else if (k === 'med') { useMed(kit().cons.bandage > 0 ? 'bandage' : 'medkit'); }
       else if (k === 'run') { touchRun = !touchRun; b.classList.toggle('on', touchRun); }
       else if (k === 'inv') openLootWin(null);
+      else if (k === 'skill') useSkill();
       else if (k === 'map') { showMap = !showMap; $('#map').classList.toggle('hide', !showMap); mapT = 0; }
       else if (k === 'pause') setState('pause');
     }, { passive: false });
@@ -193,6 +211,7 @@ if (touch) {
 
 // ───────── HUD ─────────
 const hud = {
+  skBox: $('#skillBox'), skIcon: $('#skIcon'), skName: $('#skName'), skI: $('#skI'), skKey: $('#skKey'), team: $('#team'), xLabel: $('#xLabel'),
   arI: $('#arI'), stI: $('#stI'), hpN: $('#hpN'), cond: $('#cond'), ecg: $('#ecg').getContext('2d'),
   mag: $('#mag'), res: $('#res'), wname: $('#wname'), slots: $('#slots'), pouch: $('#pouch'), bagUse: $('#bagUse'),
   timer: $('#timer'), zone: $('#zoneName'), exits: $('#exitList'), prompt: $('#prompt'), xbar: $('#extractBar'), xbarI: $('#extractBar i'),
@@ -202,7 +221,7 @@ const cache = {};
 const setText = (k, el, v) => { if (cache[k] !== v) { cache[k] = v; el.textContent = v; } };
 const setHTML = (k, el, v) => { if (cache[k] !== v) { cache[k] = v; el.innerHTML = v; } };
 const setStyle = (k, el, prop, v) => { if (cache[k] !== v) { cache[k] = v; el.style[prop] = v; } };
-let ecgPh = 0;
+let ecgPh = 0, teamT = 0;
 function drawEcg(dt, hp) {
   const x = hud.ecg, W = 96, H = 28, col = hp > 60 ? '#4ad860' : hp > 30 ? '#f0c040' : '#ff3a20';
   ecgPh += dt * (hp > 60 ? 1.1 : hp > 30 ? 1.6 : 2.4);
@@ -249,8 +268,20 @@ function updateHud(dt) {
   setText('zn', hud.zone, G.zone.name);
   const genOn = G.props.some(q => q.kind === 'generator' && !q.used);
   setHTML('ex', hud.exits, G.exits.map(e => `<div class="${e.open ? 'on' : 'off'}">${e.open ? '▲' : '✕'} ${e.name}${!e.open && R.gen > 0 ? ` (${Math.ceil(R.gen)}초)` : ''}</div>`).join('') + (genOn ? '<div class="gen">⚡ 발전기를 찾아라</div>' : ''));
-  setStyle('xb', hud.xbar, 'display', R.extractT > 0 ? 'block' : 'none');
-  if (R.extractT > 0) setStyle('xbw', hud.xbarI, 'width', Math.min(100, R.extractT / 6 * 100).toFixed(0) + '%');
+  const rv = G.reviving, bar = rv ? rv.t / 3 : R.extractT / 6;
+  setStyle('xb', hud.xbar, 'display', bar > 0 ? 'block' : 'none');
+  if (bar > 0) { setStyle('xbw', hud.xbarI, 'width', Math.min(100, bar * 100).toFixed(0) + '%'); setText('xl', hud.xLabel, rv ? '동료 살리는 중' : '탈출 중'); }
+  // 직업 기술
+  const C = cls(), cd = p.skillCd || 0;
+  if (cache.skc !== C.id) { cache.skc = C.id; hud.skIcon.src = portrait(C.id); hud.skName.textContent = C.skill.name; hud.skName.style.color = C.col; }
+  setStyle('ski', hud.skI, 'width', ((1 - cd / C.skill.cd) * 100).toFixed(0) + '%');
+  setText('skk', hud.skKey, cd > 0 ? `${Math.ceil(cd)}초` : touch ? '준비됨' : '[Z] 준비됨');
+  hud.skBox.classList.toggle('ready', cd <= 0);
+  // 동료
+  if ((teamT -= dt) <= 0) {
+    teamT = 0.25;
+    setHTML('tm', hud.team, G.mates.map(a => { const c = CLASS[a.cls] || CLASS.survivor, st = a.dead ? '<em>사망</em>' : a.out ? '<em style="color:#4ad860">탈출</em>' : a.down ? '<em>쓰러짐!</em>' : ''; return `<div class="tm ${a.dead || a.out ? 'out' : ''}"><img src="${portrait(c.id)}"><span style="color:${c.col}">${a.name}</span>${st || `<div class="meter red"><i style="width:${Math.max(0, a.hp / (a.maxHp || 100) * 100).toFixed(0)}%"></i></div>`}</div>`; }).join(''));
+  }
   const b = G.boss, showBoss = !!(b && G.bossAwake);
   setStyle('bd', hud.boss, 'display', showBoss ? 'block' : 'none');
   if (showBoss) { setText('bn', hud.bossN, b.def.name); setStyle('bw', hud.bossI, 'width', Math.max(0, b.hp / b.maxHp * 100).toFixed(1) + '%'); }
@@ -332,9 +363,13 @@ function frame(now) {
   requestAnimationFrame(frame);
   let dt = Math.min(0.05, (now - last) / 1000); last = now;
   // 근접 타격 순간 잠깐 느려지는 연출
-  if (G.hitStop > 0) { G.hitStop -= dt; dt *= 0.12; }
+  if (G.hitStop > 0) { G.hitStop -= dt; if (!G.mates.length) dt *= 0.12; }
   const live = G.inRaid || (G.p?.dead && G.L);
-  if ((state === 'play' || state === 'loot' || state === 'inv') && G.L && G.p && (G.inRaid || G.p.dead)) update(dt);
+  // 함께하기 중에는 멈춤 화면에서도 세계가 돌아간다
+  const runRaid = state === 'play' || state === 'loot' || state === 'inv' || (G.mates.length && RAID.has(state));
+  if (runRaid && G.L && G.p && (G.inRaid || G.p.dead)) update(dt);
+  bgTick(dt);
+  netUpdate(dt);
   if (RAID.has(state) && G.L) {
     updateHud(dt);
     if ((bannerT -= dt) <= 0) $('#banner').classList.remove('on');
@@ -347,4 +382,4 @@ function frame(now) {
 requestAnimationFrame(frame);
 // 테스트용
 window.__G = G;
-window.__T = { update, startRaid, interact, setState: s => setState(s), getState: () => state, openHideout, renderHideout, syncArms };
+window.__T = { net, hostRoom, joinRoom, leaveRoom, useSkill, launch, update, startRaid, interact, setState: s => setState(s), getState: () => state, openHideout, renderHideout, syncArms };

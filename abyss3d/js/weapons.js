@@ -312,7 +312,7 @@ export class Arsenal {
     this.animate(dt, input);
   }
   startSwing() {
-    this.swing = 1; this.swingHit = false; this.swingDir *= -1; this.cd = this.w.rate;
+    this.swing = 1; this.swingHit = false; G.shots = (G.shots || 0) + 1; this.swingDir *= -1; this.cd = this.w.rate;
     play('swing');
   }
   updateSwing(dt) {
@@ -356,7 +356,7 @@ export class Arsenal {
       let da = Math.atan2(dy, dx) - p.a; da = Math.atan2(Math.sin(da), Math.cos(da));
       if (Math.abs(da) > 0.75 || !lineClear(G.L, p.x, p.y, e.x, e.y)) continue;
       const head = p.pitch > 0.12 && !e.def.low;
-      const r = hitEnemy(G, e, w.dmg * (G.p.sprinting ? 1.3 : 1), { head, dir: [dx, dy], knock: [dx / (d + 1), dy / (d + 1)], k: 8, y: head ? e.ht - 0.2 : e.ht * 0.6 });
+      const r = hitEnemy(G, e, w.dmg * (G.p.sprinting ? 1.3 : 1) * (G.cls?.melee || 1) * (head ? G.cls?.head || 1 : 1), { head, dir: [dx, dy], knock: [dx / (d + 1), dy / (d + 1)], k: 8, y: head ? e.ht - 0.2 : e.ht * 0.6 });
       G.onHit(r);
       play('slash', { gap: 20 });
       puff(e.x * U, e.ht * 0.65, e.y * U, 0.3, 0.4, 0x6a0606, 0.05, 0.85);
@@ -397,7 +397,8 @@ export class Arsenal {
         const px = o.x + d.x * h.t, pz = o.z + d.z * h.t;
         if (h.c.kind === 'enemy') {
           const falloff = w.pellets ? Math.max(0.35, 1 - h.t / 22) : 1;
-          const r = hitEnemy(G, h.c.ref, dmg * falloff, { head: h.y > h.c.head, x: px, y: h.y, z: pz, dir: [d.x, d.z], knock: [d.x, d.z], k: w.pellets ? 2 : 1 });
+          const hd = h.y > h.c.head;
+          const r = hitEnemy(G, h.c.ref, dmg * falloff * (hd ? G.cls?.head || 1 : 1), { head: hd, x: px, y: h.y, z: pz, dir: [d.x, d.z], knock: [d.x, d.z], k: w.pellets ? 2 : 1 });
           G.onHit(r); hitAny = true;
           puff(px, h.y, pz, 0.22, 0.35, 0x5a0606, 0.05, 0.8);
           dmg *= 0.75;
@@ -422,6 +423,7 @@ export class Arsenal {
     if (w.id === 'pistol' || w.id === 'ak') this.eject();
     else if (w.id === 'minigun') this.eject(false, true);
     G.fovKick = Math.min(6, (G.fovKick || 0) + w.kick * (w.pellets ? 14 : 9));
+    G.shots = (G.shots || 0) + 1;
     G.shotFlash = w.id === 'pistol' ? 0.08 : w.pellets || w.id === 'sniper' ? 0.18 : 0.1;
     this.cd = w.rate;
     this.kick = Math.min(1.2, this.kick + w.kick * 4);

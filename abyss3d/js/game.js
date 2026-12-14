@@ -5,7 +5,8 @@ import { floorInfo, LORE, STORY } from '../../abyss/js/content.js';
 import { buildLevel, U } from './level.js';
 import { play, ambience } from './sound.js';
 import { initFx, resetFx, updateFx, particles, addDecal, burst, setShellSound } from './fx.js';
-import { initEnemies, clearEnemies, spawnEnemy, updateEnemies, hitEnemy, noise, pickType, TYPES, BOSSES } from './enemies.js';
+import { initEnemies, clearEnemies, spawnEnemy, updateEnemies, hitEnemy, noise, pickType, TYPES, BOSSES, setAlly, flowMulti, players } from './enemies.js';
+import { CLASS } from './classes.js';
 import { Arsenal, WEAPON, worldModel } from './weapons.js';
 import { buildHumanoid, pose } from './humanoid.js';
 import { ITEMS, CONS, ZONES, CONTAINERS, TRADER, inst, rollLoot, valueOf, sellPrice, iconURL } from './items.js';
@@ -18,6 +19,10 @@ const SAVE_KEY = 'abyss3d.extract.v1';
 const SLOTS = ['melee', 'secondary', 'primary', 'armor', 'bag'];
 export const SLOT_LABEL = { melee: '근접', secondary: '보조', primary: '주무기', armor: '방탄', bag: '가방' };
 export const STASH_CAP = 120;
+export const cls = () => CLASS[G.save?.cls] || CLASS.survivor;
+export function setClass(id) { if (!CLASS[id] || G.inRaid) return; G.save.cls = id; G.cls = cls(); writeSave(); }
+// 같은 씨앗이면 모두에게 같은 지도가 나온다 (함께하기)
+function seeded(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
 export const G = {
   opt: { sens: 1, lines: 240, volume: 0.8, shadows: false, fov: 72, wobble: true, dither: true },
@@ -32,7 +37,7 @@ function newSave() {
   const kit = emptyKit();
   kit.slots.melee = inst('sword'); kit.slots.secondary = inst('pistol', { mag: 12 });
   Object.assign(kit.cons, { '9mm': 48, bandage: 2, battery: 1 });
-  return { money: 15000, kit, stash: [inst('bag1'), inst('can'), inst('tape')], stashCons: Object.fromEntries(CONS.map(c => [c, 0])), stats: { raids: 0, extracts: 0, deaths: 0, kills: 0, earned: 0, bestRaid: 0 }, unlocked: 1, story: 0, zoneWins: {} };
+  return { cls: 'survivor', name: '', money: 15000, kit, stash: [inst('bag1'), inst('can'), inst('tape')], stashCons: Object.fromEntries(CONS.map(c => [c, 0])), stats: { raids: 0, extracts: 0, deaths: 0, kills: 0, earned: 0, bestRaid: 0 }, unlocked: 1, story: 0, zoneWins: {} };
 }
 export function loadSave() {
   let s = null;
@@ -40,17 +45,19 @@ export function loadSave() {
   G.save = s && s.kit ? s : newSave();
   for (const c of CONS) { G.save.kit.cons[c] ??= 0; G.save.stashCons[c] ??= 0; }
   if (G.save.opt) Object.assign(G.opt, G.save.opt);
+  G.save.cls ??= 'survivor'; G.save.name ??= '';
+  G.cls = cls();
 }
 export function writeSave() {
   writeBackMags();
   G.save.opt = G.opt;
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(G.save)); } catch { /* 저장 불가 */ }
 }
-export function resetSave() { G.save = newSave(); syncArms(); writeSave(); }
+export function resetSave() { G.save = newSave(); G.cls = cls(); syncArms(); writeSave(); }
 
 // ───────── 가방·장비 계산 ─────────
 export const kit = () => G.save.kit;
-export const capacity = (k = kit()) => 4 + (k.slots.bag ? ITEMS[k.slots.bag.id].cap : 0);
+export const capacity = (k = kit()) => 4 + (k.slots.bag ? ITEMS[k.slots.bag.id].cap : 0) + (cls().bag || 0);
 export const used = (k = kit()) => k.bag.reduce((a, o) => a + ITEMS[o.id].size, 0);
 export const stashUsed = () => G.save.stash.reduce((a, o) => a + ITEMS[o.id].size, 0);
 export function slotFor(o) {
@@ -224,10 +231,33 @@ function clearRaid() {
   for (const pk of G.pickups) G.scene.remove(pk.mesh);
   if (G.ghost) { G.scene.remove(G.ghost.h.root); G.ghost = null; }
   G.props = []; G.pickups = []; G.exits = []; G.boss = null; G.bossAwake = false; G.looting = null;
+  for (const m of G.marks || []) G.scene.remove(m.s);
+  G.marks = []; G.nidSeq = 0; G.remoteEnemies = false; G.reviving = null;
   resetFx();
 }
-export function startRaid(zi) {
+export function startRaid(zi, o = {}) {
   clearRaid();
+  G.teamN = o.team || 1;
+  G.cls = cls();
+  const R0 = Math.random;
+  Math.random = seeded(o.seed ?? Math.floor(R0() * 2 ** 31));
+  try { buildRaid(zi); } finally { Math.random = R0; }
+  const z = G.zone, L = G.L, p = G.p;
+  // 손님: 몬스터는 방장이 보내 준다
+  if (o.client) { clearEnemies(G); G.boss = null; G.remoteEnemies = true; }
+  else if (G.teamN > 1) {
+    // 여럿이면 몬스터가 늘어난다
+    const combat = L.rooms.filter(r => r.type === 'combat' || r.type === 'normal');
+    const extra = Math.round(G.enemies.length * 0.35 * (G.teamN - 1));
+    for (let i = 0; i < extra && combat.length; i++) { const s = randomFloorIn(L, combat[Math.floor(Math.random() * combat.length)]); if (s && Math.hypot(s.x - p.x, s.y - p.y) > 14 * M) spawnEnemy(G, pickType(z.floor), s.x, s.y); }
+  }
+  // 함께 들어가면 출발 위치를 조금씩 비킨다
+  if (o.idx) { const s = nearFloor(L, p.x + Math.cos(o.idx * 2.1) * 1.2 * M, p.y + Math.sin(o.idx * 2.1) * 1.2 * M, 1.5 * M); if (s) { p.x = s.x; p.y = s.y; } }
+  flowMulti(L, [p], 40);
+  ambience(BIOME_MUSIC[z.id], true);
+  G.ui.banner?.(z.name, `${G.cls.name} · 탈출구 ${G.exits.length}곳 · 제한 시간 ${Math.round(z.time / 60)}분${G.teamN > 1 ? ` · ${G.teamN}명` : ''}${G.boss || o.client ? ' · 거대한 무언가가 있을지도 모른다' : ''}`, 4);
+}
+function buildRaid(zi) {
   const z = ZONES[zi];
   G.zone = z; G.zi = zi; G.floor = z.floor;
   G.info = { ...floorInfo(z.floor), boss: false, biome: z.id };
@@ -240,7 +270,8 @@ export function startRaid(zi) {
   G.scene.fog.color.setHex(pal.fog);
   G.scene.fog.density = 0.068 + z.tier * 0.004;
   G.amb.color.setHex(pal.amb);
-  G.p = { x: L.start.ax * TS + TS / 2, y: L.start.ay * TS + TS / 2, r: 6, a: 0, pitch: 0, vx: 0, vy: 0, hp: 100, maxHp: 100, stamina: 1, sprinting: false, dead: false, bob: 0, stepT: 0, rec: 0, healT: 0, healR: 0, burnT: 0, spikeT: 0, knx: 0, kny: 0 };
+  const C = G.cls;
+  G.p = { x: L.start.ax * TS + TS / 2, y: L.start.ay * TS + TS / 2, r: 6, a: 0, pitch: 0, vx: 0, vy: 0, hp: C.hp, maxHp: C.hp, stealth: !!C.stealth, invis: 0, buffT: 0, skillCd: 0, down: false, downT: 0, light: true, stamina: 1, sprinting: false, dead: false, bob: 0, stepT: 0, rec: 0, healT: 0, healR: 0, burnT: 0, spikeT: 0, knx: 0, kny: 0 };
   const p = G.p;
   let best = 0, ba = 0;
   for (let a = 0; a < 6.28; a += 0.4) { let d = 0; while (d < 12 && !SOLID_P[L.at(p.x + Math.cos(a) * d * TS, p.y + Math.sin(a) * d * TS)]) d++; if (d > best) { best = d; ba = a; } }
@@ -299,9 +330,6 @@ export function startRaid(zi) {
     const br = combat.filter(r => far(r, st) > 14).sort(() => Math.random() - 0.5)[0];
     if (br) G.boss = spawnEnemy(G, null, br.ax * TS + TS / 2, br.ay * TS + TS / 2, { def: BOSSES[z.id] });
   }
-  computeFlow(L, Math.floor(p.x / TS), Math.floor(p.y / TS), 40);
-  ambience(BIOME_MUSIC[z.id], true);
-  G.ui.banner?.(z.name, `탈출구 ${G.exits.length}곳 · 제한 시간 ${Math.round(z.time / 60)}분${G.boss ? ' · 거대한 무언가가 있다' : ''}`, 4);
 }
 
 // ───────── 소품 (상자, 드럼통, 발전기 등) ─────────
@@ -448,6 +476,7 @@ function explode(x, y, radius, dmg) {
 // ───────── 상호작용 ─────────
 function interactable() {
   const p = G.p;
+  for (const m of G.mates || []) if (m.down && !m.dead && !m.out && Math.hypot(m.x - p.x, m.y - p.y) < 1.8 * M) return { mate: m, use: `${m.name} 살리기 (가만히 있기)` };
   for (const ex of G.exits) if (Math.hypot(ex.tx * TS + TS / 2 - p.x, ex.ty * TS + TS / 2 - p.y) < 1.6 * M) return { exit: ex, use: ex.open ? `${ex.name}: 그대로 서 있으면 탈출` : `${ex.name}: 전원이 없다 — 발전기를 찾아라` };
   let best = null, bd = 2.2 * M;
   for (const pk of G.pickups) { const d = dist(pk); if (d < 1.4 * M && d < bd) { best = { pick: pk, use: `줍기: ${ITEMS[pk.item.id].name}${pk.item.n > 1 ? ' ×' + pk.item.n : ''}` }; bd = d; } }
@@ -464,7 +493,8 @@ function interactable() {
 }
 export function interact() {
   const it = interactable();
-  if (!it || G.p.dead) return;
+  if (!it || G.p.dead || G.p.down) return;
+  if (it.mate) { G.reviving = { id: it.mate.id, t: 0 }; play('heal'); return; }
   if (it.exit) { if (!it.exit.open) play('deny'); return; }
   if (it.pick) {
     const pk = it.pick;
@@ -472,17 +502,24 @@ export function interact() {
     return;
   }
   const pr = it;
-  if (pr.kind === 'generator') {
-    pr.used = true; G.raid.gen = 20; play('gen', { vol: 1.2 }); noise(G, pr.x, pr.y, 40);
-    G.ui.banner?.('발전기 가동', '엘리베이터에 전원이 들어오기까지 20초. 소리가 놈들을 부른다.', 3);
-    return;
-  }
+  if (pr.kind === 'generator') { activateGen(); return; }
   if (pr.locked) {
     const k = kit(), key = k.bag.find(o => o.id === 'key');
-    if (!key) { G.toast('금고 열쇠가 필요하다'); play('lock'); return; }
-    k.bag.splice(k.bag.indexOf(key), 1); pr.locked = false; pr.use = '금고 뒤지기'; play('lock'); G.toast('열쇠로 금고를 열었다');
+    if (!key && !G.cls.lockpick) { G.toast('금고 열쇠가 필요하다'); play('lock'); return; }
+    if (key) { k.bag.splice(k.bag.indexOf(key), 1); G.toast('열쇠로 금고를 열었다'); }
+    else { pr.searchT = -3.5; G.toast('자물쇠를 따는 중…'); }
+    pr.locked = false; pr.use = '금고 뒤지기'; play('lock');
   }
   if (pr.container) openContainer(pr);
+}
+// 발전기: 함께하기에서는 방장이 켜고 모두에게 알린다
+export function activateGen(fromNet) {
+  const pr = G.props.find(q => q.kind === 'generator');
+  if (!pr || pr.used) return;
+  if (G.remoteEnemies && !fromNet) { G.net?.send({ t: 'gen' }); }
+  pr.used = true; G.raid.gen = 20; play('gen', { vol: 1.2, dist: dist(pr) * U });
+  if (!G.remoteEnemies) { noise(G, pr.x, pr.y, 40); if (!fromNet || G.net?.host) G.net?.broadcast?.({ t: 'gen' }); }
+  G.ui.banner?.('발전기 가동', '엘리베이터에 전원이 들어오기까지 20초. 소리가 놈들을 부른다.', 3);
 }
 function openContainer(pr) {
   if (!pr.loot) {
@@ -539,7 +576,8 @@ function extract(ex) {
   s.extracts++; s.earned += v; s.bestRaid = Math.max(s.bestRaid, v); s.kills += G.raid.kills;
   G.save.zoneWins[G.zone.id] = (G.save.zoneWins[G.zone.id] || 0) + 1;
   G.save.unlocked = Math.max(G.save.unlocked, Math.min(ZONES.length, G.zi + 2));
-  G.inRaid = false; G.looting = null;
+  G.inRaid = false; G.looting = null; G.p.out = true;
+  G.net?.left('extract');
   writeSave();
   play('extract');
   ambience(0, false);
@@ -548,7 +586,8 @@ function extract(ex) {
 function die(kind) {
   const p = G.p;
   if (p.dead) return;
-  p.dead = true; p.hp = 0;
+  p.dead = true; p.hp = 0; p.down = false;
+  G.net?.left('dead');
   play('death');
   G.arsenal.reset();
   const k = kit();
@@ -566,7 +605,7 @@ function die(kind) {
 
 // ───────── 공포 연출 ─────────
 function maybeScare() {
-  if (Math.random() > 0.18) return;
+  if (Math.random() > 0.18 || G.remoteEnemies) return;
   const p = G.p, a = p.a + Math.PI;
   const s = nearFloor(G.L, p.x + Math.cos(a) * 4 * M, p.y + Math.sin(a) * 4 * M, 2 * M);
   if (!s) return;
@@ -606,8 +645,9 @@ function scareEvent(dt) {
 // ───────── 콜백 ─────────
 G.hurt = (dmg, sx, sy, kind) => {
   const p = G.p;
-  if (p.dead || !G.inRaid) return;
+  if (p.dead || !G.inRaid || p.down) return;
   let d = dmg;
+  if (G.cls.meleeTaken && (kind === 'melee' || kind === 'charge' || kind === 'slam')) d *= G.cls.meleeTaken;
   const ar = kit().slots.armor;
   if (ar && ar.dur > 0) { const ab = Math.min(ar.dur, d * ITEMS[ar.id].absorb); ar.dur -= ab; d -= ab; if (ar.dur <= 0) G.toast('방탄조끼가 부서졌다'); }
   p.hp -= d;
@@ -615,13 +655,20 @@ G.hurt = (dmg, sx, sy, kind) => {
   G.ui.hurt?.(Math.atan2(sy - p.y, sx - p.x) - p.a, Math.min(1, d / 30), kind);
   G.shake(Math.min(0.5, d / 40));
   if (G.looting && d > 3) G.ui.closeLoot?.();
-  if (p.hp <= 0) die(kind);
+  if (p.hp <= 0) {
+    // 함께하기: 살아 있는 동료가 있으면 쓰러진다
+    if (kind !== 'quit' && kind !== 'time' && G.net?.matesAlive()) { p.down = true; p.hp = 0; p.downT = 40; p.downKind = kind; G.looting = null; play('death'); G.ui.banner?.('쓰러졌다', '동료가 살려줄 때까지 버텨라 (40초)', 3); G.net.sendState(true); }
+    else die(kind);
+  }
 };
+// 동료가 살려 줬다
+G.revived = () => { const p = G.p; if (!p.down) return; p.down = false; p.hp = 35; play('revive'); G.ui.banner?.('다시 일어섰다', '', 2); syncArms(); };
+G.healBy = n => { const p = G.p; if (!G.inRaid || p.dead || p.down) return; p.hp = Math.min(p.maxHp, p.hp + n); particles(p.x * U, 1, p.y * U, 16, 0x60ff90, 2, 2, 0.6); play('heal'); };
 G.knock = (kx, ky) => { G.p.knx += kx; G.p.kny += ky; };
 G.shake = v => { G.shakeV = Math.max(G.shakeV || 0, v); };
 G.toast = t => G.ui.toast?.(t);
 G.banner = (t, s) => G.ui.banner?.(t, '', s);
-G.recoil = (up, side) => { G.p.pitch += up; G.p.a += side; G.p.rec += up; };
+G.recoil = (up, side) => { const k = G.cls?.recoil || 1; up *= k; side *= k; G.p.pitch += up; G.p.a += side; G.p.rec += up; };
 G.muzzle = t => { G.muzzleT = t; };
 G.eye = () => G.cam.getWorldPosition(new THREE.Vector3());
 G.lookDir = () => G.cam.getWorldDirection(new THREE.Vector3());
@@ -632,8 +679,12 @@ G.onHit = (r, quiet) => {
   if (!quiet) play(r.head ? 'head' : 'flesh', { gap: 40, vol: r.head ? 1 : 0.7 });
 };
 G.onKill = e => {
-  if (!G.inRaid) return;
-  G.raid.kills++;
+  if (!G.inRaid || e.def.summon || e.ally) return;
+  if (e.killer === (G.myId ?? 'me')) {
+    G.raid.kills++;
+    const heal = (G.cls.killHeal || 0) + (G.cls.meleeKillHeal && G.arsenal.w?.melee ? G.cls.meleeKillHeal : 0);
+    if (heal && !G.p.dead && !G.p.down) G.p.hp = Math.min(G.p.maxHp, G.p.hp + heal);
+  }
   addCorpseLoot(e);
   if (e.def.boss) { G.ui.banner?.(`${e.def.name} 처치`, '시체에서 귀한 것이 빛난다', 4); ambience(BIOME_MUSIC[G.zone.id], true); }
 };
@@ -641,7 +692,8 @@ export function useMed(id) {
   const p = G.p, k = kit();
   if (!G.inRaid || p.dead || k.cons[id] <= 0 || p.healT > 0) return;
   if (p.hp >= p.maxHp) { G.toast('체력이 가득하다'); return; }
-  k.cons[id]--; p.healT = id === 'medkit' ? 2 : 1.2; p.healR = (id === 'medkit' ? 60 : 25) / p.healT; play('heal');
+  if (p.down) return;
+  k.cons[id]--; p.healT = id === 'medkit' ? 2 : 1.2; p.healR = (id === 'medkit' ? 60 : 25) * (G.cls[id] || 1) / p.healT; play('heal');
 }
 export function useBattery() {
   const k = kit();
@@ -652,12 +704,22 @@ export function useBattery() {
 // ───────── 매 프레임 ─────────
 export function update(dt) {
   const p = G.p, L = G.L, inp = G.input, R = G.raid;
+  G._ticked = true;
   if (!p.dead) { R.t += dt; R.left -= dt; }
-  if (!p.dead) updatePlayer(dt);
+  if (!p.dead && !p.down) updatePlayer(dt);
+  else if (p.down) updateDown(dt);
   else { G.deathT += dt; p.pitch += (-0.2 - p.pitch) * dt; }
-  G.arsenal.update(dt, p.dead || G.looting ? { ...inp, fire: false, aim: false, firePressed: false } : inp);
+  G.arsenal.update(dt, p.dead || p.down || G.looting ? { ...inp, fire: false, aim: false, firePressed: false } : inp);
   inp.firePressed = false;
-  if ((G.flowT -= dt) <= 0) { G.flowT = 0.25; computeFlow(L, Math.floor(p.x / TS), Math.floor(p.y / TS), 40); }
+  p.light = G.flashOn;
+  p.skillCd = Math.max(0, p.skillCd - dt); p.invis = Math.max(0, p.invis - dt); p.buffT = Math.max(0, p.buffT - dt);
+  if ((G.flowT -= dt) <= 0) { G.flowT = 0.25; flowMulti(L, players(G), 40); }
+  updateMarks(dt);
+  if (G.reviving) {
+    const m = G.mates?.find(q => q.id === G.reviving.id);
+    if (!m || !m.down || p.down || p.dead || Math.hypot(m.x - p.x, m.y - p.y) > 2.2 * M) G.reviving = null;
+    else if ((G.reviving.t += dt * (G.cls.revive || 1)) >= 3) { G.net?.revive(m.id); G.reviving = null; play('revive'); G.toast(`${m.name}을(를) 살렸다`); }
+  }
   if ((G.fovT -= dt) <= 0) { G.fovT = 0.2; computeFov(L, Math.floor(p.x / TS), Math.floor(p.y / TS), 9); }
   updateEnemies(G, dt);
   if (G.boss && !G.bossAwake && (G.boss.state !== 'idle' || dist(G.boss) < 12 * M)) {
@@ -670,7 +732,7 @@ export function update(dt) {
   const lt = G.looting;
   if (lt) {
     if (dist(lt) > 2.6 * M || p.dead) G.ui.closeLoot?.();
-    else if (lt.shown < lt.loot.length && (lt.searchT += dt) >= 0.55) { lt.searchT = 0; lt.shown++; play('tick'); G.ui.refreshLoot?.(); }
+    else if (lt.shown < lt.loot.length && (lt.searchT += dt) >= 0.55 / (G.cls.search || 1)) { lt.searchT = 0; lt.shown++; play('tick'); G.ui.refreshLoot?.(); }
   }
   // 흩어진 물건: 소모품은 밟으면 줍는다
   for (const pk of G.pickups) {
@@ -693,7 +755,7 @@ export function update(dt) {
     if (R.gen <= 0) { for (const ex of G.exits) if (ex.power && !ex.open) { ex.open = true; ex.h.set(true); } G.ui.banner?.('전원 공급 완료', '화물 엘리베이터가 움직인다', 3); play('door'); }
   }
   // 탈출
-  if (!p.dead) {
+  if (!p.dead && !p.down) {
     const ex = G.exits.find(e => e.open && Math.hypot(e.tx * TS + TS / 2 - p.x, e.ty * TS + TS / 2 - p.y) < 1.5 * M);
     if (ex) { if (R.extractT === 0) play('alarm', { vol: 0.5 }); R.extractT += dt; if (R.extractT >= 6) { R.extractT = 0; extract(ex); return; } }
     else R.extractT = 0;
@@ -704,8 +766,128 @@ export function update(dt) {
   updateFx(dt);
   G.lv.update(dt, G.cam.position);
   updateCamera(dt);
-  const it = !p.dead && !G.looting && interactable();
-  G.ui.prompt?.(it ? `[E] ${it.use}` : '');
+  const it = !p.dead && !p.down && !G.looting && interactable();
+  G.ui.prompt?.(p.down ? `쓰러짐 — 동료를 기다린다 ${Math.ceil(p.downT)}초` : it ? `[E] ${it.use}` : '');
+}
+// 쓰러진 상태: 피를 흘리며 동료를 기다린다
+function updateDown(dt) {
+  const p = G.p, R = G.raid;
+  p.vx = p.vy = 0; p.downT -= dt;
+  p.a += G.input.dx * 0.0022 * G.opt.sens; G.input.dx = G.input.dy = 0;
+  if (p.downT <= 0 || !G.net?.matesAlive()) { p.down = false; die(p.downKind || 'bleed'); return; }
+  if (R.left <= 0) { p.down = false; die('time'); }
+}
+
+// 방장이 죽거나 탈출해도, 동료가 남아 있으면 세계는 계속 돌아간다
+export function bgTick(dt) {
+  if (G._ticked) { G._ticked = false; return; }
+  if (G.inRaid || !G.L || !G.net?.host || !G.net.matesInRaid()) return;
+  const R = G.raid;
+  R.t += dt; R.left -= dt;
+  if ((G.flowT -= dt) <= 0) { G.flowT = 0.25; flowMulti(G.L, players(G), 40); }
+  updateEnemies(G, dt);
+  if (R.gen > 0) { R.gen -= dt; if (R.gen <= 0) for (const ex of G.exits) if (ex.power) ex.open = true; }
+}
+
+// ───────── 직업 기술 (Z) ─────────
+export function useSkill() {
+  const p = G.p, C = G.cls, sk = C.skill;
+  if (!G.inRaid || p.dead || p.down) return;
+  if (p.skillCd > 0) { play('deny'); G.toast(`${sk.name}: ${Math.ceil(p.skillCd)}초 뒤 사용 가능`); return; }
+  p.skillCd = sk.cd;
+  const at = (col, n = 30) => particles(p.x * U, 1, p.y * U, n, col, 4, 3, 0.8);
+  switch (sk.id) {
+    case 'adrenaline': p.buffT = 8; p.stamina = 1; play('skill'); play('heart', { vol: 1 }); G.fovKick = -6; break;
+    case 'summon':
+      play('summon'); G.shake(0.3); at(0xd8d0b8, 40);
+      skillNet('summon', p.x, p.y, p.a);
+      break;
+    case 'dominate':
+      play('roar', { vol: 1.3 }); G.shake(0.5); at(0x90ff60, 50);
+      skillNet('dominate', p.x, p.y, p.a);
+      break;
+    case 'blink': {
+      const ca = Math.cos(p.a), sa = Math.sin(p.a);
+      let d = 0; while (d < 8 * M && !SOLID_P[G.L.at(p.x + ca * (d + 8), p.y + sa * (d + 8))]) d += 4;
+      burst(p.x * U, 1.2, p.y * U, 2.5, 0.4, glow(170, 60, 255));
+      p.x += ca * d; p.y += sa * d; p.invis = 5;
+      burst(p.x * U, 1.2, p.y * U, 2.5, 0.4, glow(170, 60, 255));
+      play('blink'); G.fovKick = 10;
+      for (const e of G.enemies) if (e.tg === p) e.tg = null;
+      break;
+    }
+    case 'mark':
+      play('mark');
+      for (const e of G.enemies) if (!e.ally && Math.hypot(e.x - p.x, e.y - p.y) < 30 * M) addMark(e, 0xff3020, 8, '!');
+      break;
+    case 'treasure': {
+      play('mark'); let n = 0;
+      for (const pr of G.props) {
+        if (!pr.container || pr.used || pr.dead || Math.hypot(pr.x - p.x, pr.y - p.y) > 25 * M) continue;
+        if (!pr.loot) { pr.loot = rollLoot(pr.kind, G.zone.tier); pr.loot.forEach(o => { if (o.id === 'note') o.lore = pickLore(); }); pr.shown = 0; }
+        const best = pr.loot.reduce((a, o) => Math.max(a, ITEMS[o.id].r), -1);
+        if (best < 0) continue;
+        addMark({ x: pr.x, y: pr.y, ht: 1.2 }, best >= 3 ? 0xff60ff : best >= 2 ? 0xffc030 : 0x9a9a9a, 12, best >= 2 ? '$' : '·'); n++;
+      }
+      G.toast(n ? `${n}곳에서 무언가 느껴진다` : '근처에 아무것도 없다');
+      break;
+    }
+    case 'heal':
+      play('heal'); at(0x60ff90, 40);
+      p.hp = Math.min(p.maxHp, p.hp + 40);
+      for (const m of G.mates || []) if (!m.dead && !m.out && !m.down && Math.hypot(m.x - p.x, m.y - p.y) < 8 * M) G.net?.healMate(m.id, 40);
+      break;
+  }
+  G.ui.skill?.();
+}
+// 몬스터를 만드는 기술은 방장 세계에서 실행된다
+function skillNet(id, x, y, a) { if (G.remoteEnemies) G.net?.send({ t: 'skill', id, x, y, a }); else doSkill(id, x, y, a, G.myId ?? 'me'); }
+export function doSkill(id, x, y, a, owner) {
+  if (!G.L) return;
+  if (id === 'summon') {
+    for (let i = 0, n = 0; i < 9 && n < 3; i++) {
+      const aa = a + (i - 1) * 0.9 + (i > 2 ? Math.PI : 0), s = nearFloor(G.L, x + Math.cos(aa) * 2 * M, y + Math.sin(aa) * 2 * M, 1.2 * M);
+      if (!s || Math.hypot(s.x - x, s.y - y) < 1.2 * M) continue;
+      n++;
+      const e = spawnEnemy(G, 'skeleton', s.x, s.y, { alert: true });
+      setAlly(G, e, owner, 25); e.a = a;
+      burst(s.x * U, 0.6, s.y * U, 1.6, 0.4, glow(120, 220, 255));
+    }
+  } else if (id === 'dominate') {
+    for (const e of G.enemies) {
+      if (e.ally || e.def.boss || e.def.summon || e.def.id === 'stalker' || Math.hypot(e.x - x, e.y - y) > 12 * M) continue;
+      setAlly(G, e, owner, 15);
+      burst(e.x * U, 1.6, e.y * U, 1, 0.3, glow(120, 255, 80));
+    }
+  }
+}
+// 벽 너머로 보이는 표식
+const markTex = {};
+function addMark(ref, col, t, ch) {
+  const k = col + ch;
+  if (!markTex[k]) {
+    const c = document.createElement('canvas'); c.width = c.height = 16; const x = c.getContext('2d');
+    x.fillStyle = '#000'; x.fillRect(4, 0, 8, 12); x.fillStyle = '#' + col.toString(16).padStart(6, '0'); x.fillRect(5, 1, 6, 10);
+    x.fillStyle = '#000'; x.font = 'bold 10px monospace'; x.textAlign = 'center'; x.fillText(ch, 8, 9);
+    x.fillStyle = '#' + col.toString(16).padStart(6, '0'); x.fillRect(7, 12, 2, 3);
+    markTex[k] = toTex(c, false);
+  }
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: markTex[k], depthTest: false, depthWrite: false, transparent: true, fog: false }));
+  s.renderOrder = 999; s.scale.set(0.45, 0.45, 1);
+  G.scene.add(s);
+  G.marks.push({ s, ref, t });
+}
+function updateMarks(dt) {
+  if (!G.marks.length) return;
+  for (const m of G.marks) {
+    m.t -= dt;
+    const r = m.ref;
+    if (r.state === 'dead') m.t = 0;
+    m.s.position.set(r.x * U, (r.ht || 1.8) + 0.5 + Math.sin(G.raid.t * 4) * 0.05, r.y * U);
+    m.s.material.opacity = Math.min(1, m.t);
+    if (m.t <= 0) G.scene.remove(m.s);
+  }
+  G.marks = G.marks.filter(m => m.t > 0);
 }
 
 function updatePlayer(dt) {
@@ -721,13 +903,13 @@ function updatePlayer(dt) {
   p.sprinting = wantSprint && (p.sprinting || p.stamina > 0.2);
   // 가방이 무거우면 느려진다
   const load = used() / Math.max(1, capacity());
-  let speed = (p.sprinting ? 5.6 : 3.4) * M * ars.slowFactor() * (1 - load * 0.15);
+  let speed = (p.sprinting ? 5.6 : 3.4) * M * ars.slowFactor() * (1 - load * 0.15) * (G.cls.spd || 1) * (p.buffT > 0 ? 1.25 : 1);
   if (tile === T.WATER) speed *= 0.6;
   const ca = Math.cos(p.a), sa = Math.sin(p.a);
   const tvx = (ca * fwd - sa * side) / Math.max(1, len) * speed, tvy = (sa * fwd + ca * side) / Math.max(1, len) * speed;
   const acc = Math.min(1, dt * 10);
   p.vx += (tvx - p.vx) * acc; p.vy += (tvy - p.vy) * acc;
-  p.stamina = Math.max(0, Math.min(1, p.stamina + (p.sprinting ? -dt / 5 : dt / 7)));
+  p.stamina = Math.max(0, Math.min(1, p.stamina + (p.sprinting ? (p.buffT > 0 ? 0 : -dt / 5 * (G.cls.stamina || 1)) : dt / 7)));
   const kx = p.knx * dt * 6, ky = p.kny * dt * 6; p.knx -= kx; p.kny -= ky;
   moveBody(L, p, p.vx * dt + kx, p.vy * dt + ky, SOLID_P);
   for (const pr of G.props) {
@@ -738,12 +920,12 @@ function updatePlayer(dt) {
   const sp = Math.hypot(p.vx, p.vy) * U;
   if (sp > 0.5) {
     p.bob += dt * (p.sprinting ? 13 : 9);
-    if ((p.stepT -= dt * sp) <= 0) { p.stepT = 1.35; play(tile === T.WATER ? 'water' : 'step', { vol: p.sprinting ? 0.6 : 0.35, gap: 100 }); if (p.sprinting) noise(G, p.x, p.y, 7, true); }
+    if ((p.stepT -= dt * sp) <= 0) { p.stepT = 1.35; play(tile === T.WATER ? 'water' : 'step', { vol: p.sprinting ? 0.6 : 0.35, gap: 100 }); if (p.sprinting && !G.cls.quiet) noise(G, p.x, p.y, 7, true); }
   }
   if (tile === T.LAVA && (p.burnT -= dt) <= 0) { p.burnT = 0.35; G.hurt(7, p.x, p.y, 'lava'); }
   if (tile === T.SPIKES && (G.raid.t % 2.4) < 0.9 && (p.spikeT -= dt) <= 0) { p.spikeT = 0.8; G.hurt(12, p.x, p.y, 'spike'); }
   if (p.healT > 0) { const k = Math.min(p.healT, dt); p.healT -= k; p.hp = Math.min(p.maxHp, p.hp + p.healR * k); }
-  if (G.flashOn) { G.battery = Math.max(0, G.battery - dt * 0.3); if (G.battery <= 0) useBattery(); }
+  if (G.flashOn) { G.battery = Math.max(0, G.battery - dt * 0.3 * (G.cls.battery || 1)); if (G.battery <= 0) useBattery(); }
   if (G.flicker > 0) G.flicker -= dt;
   if (p.hp < 30 && (G.heartT = (G.heartT || 0) - dt) <= 0) { G.heartT = 0.4 + p.hp / 60; play('heart', { vol: 0.9 }); }
 }
@@ -753,6 +935,7 @@ function updateCamera(dt) {
   const bobK = Math.min(1, Math.hypot(p.vx, p.vy) * U / 3.4) * (1 - ars.ads * 0.8);
   let eyeH = 1.6 + Math.sin(p.bob * 2) * 0.035 * bobK;
   if (p.dead) eyeH = Math.max(0.3, 1.6 - G.deathT * 2.5);
+  else if (p.down) eyeH = 0.45;
   cam.position.set(p.x * U, eyeH, p.y * U);
   G.shakeV = Math.max(0, (G.shakeV || 0) - dt * 2);
   const sh = G.shakeV * G.shakeV * 0.08;

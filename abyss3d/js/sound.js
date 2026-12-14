@@ -78,6 +78,12 @@ export function play(name, o = {}) {
     case 'pickup': tone(d, 700, 0.08, 'triangle', 0.25); tone(d, 1050, 0.12, 'triangle', 0.2, 0, 0.07); break;
     case 'weapon': [330, 440, 660].forEach((f, i) => tone(d, f, 0.25, 'triangle', 0.2, 0, i * 0.07)); noise(d, 0.15, 0.4, 'bandpass', 900, 2); break;
     case 'heal': tone(d, 400, 0.4, 'sine', 0.25, 800); break;
+    case 'skill': tone(d, 220, 0.5, 'sawtooth', 0.12, 880); tone(d, 330, 0.5, 'triangle', 0.15, 1320, 0.05); break;
+    case 'summon': noise(d, 1.2, 0.5, 'lowpass', 300, 2, 0, 80, 0.3); for (let i = 0; i < 6; i++) tone(d, 900 + i * 140, 0.04, 'square', 0.08, 300, 0.15 + i * 0.09); break;
+    case 'blink': noise(d, 0.5, 0.45, 'bandpass', 600, 3, 0, 3000, 0.02); tone(d, 1200, 0.3, 'sine', 0.12, 150); break;
+    case 'mark': tone(d, 1400, 0.15, 'sine', 0.2); tone(d, 1400, 0.15, 'sine', 0.15, 0, 0.2); tone(d, 2100, 0.3, 'sine', 0.12, 0, 0.4); break;
+    case 'revive': tone(d, 300, 0.6, 'triangle', 0.2, 900); tone(d, 600, 0.6, 'sine', 0.15, 1200, 0.2); break;
+    case 'join': tone(d, 660, 0.1, 'square', 0.12); tone(d, 990, 0.15, 'square', 0.12, 0, 0.1); break;
     case 'light': tone(d, 2200, 0.02, 'square', 0.1); break;
     case 'step': noise(d, 0.09, 0.22 + r * 0.1, 'lowpass', 300 + r * 200); break;
     case 'water': noise(d, 0.2, 0.25, 'bandpass', 600 + r * 400, 2); break;

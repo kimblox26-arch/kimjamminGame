@@ -15,7 +15,7 @@ index.html 을 로컬 웹서버로 열면 바로 실행됩니다.
 
 > 🏮 **새 게임: 심연의 등불** — 등불 하나로 심연을 내려가는 액션 로그라이트는 [`abyss/`](abyss/README.md) 에 있습니다. (`http://localhost:8080/abyss/`)
 
-> 🔦 **새 게임: 심연의 등불: 탈출** — 1인칭 3D 공포 탈출 슈터. 지하로 들어가 물건을 챙기고, 제한 시간 안에 탈출구로 나오세요. 죽으면 들고 간 것을 모두 잃습니다. [`abyss3d/`](abyss3d/README.md) (`http://localhost:8080/abyss3d/`) · 안드로이드: [`releases/abyss-lantern-extraction.apk`](releases/abyss-lantern-extraction.apk)
+> 🔦 **새 게임: 심연의 등불: 탈출** — 1인칭 3D 공포 탈출 슈터. 지하로 들어가 물건을 챙기고, 제한 시간 안에 탈출구로 나오세요. 죽으면 들고 간 것을 모두 잃습니다. 스켈레톤 왕·좀비의 왕 등 직업 7종, 방 코드로 최대 4명 협동. [`abyss3d/`](abyss3d/README.md) (`http://localhost:8080/abyss3d/`) · 안드로이드: [`releases/abyss-lantern-extraction.apk`](releases/abyss-lantern-extraction.apk)
 
 > 🖐 **새 게임: HAND VR** — 웹캠으로 내 손을 인식해 게임 속 손을 그대로 움직이는 VR 스타일 게임은 [`handvr/`](handvr/README.md) 에 있습니다. (`http://localhost:8080/handvr/`)
 
